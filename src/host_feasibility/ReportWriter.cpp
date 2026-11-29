@@ -4,6 +4,43 @@
 #include <iomanip>
 #include <time.h>
 
+namespace {
+LARGE_INTEGER g_testFrequency = { 0 };
+LARGE_INTEGER g_testStart = { 0 };
+std::string g_testStartedUtc;
+bool g_testTimerActive = false;
+bool g_testCounterKnown = false;
+}
+
+void BeginTestTiming() {
+    g_testStartedUtc = UtcTimestamp();
+    g_testFrequency.QuadPart = 0;
+    g_testStart.QuadPart = 0;
+    g_testCounterKnown = QueryPerformanceFrequency(&g_testFrequency) != FALSE &&
+                         QueryPerformanceCounter(&g_testStart) != FALSE &&
+                         g_testFrequency.QuadPart > 0;
+    g_testTimerActive = true;
+}
+
+void FinishTestTiming(TestResult& result) {
+    if (!g_testTimerActive) return;
+    result.started_utc = g_testStartedUtc;
+    result.ended_utc = UtcTimestamp();
+    LARGE_INTEGER end;
+    end.QuadPart = 0;
+    if (g_testCounterKnown && QueryPerformanceCounter(&end) != FALSE &&
+        end.QuadPart >= g_testStart.QuadPart) {
+        const uint64_t ticks = static_cast<uint64_t>(end.QuadPart - g_testStart.QuadPart);
+        const uint64_t frequency = static_cast<uint64_t>(g_testFrequency.QuadPart);
+        result.elapsed_ms = (ticks / frequency) * 1000ull +
+                            ((ticks % frequency) * 1000ull) / frequency;
+        result.timing_known = true;
+    }
+    g_testTimerActive = false;
+    g_testCounterKnown = false;
+    g_testStartedUtc.clear();
+}
+
 const char* StatusName(TestStatus s) {
     switch(s) { case TestStatus::Pass:return "PASS"; case TestStatus::Fail:return "FAIL";
     case TestStatus::Skip:return "SKIP"; case TestStatus::Aborted:return "ABORTED";
@@ -77,6 +114,10 @@ static bool WriteAll(const std::string& dir,const ProbeData& p,
          <<",\"outstanding_allocations\":"<<r.ledger_outstanding_allocations<<"}}";
         t<<r.id<<"  "<<StatusName(r.status)<<"  "<<r.name<<" — "<<r.detail
          <<"; win32_error="<<r.win32_error
+         <<"; timing_known="<<(r.timing_known?"true":"false")
+         <<"; started_utc="<<r.started_utc
+         <<"; ended_utc="<<r.ended_utc
+         <<"; elapsed_ms="<<r.elapsed_ms
          <<"; allocation_ledger_known="<<(r.ledger_known?"true":"false")
          <<"; reserved_bytes="<<r.ledger_reserved_bytes
          <<"; committed_bytes="<<r.ledger_committed_bytes
