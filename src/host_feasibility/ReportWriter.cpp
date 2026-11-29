@@ -552,6 +552,7 @@ bool RunReportPublicationSelfTest(TrackedString& error) {
         }
     }
 
+    DWORD cleanupError = ERROR_SUCCESS;
     // A directory at either final report path must be rejected before any
     // backup is moved or new report is published.
     if (replacementPairPublished) {
@@ -577,7 +578,7 @@ bool RunReportPublicationSelfTest(TrackedString& error) {
         }
     }
 
-    DWORD cleanupError = DeleteFileIfPresent(
+    cleanupError = DeleteFileIfPresent(
         directory + "\\HostFeasibilityReport.json");
     const DWORD textCleanupError = DeleteFileIfPresent(
         directory + "\\HostFeasibilityReport.txt");
