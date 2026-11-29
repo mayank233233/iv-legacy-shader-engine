@@ -201,16 +201,25 @@ bool CreateEventWorkerHandles(EventWorkerState& state, bool pauseAtBoundary) {
     return true;
 }
 
-void CloseEventWorkerHandles(EventWorkerState& state) {
+DWORD CloseEventWorkerHandles(EventWorkerState& state) {
     HANDLE* handles[] = { &state.quiescentEvent, &state.resumeEvent,
         &state.resumedEvent, &state.doneEvent, &state.workEvent,
         &state.boundaryEvent, &state.continueEvent };
+    DWORD firstError = ERROR_SUCCESS;
     for (size_t i = 0; i < sizeof(handles) / sizeof(handles[0]); ++i) {
-        if (*handles[i]) {
-            CloseHandle(*handles[i]);
-            *handles[i] = NULL;
+        // INVALID_HANDLE_VALUE is used only as a sentinel after the deliberate
+        // invalid-work-event test has already closed the original event handle.
+        if (*handles[i] && *handles[i] != INVALID_HANDLE_VALUE) {
+            SetLastError(ERROR_SUCCESS);
+            if (!CloseHandle(*handles[i])) {
+                DWORD closeError = GetLastError();
+                if (closeError == ERROR_SUCCESS) closeError = ERROR_GEN_FAILURE;
+                if (firstError == ERROR_SUCCESS) firstError = closeError;
+            }
         }
+        *handles[i] = NULL;
     }
+    return firstError;
 }
 
 bool JoinEventWorker(EventWorkerState& state, HANDLE thread,
@@ -415,6 +424,15 @@ bool RunEventProtocolTest(TrackedVector<TestResult>& results) {
         }
     }
 
+    DWORD eventHandleCleanupError = ERROR_SUCCESS;
+    bool eventHandlesClosed = false;
+    if (joined) {
+        eventHandleCleanupError = CloseEventWorkerHandles(state);
+        eventHandlesClosed = eventHandleCleanupError == ERROR_SUCCESS;
+        if (failureError == ERROR_SUCCESS)
+            failureError = eventHandleCleanupError;
+    }
+
     const LONG workUnits = InterlockedCompareExchange(&state.workUnits, 0, 0);
     const LONG resumeAcks = InterlockedCompareExchange(&state.resumeAcks, 0, 0);
     const LONG workerError = InterlockedCompareExchange(&state.workerError, 0, 0);
@@ -426,7 +444,8 @@ bool RunEventProtocolTest(TrackedVector<TestResult>& results) {
         mutationCount == kEventCycles && resumeAcks == kEventCycles &&
         schedulingDelays >= expectedSchedulingDelays &&
         mutationValue == (kEventCycles * (kEventCycles + 1)) / 2 &&
-        workUnits > 0 && workerError == ERROR_SUCCESS && workerExit == ERROR_SUCCESS;
+        workUnits > 0 && workerError == ERROR_SUCCESS && workerExit == ERROR_SUCCESS &&
+        eventHandlesClosed;
 
     TrackedOStringStream detail;
     detail << "cycles=" << kEventCycles
@@ -440,6 +459,8 @@ bool RunEventProtocolTest(TrackedVector<TestResult>& results) {
            << "; worker_error=" << workerError
            << "; worker_exit_code=" << workerExit
            << "; all_threads_joined=" << (joined ? "yes" : "no")
+           << "; event_handles_closed=" << (eventHandlesClosed ? "yes" : "no")
+           << "; event_handle_cleanup_error=" << eventHandleCleanupError
            << "; resume_event_auto_reset=yes"
            << "; quiescent_event_reset_before_stop=yes"
            << "; scheduling_yields_injected_around_publish_park_resume=yes"
@@ -455,7 +476,6 @@ bool RunEventProtocolTest(TrackedVector<TestResult>& results) {
     FinishTestTiming(result);
     results.push_back(result);
 
-    if (joined) CloseEventWorkerHandles(state);
     return passed || joined;
 }
 
@@ -467,7 +487,8 @@ bool RunShutdownCase(const char* caseName, int mode, TrackedString& detail,
     if (!handlesCreated) {
         failureError = GetLastError();
         if (failureError == ERROR_SUCCESS) failureError = ERROR_NOT_ENOUGH_MEMORY;
-        CloseEventWorkerHandles(state);
+        const DWORD cleanupError = CloseEventWorkerHandles(state);
+        if (failureError == ERROR_SUCCESS) failureError = cleanupError;
         detail += caseName; detail += "=HANDLE_CREATE_FAILED;";
         return false;
     }
@@ -476,7 +497,8 @@ bool RunShutdownCase(const char* caseName, int mode, TrackedString& detail,
     if (!thread) {
         failureError = GetLastError();
         if (failureError == ERROR_SUCCESS) failureError = ERROR_NOT_ENOUGH_MEMORY;
-        CloseEventWorkerHandles(state);
+        const DWORD cleanupError = CloseEventWorkerHandles(state);
+        if (failureError == ERROR_SUCCESS) failureError = cleanupError;
         detail += caseName; detail += "=THREAD_CREATE_FAILED;";
         return false;
     }
@@ -549,13 +571,22 @@ bool RunShutdownCase(const char* caseName, int mode, TrackedString& detail,
         failureError = joinError;
     }
 
+    DWORD eventHandleCleanupError = ERROR_SUCCESS;
+    bool eventHandlesClosed = false;
+    if (joined) {
+        eventHandleCleanupError = CloseEventWorkerHandles(state);
+        eventHandlesClosed = eventHandleCleanupError == ERROR_SUCCESS;
+        if (failureError == ERROR_SUCCESS)
+            failureError = eventHandleCleanupError;
+    }
+
     const LONG workerExit = InterlockedCompareExchange(&state.workerExitCode, 0, 0);
     const LONG workerError = InterlockedCompareExchange(&state.workerError, 0, 0);
     const bool expectedExit = mode == 3
         ? workerExit == ERROR_CANCELLED
         : workerExit == ERROR_SUCCESS;
-    const bool passed = scenarioReached && joined && expectedExit &&
-        workerError == ERROR_SUCCESS && failureError == ERROR_SUCCESS;
+    const bool passed = scenarioReached && joined && eventHandlesClosed &&
+        expectedExit && workerError == ERROR_SUCCESS && failureError == ERROR_SUCCESS;
 
     TrackedOStringStream line;
     line << caseName << "=" << (passed ? "PASS" : "FAIL")
@@ -563,11 +594,12 @@ bool RunShutdownCase(const char* caseName, int mode, TrackedString& detail,
          << ",thread_joined:" << (joined ? "yes" : "no")
          << ",worker_exit:" << workerExit
          << ",worker_error:" << workerError
+         << ",event_handles_closed:" << (eventHandlesClosed ? "yes" : "no")
+         << ",event_handle_cleanup_error:" << eventHandleCleanupError
          << ",failure_error:" << failureError << ");";
     detail += line.str();
 
     casePassed = passed;
-    if (joined) CloseEventWorkerHandles(state);
     return passed || joined;
 }
 
@@ -576,7 +608,8 @@ bool RunInvalidWorkEventFailureCase(TrackedString& detail, DWORD& failureError) 
     if (!CreateEventWorkerHandles(state, false)) {
         failureError = GetLastError();
         if (failureError == ERROR_SUCCESS) failureError = ERROR_NOT_ENOUGH_MEMORY;
-        CloseEventWorkerHandles(state);
+        const DWORD cleanupError = CloseEventWorkerHandles(state);
+        if (failureError == ERROR_SUCCESS) failureError = cleanupError;
         detail += "worker_invalid_work_event=HANDLE_CREATE_FAILED;";
         return false;
     }
@@ -595,7 +628,8 @@ bool RunInvalidWorkEventFailureCase(TrackedString& detail, DWORD& failureError) 
         failureError = GetLastError();
         if (failureError == ERROR_SUCCESS) failureError = ERROR_NOT_ENOUGH_MEMORY;
         state.workEvent = NULL;
-        CloseEventWorkerHandles(state);
+        const DWORD cleanupError = CloseEventWorkerHandles(state);
+        if (failureError == ERROR_SUCCESS) failureError = cleanupError;
         detail += "worker_invalid_work_event=THREAD_CREATE_FAILED;";
         return false;
     }
@@ -615,9 +649,19 @@ bool RunInvalidWorkEventFailureCase(TrackedString& detail, DWORD& failureError) 
         if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
     }
 
+    state.workEvent = NULL; // Original work event was closed before the worker started.
+    DWORD eventHandleCleanupError = ERROR_SUCCESS;
+    bool eventHandlesClosed = false;
+    if (joined) {
+        eventHandleCleanupError = CloseEventWorkerHandles(state);
+        eventHandlesClosed = eventHandleCleanupError == ERROR_SUCCESS;
+        if (failureError == ERROR_SUCCESS)
+            failureError = eventHandleCleanupError;
+    }
+
     const LONG workerExit = InterlockedCompareExchange(&state.workerExitCode, 0, 0);
     const LONG workerError = InterlockedCompareExchange(&state.workerError, 0, 0);
-    const bool passed = workerCompleted && joined &&
+    const bool passed = workerCompleted && joined && eventHandlesClosed &&
         workerExit == ERROR_INVALID_HANDLE && workerError == ERROR_INVALID_HANDLE &&
         failureError == ERROR_SUCCESS;
 
@@ -627,14 +671,12 @@ bool RunInvalidWorkEventFailureCase(TrackedString& detail, DWORD& failureError) 
          << ",thread_joined:" << (joined ? "yes" : "no")
          << ",worker_exit:" << workerExit
          << ",worker_error:" << workerError
+         << ",event_handles_closed:" << (eventHandlesClosed ? "yes" : "no")
+         << ",event_handle_cleanup_error:" << eventHandleCleanupError
          << ",expected_error:" << ERROR_INVALID_HANDLE
          << ",failure_error:" << failureError << ");";
     detail += line.str();
 
-    if (joined) {
-        state.workEvent = NULL;
-        CloseEventWorkerHandles(state);
-    }
     return passed;
 }
 
