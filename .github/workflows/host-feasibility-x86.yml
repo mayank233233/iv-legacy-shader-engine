@@ -40,6 +40,39 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'PE import parser self-tests failed.' }
           python build\\verify_host_feasibility_imports.py build\\bin\\HostFeasibility.exe
           if ($LASTEXITCODE -ne 0) { throw 'PE import manifest audit failed.' }
+      - name: Negative-test static import auditor
+        shell: pwsh
+        run: |
+          $testRoot = Join-Path $env:RUNNER_TEMP 'host-import-audit-negative'
+          New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+          Copy-Item 'build\\verify_host_feasibility_imports.py' $testRoot
+          Copy-Item 'build\\host_feasibility_win81_imports.json' $testRoot
+          Copy-Item 'build\\bin\\HostFeasibility.exe' $testRoot
+
+          $manifestPath = Join-Path $testRoot 'host_feasibility_win81_imports.json'
+          $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
+          $manifest.modules.'KERNEL32.DLL' += 'UnreviewedSentinelApi'
+          $manifest | ConvertTo-Json -Depth 8 | Set-Content $manifestPath -Encoding utf8NoBOM
+
+          $checker = Join-Path $testRoot 'verify_host_feasibility_imports.py'
+          $binary = Join-Path $testRoot 'HostFeasibility.exe'
+          $driftOutput = & python $checker $binary 2>&1
+          $driftExit = $LASTEXITCODE
+          if ($driftExit -eq 0) { throw 'Import auditor accepted a deliberately unreviewed API.' }
+          if (($driftOutput -join "`n") -notmatch 'missing KERNEL32\\.DLL imports: UnreviewedSentinelApi') {
+            throw "Import auditor failed for the wrong reason: `n$($driftOutput -join "`n")"
+          }
+
+          $truncated = Join-Path $testRoot 'truncated.exe'
+          [IO.File]::WriteAllBytes($truncated, [byte[]]@(0x4D, 0x5A, 0x00))
+          $badOutput = & python $checker $truncated 2>&1
+          $badExit = $LASTEXITCODE
+          if ($badExit -eq 0) { throw 'Import auditor accepted a truncated PE image.' }
+          if (($badOutput -join "`n") -match 'Traceback') {
+            throw "Malformed PE caused an unhandled parser exception: `n$($badOutput -join "`n")"
+          }
+
+          Write-Host 'PASS: import drift and truncated-PE negative tests were rejected cleanly.'
       - name: Verify x86 PE32 and LARGE_ADDRESS_AWARE
         shell: pwsh
         run: |
