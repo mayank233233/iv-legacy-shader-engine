@@ -1,61 +1,56 @@
 # GTA V x86 Compatibility Layer — Roadmap
 
 **Branch:** `iv-gta-v-x86-compat`  
-**Current milestone:** M0.2-H host feasibility harness design  
-**Implementation status:** Design complete; harness source not yet implemented
+**Current gate:** M0.2 target-host validation  
+**Research track:** M0.3 30-FPS feasibility research documented; no optimisation implementation authorised  
+**Target:** Windows 8.1 x86, E5200, 3 GB RAM, GMA 3100
 
 ## Milestones
 
 | Milestone | Scope | Status |
 |---|---|---|
-| M0.1-A | Guest address model | 48-bit canonical / Windows 8.1 128-TB user VA profile documented; exact application endpoints pending |
-| M0.1-B | Region and page indexing | Proposed; not implemented/tested |
-| M0.1-C | Lifecycle and protection | Specified conceptually; not implemented/tested |
-| M0.1-D | Concurrency and reclamation | Revised single-worker/exclusive-gate design recorded; proposed, not implemented/tested |
-| M0.1-E | Host resource accounting | Requirements specified; measurements pending |
-| M0.1-F | Executable-memory coherence | Requirements specified; not implemented/tested |
-| M0.1-G | Memory access semantics | Structured fault contract and restricted atomic-operation profile documented; implementation/tests pending |
-| M0.1-H | Host address-space feasibility | Test plan specified; measurements pending |
-| M0.2 | Host feasibility gate | Gate criteria documented; harness design now specified; source and measurements pending |
-| M1 | Minimal guest memory-manager prototype | Blocked on M0.2 host-feasibility pass |
+| M0.1-A | Guest address model | Design documented; exact host/runtime limits still require validation |
+| M0.1-B | Region and page indexing | Design documented; not implemented as a guest memory manager |
+| M0.1-C | Lifecycle and protection | Design documented; guest runtime implementation pending |
+| M0.1-D | Concurrency and reclamation | Single-worker/exclusive-gate design documented; guest runtime implementation pending |
+| M0.1-E | Host resource accounting | Requirements documented; target-host measurements pending |
+| M0.1-F | Executable-memory coherence | Requirements documented; runtime implementation pending |
+| M0.1-G | Memory access semantics | Structured fault contract and restricted atomic profile documented; guest runtime implementation pending |
+| M0.1-H | Host address-space feasibility | Test plan documented; target-host measurements pending |
+| M0.2 | Host feasibility harness and stop/go gate | Harness implemented and hosted Windows x86 CI-validated; actual Windows 8.1 target-host run pending; M0.2 NOT PASSED |
+| M0.3 | 30-FPS feasibility research | Research-only document added; no runtime or renderer implementation; target remains unproven |
+| M1 | Minimal guest memory-manager prototype | BLOCKED until actual target-host M0.2 gates pass |
 
-## M0.1-D design direction
+## M0.2 current evidence
 
-The revised M0.2 baseline is deliberately single-worker:
-- One host worker executes one guest thread at a time.
-- Each translated block holds the address-space gate exclusively.
-- Mapping changes, protection changes, code invalidation, and reclamation use the same gate after a safe point.
-- Cached host pointers cannot escape the protected execution interval.
-- Shared guest execution and lock-free reclamation are deferred until a correctness baseline and stress tests exist.
-- This gate protects mapping lifetime; it does not replace instruction-correct x86 atomic semantics.
+The standalone x86 host-feasibility harness is implemented under `src/host_feasibility/`, with build/run scripts under `build/`. It includes read-only process/OS/PE/VA inspection, bounded VM tests, scoped C++ allocation accounting, synchronization/atomic tests, report validation and API import/source audits.
 
-See [M0.1-D Concurrency Review](M0.1-D-CONCURRENCY-REVIEW.md) for the complete protocol, limitations, open decisions, and test matrix.
+Hosted Windows CI run [#46260589926](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/46260589926) passed the complete `--all` suite and uploaded artifact `15310420048`. These results validate the harness on the hosted runner only.
 
-## M0.2-H host harness design
+**Not verified:** execution on the actual Windows 8.1 x86 PC, target process VA envelope, target memory/commit behavior, E5200 runtime atomic behavior, and target synchronization behavior.
 
-The detailed design is recorded in [M0.2-H Host Probe and Allocation Harness Design](M0.2-H-HOST-HARNESS-DESIGN.md).
+**M0.2 remains NOT PASSED** until the target-host runbook is followed and the actual report satisfies the documented acceptance criteria. Do not treat hosted CI as target-PC evidence.
 
-The standalone executable is planned under `src/host_feasibility/`, with a dedicated x86 build script and no dependency on the GTA IV D3D9 probe or ASI. It will provide:
+## M0.3 research
 
-1. Read-only process/OS/PE32/LAA/VA probe.
-2. Bounded reserve, commit, decommit, release, and fragmentation tests.
-3. Separate private-byte, working-set, system-commit, and logical page-backing accounting.
-4. SRWLOCK, stop/quiescent/resume event, shutdown, failure-injection, and Interlocked tests.
-5. Canonical JSON report plus a text rendering with per-test statuses and explicit limitations.
+See [M0.3 — 30 FPS Feasibility Research](M0.3-30FPS-FEASIBILITY-RESEARCH.md).
 
-Safety defaults: read-only `--probe`; opt-in bounded test modes; a 32-MiB maximum test-owned VA envelope; no more than 4 MiB committed/touched in initial tests; finite timeouts and mandatory cleanup. These are initial design caps, not measured host limits.
+The document evaluates Sodium, Lithium, FerriteCore, ImmediatelyFast, Krypton, Entity Culling, ModernFix and lessons from Pinnacle as architectural analogies. It also records adaptive workload control, profile-guided translation, state shadowing, conservative visibility, reduced render graphs and remote rendering as a separate mode.
 
-### Implementation sequence
+M0.3 is documentation and hypothesis triage only. It does not authorise implementation of a renderer, game-engine hooks, simulation throttling, or broad x64 translation. The game has not been launched through this compatibility layer and there is no valid FPS baseline.
 
-1. Result model, CLI, report writer, process/PE probe.
-2. Virtual-memory lifecycle and bounded fragmentation tests.
-3. Memory accounting and page-touch tests.
-4. SRWLOCK/event/shutdown/atomic tests.
-5. x86 CI compile and synthetic report validation.
-6. Target-host run and M0.2 pass/fail decision.
+## Required sequence
 
-**Current status:** Design only. No harness code has been committed, built, or executed. The target host has not passed any M0.2 gate.
+1. Run the M0.2 read-only `--probe` on the actual Windows 8.1 x86 host.
+2. Run the bounded `--all` suite only as specified by `M0.2-H-TARGET-HOST-RUNBOOK.md`; retain the raw reports.
+3. Review every host gate. Stop if any required test fails, is skipped, or violates cleanup/resource limits.
+4. Only after M0.2 passes, decide whether a small M1 guest-memory prototype is justified.
+5. Establish x64 execution, PE32+ loading, Win64 API coverage and a minimal graphics path as separate gates.
+6. Only after a repeatable GTA V launch and gameplay baseline exists, begin isolated performance experiments.
+7. Claim 30 genuine FPS only after repeatable gameplay frame-time measurements, including 1% lows and p95/p99 frame times.
 
-## Important boundary
+## Non-negotiable boundary
 
-A successful M0.2 harness result would justify only consideration of a small M1 guest-memory prototype. It would not run GTA V. CPU translation, PE32+ loading, Win64 runtime/API compatibility, and graphics translation remain separate major milestones. The 30-FPS target remains an aspiration without a measured result.
+A successful M0.2 harness run does not run GTA V. A memory-manager prototype does not establish x64 execution. x64 execution does not establish Win64 API compatibility. API compatibility does not establish graphics compatibility. A working graphics path does not establish playable performance.
+
+Thirty FPS at 640×400 remains an aspiration, not a forecast or guarantee. Do not weaken correctness gates or substitute synthetic/hosted tests for target gameplay measurements.
