@@ -156,19 +156,33 @@ DWORD WINAPI EventProtocolWorker(void* parameter) {
 }
 
 bool CreateEventWorkerHandles(EventWorkerState& state, bool pauseAtBoundary) {
+    state.stopRequested = 0;
+    state.shutdownRequested = 0;
+    state.earlyExitRequested = 0;
+    state.parked = 0;
+    state.workUnits = 0;
+    state.resumeAcks = 0;
+    state.workerError = ERROR_SUCCESS;
+    state.workerExitCode = -1;
     state.pauseAtBoundary = pauseAtBoundary;
+
     state.quiescentEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!state.quiescentEvent) return false;
     state.resumeEvent = CreateEventW(NULL, FALSE, FALSE, NULL); // auto-reset
+    if (!state.resumeEvent) return false;
     state.resumedEvent = CreateEventW(NULL, FALSE, FALSE, NULL); // auto-reset acknowledgement
+    if (!state.resumedEvent) return false;
     state.doneEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!state.doneEvent) return false;
     state.workEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!state.workEvent) return false;
     if (pauseAtBoundary) {
         state.boundaryEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+        if (!state.boundaryEvent) return false;
         state.continueEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
+        if (!state.continueEvent) return false;
     }
-    return state.quiescentEvent && state.resumeEvent && state.resumedEvent &&
-        state.doneEvent && state.workEvent &&
-        (!pauseAtBoundary || (state.boundaryEvent && state.continueEvent));
+    return true;
 }
 
 void CloseEventWorkerHandles(EventWorkerState& state) {
@@ -539,7 +553,9 @@ struct AtomicState {
     volatile LONG count32;
     __declspec(align(8)) volatile LONG64 count64;
     volatile LONG workersCompleted;
-    AtomicState() : stopRequested(0), count32(0), count64(0), workersCompleted(0) {}
+    bool use64Bit;
+    AtomicState() : stopRequested(0), count32(0), count64(0), workersCompleted(0),
+        use64Bit(false) {}
 };
 
 AtomicState g_atomicState;
@@ -549,7 +565,8 @@ DWORD WINAPI AtomicWorker(void*) {
         if (InterlockedCompareExchange(&g_atomicState.stopRequested, 0, 0) != 0)
             break;
         InterlockedIncrement(&g_atomicState.count32);
-        InterlockedIncrement64(&g_atomicState.count64);
+        if (g_atomicState.use64Bit)
+            InterlockedIncrement64(&g_atomicState.count64);
     }
     InterlockedIncrement(&g_atomicState.workersCompleted);
     return 0;
@@ -588,6 +605,7 @@ bool RunAtomicTests(TrackedVector<TestResult>& results) {
     g_atomicState.count32 = 0;
     g_atomicState.count64 = 0;
     g_atomicState.workersCompleted = 0;
+    g_atomicState.use64Bit = cmpxchg8b;
     HANDLE threads[kWorkers] = { NULL, NULL };
     LONG created = 0;
     DWORD failureError = ERROR_SUCCESS;
@@ -663,9 +681,9 @@ bool RunAtomicTests(TrackedVector<TestResult>& results) {
     TestResult result;
     result.id = "ATOM-01";
     result.name = "x86 Interlocked 32/64-bit atomic operations";
-    result.status = passed ? TestStatus::Pass :
-        ((!cmpxchg8b && cas32Pass && contendedPass && failureError == ERROR_SUCCESS)
-            ? TestStatus::Skip : TestStatus::Fail);
+    result.status = !cmpxchg8b && cas32Pass && contendedPass &&
+        failureError == ERROR_SUCCESS ? TestStatus::Skip :
+        (passed ? TestStatus::Pass : TestStatus::Fail);
     result.detail = detail.str();
     result.win32_error = result.status == TestStatus::Fail ?
         (failureError == ERROR_SUCCESS ? ERROR_INVALID_DATA : failureError) : ERROR_SUCCESS;
