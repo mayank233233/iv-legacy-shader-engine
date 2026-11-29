@@ -44,6 +44,12 @@ jobs:
           if (($characteristics -band 0x20) -eq 0) { throw 'LARGE_ADDRESS_AWARE bit is not set.' }
           if ([BitConverter]::ToUInt16($b, $pe + 24) -ne 0x10b) { throw 'Output is not PE32.' }
           Write-Host 'Verified x86 PE32 LARGE_ADDRESS_AWARE harness.'
+          $disassembly = & dumpbin.exe /DISASM $path 2>&1
+          if ($LASTEXITCODE -ne 0) { throw 'dumpbin disassembly failed.' }
+          $casInstruction = $disassembly | Select-String -Pattern 'cmpxchg8b'
+          if (-not $casInstruction) { throw 'The x86 64-bit CAS intrinsic did not produce a CMPXCHG8B instruction in the executable.' }
+          Write-Host 'Verified x86 CMPXCHG8B instruction in the emitted 64-bit CAS intrinsic.'
+          Write-Host ($casInstruction | Select-Object -First 3)
       - name: Validate CLI, read-only probe, and bounded VM tests
         shell: pwsh
         run: |
@@ -136,7 +142,7 @@ jobs:
           }
           $atomic = @($sync.tests | Where-Object { $_.id -eq 'ATOM-01' })[0]
           if ($atomic.status -ne 'PASS' -and $atomic.status -ne 'SKIP') { throw 'ATOM-01 must PASS or safely SKIP when CMPXCHG8B is unavailable.' }
-          foreach ($proof in @('cas32_pass=yes','workers_completed=2','all_threads_joined=yes')) {
+          foreach ($proof in @('cas32_pass=yes','workers_completed=2','all_threads_joined=yes','explicit_x86_cas64_intrinsic_used=yes')) {
             if (-not $atomic.detail.Contains($proof)) { throw "ATOM-01 missing proof: $proof" }
           }
           if ($atomic.status -eq 'PASS' -and (-not $atomic.detail.Contains('cmpxchg8b_supported=yes') -or -not $atomic.detail.Contains('cas64_pass=yes'))) { throw '64-bit atomic test passed without CMPXCHG8B and CAS evidence.' }
