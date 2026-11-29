@@ -93,11 +93,12 @@ bool EveryTestPassed(const TrackedVector<TestResult>& tests) {
 static bool WriteAll(const TrackedString& dir,const ProbeData& p,
                      const TrackedVector<TestResult>& tests,const RunMetadata& run,TrackedString& error) {
     TrackedOStringStream j,t;
-    unsigned fails=0, skips=0, aborted=0;
+    unsigned fails=0, skips=0, aborted=0, notRun=0;
     for(size_t i=0;i<tests.size();++i) {
         if(tests[i].status==TestStatus::Fail) ++fails;
         if(tests[i].status==TestStatus::Skip) ++skips;
         if(tests[i].status==TestStatus::Aborted) ++aborted;
+        if(tests[i].status==TestStatus::NotRun) ++notRun;
     }
 
     static const char* const probeIds[] = { "P-OS", "P-PE", "P-VA", "P-MEM" };
@@ -232,7 +233,8 @@ static bool WriteAll(const TrackedString& dir,const ProbeData& p,
      <<"; free_bytes="<<p.va_free<<"; reserved_bytes="<<p.va_reserved
      <<"; committed_bytes="<<p.va_committed<<"; largest_free_region_bytes="<<p.largest_free
      <<"; error="<<p.va_error<<"\n"
-     <<"Failed tests: "<<fails<<"; skipped tests: "<<skips<<"\n\n"
+     <<"Failed tests: "<<fails<<"; aborted tests: "<<aborted
+     <<"; skipped tests: "<<skips<<"; not_run tests: "<<notRun<<"\n\n"
      <<"Tests:\n"<<t.str()
      <<"Limitations: Host feasibility harness result only; no GTA V compatibility or 30-FPS conclusion.\n";
 
