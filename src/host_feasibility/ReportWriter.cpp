@@ -34,8 +34,9 @@ static bool WriteAll(const std::string& dir,const ProbeData& p,
     unsigned fails=0, skips=0;
     for(size_t i=0;i<tests.size();++i) { if(tests[i].status==TestStatus::Fail)++fails; if(tests[i].status==TestStatus::Skip)++skips; }
     const char* overall=fails?"FAIL":"INCOMPLETE";
+    const std::string reportTimestamp=UtcTimestamp();
     j<<"{\n  \"schema_version\":1,\n  \"harness_version\":\"0.1.0\",\n"
-     <<"  \"timestamp_utc\":\""<<UtcTimestamp()<<"\",\n"
+     <<"  \"timestamp_utc\":\""<<reportTimestamp<<"\",\n"
      <<"  \"run\":{\"timing_known\":"<<(run.timing_known?"true":"false")
      <<",\"started_utc\":\""<<JsonEscape(run.started_utc)
      <<"\",\"ended_utc\":\""<<JsonEscape(run.ended_utc)
@@ -74,20 +75,50 @@ static bool WriteAll(const std::string& dir,const ProbeData& p,
          <<",\"touched_bytes\":"<<r.ledger_touched_bytes
          <<",\"touched_pages\":"<<r.ledger_touched_pages
          <<",\"outstanding_allocations\":"<<r.ledger_outstanding_allocations<<"}}";
-        t<<r.id<<"  "<<StatusName(r.status)<<"  "<<r.name<<" — "<<r.detail;
-        if(r.win32_error) t<<" (Win32 "<<r.win32_error<<")";
-        t<<"\n";
+        t<<r.id<<"  "<<StatusName(r.status)<<"  "<<r.name<<" — "<<r.detail
+         <<"; win32_error="<<r.win32_error
+         <<"; allocation_ledger_known="<<(r.ledger_known?"true":"false")
+         <<"; reserved_bytes="<<r.ledger_reserved_bytes
+         <<"; committed_bytes="<<r.ledger_committed_bytes
+         <<"; touched_bytes="<<r.ledger_touched_bytes
+         <<"; touched_pages="<<r.ledger_touched_pages
+         <<"; outstanding_allocations="<<r.ledger_outstanding_allocations<<"\n";
     }
     j<<"\n  ],\n  \"limitations\":\"Host feasibility harness result only; no GTA V compatibility or 30-FPS conclusion.\"\n}\n";
-    t<<"Host Feasibility Harness 0.1.0\nOverall: "<<overall<<"\n"
+
+    t<<"Host Feasibility Harness 0.1.0\n"
+     <<"Schema version: 1\nHarness version: 0.1.0\n"
+     <<"Report timestamp UTC: "<<reportTimestamp<<"\n"
+     <<"Overall: "<<overall<<"\n"
      <<"Started UTC: "<<run.started_utc<<"\nEnded UTC: "<<run.ended_utc<<"\n"
-     <<"Timing known: "<<(run.timing_known?"yes":"no")<<"; elapsed ms: "<<run.elapsed_ms<<"\n"
-     <<"OS: "<<p.os_major<<"."<<p.os_minor<<" build "<<p.os_build<<"\n"
-     <<"PE32 I386: "<<(p.pe_valid?"yes":"no")<<"; LAA: "<<(p.large_address_aware?"yes":"no")<<"\n"
-     <<"VA free bytes: "<<p.va_free<<"; largest free region: "<<p.largest_free<<"\n"
-     <<"System physical total/available: "<<p.memory.ullTotalPhys<<" / "<<p.memory.ullAvailPhys<<"\n"
-     <<"Failed tests: "<<fails<<"; skipped: "<<skips<<"\n\n"<<t.str()
-     <<"Host feasibility harness result only; no GTA V compatibility or 30-FPS conclusion.\n";
+     <<"Timing known: "<<(run.timing_known?"true":"false")<<"; elapsed_ms="<<run.elapsed_ms<<"\n"
+     <<"Executable path: "<<p.executable_path<<"\n"
+     <<"OS: major="<<p.os_major<<"; minor="<<p.os_minor<<"; build="<<p.os_build
+     <<"; service_pack_major="<<p.os_service_pack_major<<"; service_pack_minor="<<p.os_service_pack_minor<<"\n"
+     <<"Process: architecture=x86; wow64_known="<<(p.wow64_known?"true":"false")
+     <<"; wow64="<<(p.wow64?"true":"false")<<"; page_size="<<p.process_info.dwPageSize
+     <<"; allocation_granularity="<<p.process_info.dwAllocationGranularity
+     <<"; process_processor_architecture="<<p.process_info.wProcessorArchitecture
+     <<"; native_processor_architecture="<<p.native_info.wProcessorArchitecture
+     <<"; min_address="<<reinterpret_cast<uintptr_t>(p.process_info.lpMinimumApplicationAddress)
+     <<"; max_address="<<reinterpret_cast<uintptr_t>(p.process_info.lpMaximumApplicationAddress)<<"\n"
+     <<"PE: valid_pe32_i386="<<(p.pe_valid?"true":"false")<<"; machine="<<p.pe_machine
+     <<"; optional_magic="<<p.pe_magic<<"; characteristics="<<p.pe_characteristics
+     <<"; large_address_aware="<<(p.large_address_aware?"true":"false")<<"\n"
+     <<"System memory: known="<<(p.memory_known?"true":"false")
+     <<"; total_physical_bytes="<<p.memory.ullTotalPhys
+     <<"; available_physical_bytes="<<p.memory.ullAvailPhys
+     <<"; total_page_file_bytes="<<p.memory.ullTotalPageFile
+     <<"; available_page_file_bytes="<<p.memory.ullAvailPageFile<<"\n"
+     <<"Address space: complete="<<(p.va_complete?"true":"false")
+     <<"; regions="<<p.region_count<<"; free_regions="<<p.free_regions
+     <<"; reserved_regions="<<p.reserved_regions<<"; committed_regions="<<p.committed_regions
+     <<"; free_bytes="<<p.va_free<<"; reserved_bytes="<<p.va_reserved
+     <<"; committed_bytes="<<p.va_committed<<"; largest_free_region_bytes="<<p.largest_free
+     <<"; error="<<p.va_error<<"\n"
+     <<"Failed tests: "<<fails<<"; skipped tests: "<<skips<<"\n\n"
+     <<"Tests:\n"<<t.str()
+     <<"Limitations: Host feasibility harness result only; no GTA V compatibility or 30-FPS conclusion.\n";
 
     std::string json_path=dir+"\\HostFeasibilityReport.json";
     std::string text_path=dir+"\\HostFeasibilityReport.txt";
