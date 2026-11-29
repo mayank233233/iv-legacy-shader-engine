@@ -122,6 +122,11 @@ struct LogicalLedger {
         committedBytes = committedBytes >= bytes ? committedBytes - bytes : 0;
         touchedBytes = 0; touchedPages = 0;
     }
+    void OnDecommitPage(uint64_t bytes) {
+        committedBytes = committedBytes >= bytes ? committedBytes - bytes : 0;
+        touchedBytes = touchedBytes >= bytes ? touchedBytes - bytes : 0;
+        if (touchedPages) --touchedPages;
+    }
     void OnRelease(uint64_t bytes) {
         reservedBytes = reservedBytes >= bytes ? reservedBytes - bytes : 0;
         committedBytes = 0; touchedBytes = 0; touchedPages = 0;
@@ -211,8 +216,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         Record(results, "VM-02", "Commit/touch/decommit lifecycle", TestStatus::Skip,
                "Could not reserve 4-MiB test region; phase safely skipped.", GetLastError());
     } else {
-        ledger.reservedBytes += kMaxCommitted;
-        ++ledger.outstandingAllocations;
+        ledger.OnReserve(kMaxCommitted);
         memReserved = CaptureMemory();
         const SIZE_T page = []() -> SIZE_T { SYSTEM_INFO si; GetSystemInfo(&si); return si.dwPageSize; }();
         memBeforeCommit = CaptureMemory();
@@ -222,8 +226,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
             const DWORD budgetError = budgetKnown ? ERROR_NOT_ENOUGH_MEMORY : ERROR_NOT_SUPPORTED;
             const bool released = ReleaseRegion(region);
             if (released) {
-                ledger.reservedBytes -= kMaxCommitted;
-                --ledger.outstandingAllocations;
+                ledger.OnRelease(kMaxCommitted);
             } else {
                 cleanupOk = false;
             }
@@ -257,32 +260,25 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                        (released ? "verified" : "FAILED") +
                        "; ledger_zero=" + (ledger.IsZero() ? "yes" : "no"), e);
             } else {
-                ledger.committedBytes += kMaxCommitted;
+                ledger.OnCommit(kMaxCommitted);
                 volatile BYTE* bytes = static_cast<volatile BYTE*>(committed);
                 SIZE_T touched = 0;
                 for (SIZE_T offset = 0; offset < kMaxCommitted; offset += page) {
                     bytes[offset] = static_cast<BYTE>((offset / page) & 0xff);
                     ++touched;
-                    ledger.touchedBytes += page;
-                    ++ledger.touchedPages;
+                    ledger.OnTouch(page);
                 }
                 memTouched = CaptureMemory();
                 const bool committedState = QueryState(region, MEM_COMMIT);
                 const bool decommitted = VirtualFree(region, kMaxCommitted, MEM_DECOMMIT) != FALSE;
                 if (decommitted) {
-                    ledger.committedBytes -= kMaxCommitted;
-                    ledger.touchedBytes = 0;
-                    ledger.touchedPages = 0;
+                    ledger.OnDecommit(kMaxCommitted);
                 }
                 const bool reservedAfter = decommitted && QueryState(region, MEM_RESERVE);
                 memDecommitted = CaptureMemory();
                 const bool released = ReleaseRegion(region);
                 if (released) {
-                    ledger.reservedBytes -= kMaxCommitted;
-                    ledger.committedBytes = 0;
-                    ledger.touchedBytes = 0;
-                    ledger.touchedPages = 0;
-                    --ledger.outstandingAllocations;
+                    ledger.OnRelease(kMaxCommitted);
                 }
                 memReleased = CaptureMemory();
                 if (!released || !decommitted) cleanupOk = false;
@@ -489,8 +485,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 allCyclesPass = false;
                 break;
             }
-            cycleLedger.reservedBytes = cycleReserve;
-            cycleLedger.outstandingAllocations = 1;
+            cycleLedger.OnReserve(cycleReserve);
             void* committed = VirtualAlloc(base, cycleCommit, MEM_COMMIT, PAGE_READWRITE);
             if (!committed) {
                 const DWORD e = GetLastError();
@@ -507,29 +502,22 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 allCyclesPass = false;
                 break;
             }
-            cycleLedger.committedBytes = cycleCommit;
+            cycleLedger.OnCommit(cycleCommit);
             volatile BYTE* data = static_cast<volatile BYTE*>(committed);
             SIZE_T pages = 0;
             for (SIZE_T offset = 0; offset < cycleCommit; offset += cycleInfo.dwPageSize) {
                 data[offset] = static_cast<BYTE>(cycle + pages);
-                cycleLedger.touchedBytes += cycleInfo.dwPageSize;
-                ++cycleLedger.touchedPages;
+                cycleLedger.OnTouch(cycleInfo.dwPageSize);
                 ++pages;
             }
             const bool stateCommitted = QueryState(base, MEM_COMMIT);
             const bool decommitted = VirtualFree(base, cycleCommit, MEM_DECOMMIT) != FALSE;
             if (decommitted) {
-                cycleLedger.committedBytes = 0;
-                cycleLedger.touchedBytes = 0;
-                cycleLedger.touchedPages = 0;
+                cycleLedger.OnDecommit(cycleCommit);
             }
             const bool released = ReleaseRegion(base);
             if (released) {
-                cycleLedger.reservedBytes = 0;
-                cycleLedger.committedBytes = 0;
-                cycleLedger.touchedBytes = 0;
-                cycleLedger.touchedPages = 0;
-                cycleLedger.outstandingAllocations = 0;
+                cycleLedger.OnRelease(cycleReserve);
             }
             const bool freeAfter = released && QueryState(base, MEM_FREE);
             const bool zero = cycleLedger.IsZero();
@@ -575,8 +563,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 resourceSkip = true;
                 detail << "; result=SKIP(reserve_error:" << GetLastError() << ")";
             } else {
-                smallLedger.reservedBytes = smallReserve;
-                smallLedger.outstandingAllocations = 1;
+                smallLedger.OnReserve(smallReserve);
                 MEMORYSTATUSEX budget;
                 ZeroMemory(&budget, sizeof(budget));
                 budget.dwLength = sizeof(budget);
@@ -601,11 +588,10 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                             break;
                         }
                         committedSlots[i] = true;
-                        smallLedger.committedBytes += page;
+                        smallLedger.OnCommit(page);
                         volatile BYTE* touch = static_cast<volatile BYTE*>(committed);
                         *touch = static_cast<BYTE>(i + 1);
-                        smallLedger.touchedBytes += page;
-                        ++smallLedger.touchedPages;
+                        smallLedger.OnTouch(page);
                     }
                     if (!resourceSkip) {
                         bool committedVerified = true;
@@ -629,20 +615,14 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                     if (!committedSlots[i]) continue;
                     const SIZE_T offset = (2 * i) * page;
                     if (VirtualFree(static_cast<BYTE*>(base) + offset, page, MEM_DECOMMIT)) {
-                        smallLedger.committedBytes -= page;
-                        smallLedger.touchedBytes -= page;
-                        --smallLedger.touchedPages;
+                        smallLedger.OnDecommitPage(page);
                     } else {
                         cleanup = false;
                     }
                 }
                 const bool released = ReleaseRegion(base);
                 if (released) {
-                    smallLedger.reservedBytes = 0;
-                    smallLedger.committedBytes = 0;
-                    smallLedger.touchedBytes = 0;
-                    smallLedger.touchedPages = 0;
-                    smallLedger.outstandingAllocations = 0;
+                    smallLedger.OnRelease(smallReserve);
                 } else {
                     cleanup = false;
                 }
