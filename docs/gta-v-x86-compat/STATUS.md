@@ -56,12 +56,11 @@
 
 ## Next engineering actions
 
-1. Add a conservative available-commit stop threshold before the page-touch phase; if memory counters are unavailable or below threshold, record a safe SKIP rather than touching pages.
-2. Add structured logical allocation accounting (reserved, committed, touched bytes/pages, outstanding allocations) and assert all counters return to zero after cleanup.
-3. Add bounded small-block page-backing and three clean repeatability cycles.
-4. Harden report integrity: structured measurements, explicit run start/end and elapsed time, and consistent JSON/text rendering.
-5. Implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests only after the memory slice is stable.
-6. Run the harness on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
+1. Complete CI validation of the final combined source/workflow revision, including VM-05 and full-arena VM-03 cleanup.
+2. Expand logical allocation accounting to cover every harness-owned reservation and metadata, not only VM-02/VM-05.
+3. Harden report integrity: structured measurements beyond the ledger, explicit run start/end and elapsed time, and consistent JSON/text rendering.
+4. Implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests only after the memory slice is stable.
+5. Run the harness on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
 
 ## Integrity rules
 
