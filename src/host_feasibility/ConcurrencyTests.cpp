@@ -308,8 +308,13 @@ bool RunSrwLockTest(TrackedVector<TestResult>& results) {
     const LONG violation = InterlockedCompareExchange(
         &g_srwTestState.mutualExclusionViolation, 0, 0);
     const LONG64 expectedCounter = static_cast<LONG64>(created) * kIterationsPerWorker;
-    const bool counterExact = allJoined && created == kWorkers &&
-        g_srwTestState.protectedCounter == expectedCounter;
+    // The 64-bit counter is protected by the SRWLOCK, but this coordinator
+    // does not hold that lock. Read it only after every worker has joined;
+    // otherwise a timed-out worker could still be modifying it.
+    const bool counterKnown = allJoined;
+    const LONG64 actualCounter = counterKnown ? g_srwTestState.protectedCounter : 0;
+    const bool counterExact = counterKnown && created == kWorkers &&
+        actualCounter == expectedCounter;
     const bool passed = allJoined && created == kWorkers &&
         workersCompleted == created && counterExact && maximumOwners == 1 &&
         violation == 0 && failureError == ERROR_SUCCESS;
@@ -319,7 +324,8 @@ bool RunSrwLockTest(TrackedVector<TestResult>& results) {
            << "; iterations_per_worker=" << kIterationsPerWorker
            << "; workers_completed=" << workersCompleted
            << "; expected_counter=" << expectedCounter
-           << "; actual_counter=" << g_srwTestState.protectedCounter
+           << "; actual_counter_known=" << (counterKnown ? "yes" : "no")
+           << "; actual_counter=" << actualCounter
            << "; counter_exact=" << (counterExact ? "yes" : "no")
            << "; maximum_simultaneous_owners=" << maximumOwners
            << "; mutual_exclusion_violation=" << (violation ? "yes" : "no")
