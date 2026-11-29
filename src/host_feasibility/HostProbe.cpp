@@ -1,5 +1,6 @@
 #include "HarnessTypes.h"
 #include <psapi.h>
+#include <winternl.h>
 #include <stdint.h>
 #include <sstream>
 #include <iomanip>
