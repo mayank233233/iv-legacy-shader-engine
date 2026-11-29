@@ -214,6 +214,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     Record(results, "MEM-02", "Commit headroom guard decision tests",
            guardLogicPass ? TestStatus::Pass : TestStatus::Fail, guardDetail.str());
 
+    TestResult vm02Timing;
     BeginTestTiming();
     const ULONGLONG requiredAvailable = kCommitHeadroomBytes + kMaxCommitted;
     const MemorySnapshot memBefore = CaptureMemory();
@@ -323,17 +324,25 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         }
     }
 
+    if (!results.empty() && results.back().id == "VM-02")
+        vm02Timing = results.back();
+
     const bool vm02AccountingKnown = memBefore.known && memReserved.known &&
         memBeforeCommit.known && memTouched.known && memDecommitted.known && memReleased.known;
     if (!results.empty() && results.back().id == "VM-02")
         AttachLedger(results.back(), ledger);
 
-    BeginTestTiming();
     Record(results, "MEM-01", "Process/system memory accounting snapshots",
            vm02AccountingKnown ? TestStatus::Pass : TestStatus::Skip,
            vm02AccountingKnown
              ? "Captured PrivateUsage, working set, page faults, available physical memory, and available page-file/commit counters at VM lifecycle checkpoints."
              : "One or more VM lifecycle memory snapshots were unavailable; raw values omitted where unknown.");
+    if (vm02Timing.timing_known) {
+        results.back().started_utc = vm02Timing.started_utc;
+        results.back().ended_utc = vm02Timing.ended_utc;
+        results.back().elapsed_ms = vm02Timing.elapsed_ms;
+        results.back().timing_known = true;
+    }
 
     // VM-03: create a genuinely contiguous 16-MiB arena from 256 independent
     // 64-KiB reservations, then release alternating slots to create 64-KiB holes.
