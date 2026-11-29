@@ -187,7 +187,12 @@ jobs:
             $text = [IO.File]::ReadAllText((Resolve-Path $textPath))
 
             $failed = @($report.tests | Where-Object { $_.status -eq 'FAIL' }).Count
+            $aborted = @($report.tests | Where-Object { $_.status -eq 'ABORTED' }).Count
             $skipped = @($report.tests | Where-Object { $_.status -eq 'SKIP' }).Count
+            $completeSuite = $report.test_coverage.probe_complete -and $report.test_coverage.vm_tests_complete -and $report.test_coverage.sync_tests_complete
+            $allPassed = @($report.tests | Where-Object { $_.status -ne 'PASS' }).Count -eq 0
+            $expectedOverall = if (($failed + $aborted) -gt 0) { 'FAIL' } elseif ($completeSuite -and $allPassed) { 'PASS' } else { 'INCOMPLETE' }
+            if ($report.overall -ne $expectedOverall) { throw "Incorrect overall status in $Directory. Expected $expectedOverall, got $($report.overall)." }
             $expected = @(
               "Schema version: $($report.schema_version)",
               "Harness version: $($report.harness_version)",
