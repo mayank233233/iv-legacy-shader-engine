@@ -48,6 +48,7 @@
 - Target-host process/VA measurements: NOT COLLECTED.
 - Available-commit stop threshold: IMPLEMENTED for VM-02 (64-MiB headroom plus 4-MiB request); MEM-02 decision logic PASS in CI (`46249127514`).
 - Structured logical allocation ledger: IMPLEMENTED for all VM-01–VM-05 allocations; CI PASS; harness metadata accounting remains pending.
+- Run-level report timing: IMPLEMENTED for UTC start/end and elapsed milliseconds; JSON/text output and CI validation PASS (`46249646240`). Per-test timing and full JSON/text semantic parity remain pending.
 - Commit-budget decision logic: IMPLEMENTED and unit-tested for unknown, below-threshold, exact-threshold, and above-threshold inputs; CI PASS.
 - VM small-block backing and three repeatability cycles: IMPLEMENTED; CI PASS.
 - SRWLOCK/event/shutdown tests: NOT IMPLEMENTED.
@@ -58,7 +59,7 @@
 ## Next engineering actions
 
 1. Add accounting for harness metadata allocations and strengthen rollback/error-code reporting.
-2. Harden report integrity: structured measurements beyond the ledger, explicit run start/end and elapsed time, and consistent JSON/text rendering.
+2. Harden report integrity: per-test timing, structured measurements beyond the ledger, and consistent JSON/text rendering.
 3. Implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests only after the memory slice is stable.
 4. Run the harness on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
 
