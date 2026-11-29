@@ -127,25 +127,9 @@ jobs:
             }
 
             foreach ($test in $report.tests) {
-              $testPattern = '"id"\s*:\s*"' + [regex]::Escape([string]$test.id) + '".*?"timing"\s*:\s*\{"known"\s*:\s*(true|false),"started_utc"\s*:\s*"([^"]*)","ended_utc"\s*:\s*"([^"]*)","elapsed_ms"\s*:\s*(\d+)\}'
-              $testTiming = [regex]::Match($jsonRaw, $testPattern, [System.Text.RegularExpressions.RegexOptions]::Singleline)
-              if (-not $testTiming.Success) { throw "JSON test timing object missing for $($test.id)." }
-              $testStartedUtc = $testTiming.Groups[2].Value
-              $testEndedUtc = $testTiming.Groups[3].Value
-              if ($test.timing.known -ne $true -or [string]::IsNullOrWhiteSpace($testStartedUtc) -or [string]::IsNullOrWhiteSpace($testEndedUtc) -or $test.timing.elapsed_ms -lt 0) { throw "Invalid per-test timing for $($test.id)." }
-              if ($testStartedUtc -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z
-            Write-Host "JSON/text semantic parity passed: $Directory"
-          }
-
-          Assert-ReportParity 'build\vm-output'
-          Assert-ReportParity 'build\probe-output'
- -or $testEndedUtc -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z
-            Write-Host "JSON/text semantic parity passed: $Directory"
-          }
-
-          Assert-ReportParity 'build\vm-output'
-          Assert-ReportParity 'build\probe-output'
-) { throw "Per-test timestamps are not UTC ISO-8601 for $($test.id)." }
+              if ($test.timing.known -ne $true -or $null -eq $test.timing.started_utc -or $null -eq $test.timing.ended_utc -or $test.timing.elapsed_ms -lt 0) { throw "Invalid per-test timing for $($test.id)." }
+              $testStartedUtc = ([DateTime]$test.timing.started_utc).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", [Globalization.CultureInfo]::InvariantCulture)
+              $testEndedUtc = ([DateTime]$test.timing.ended_utc).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", [Globalization.CultureInfo]::InvariantCulture)
               $line = "$($test.id)  $($test.status)  $($test.name) — $($test.detail); win32_error=$($test.win32_error); timing_known=$($test.timing.known.ToString().ToLowerInvariant()); started_utc=$testStartedUtc; ended_utc=$testEndedUtc; elapsed_ms=$($test.timing.elapsed_ms); allocation_ledger_known=$($test.allocation_ledger.known.ToString().ToLowerInvariant()); reserved_bytes=$($test.allocation_ledger.reserved_bytes); committed_bytes=$($test.allocation_ledger.committed_bytes); touched_bytes=$($test.allocation_ledger.touched_bytes); touched_pages=$($test.allocation_ledger.touched_pages); outstanding_allocations=$($test.allocation_ledger.outstanding_allocations)"
               if (-not $text.Contains($line)) { throw "Text report test/timing/ledger differs from JSON for $($test.id)." }
             }
