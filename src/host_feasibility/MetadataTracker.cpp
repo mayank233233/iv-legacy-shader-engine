@@ -158,6 +158,77 @@ bool CaptureCppHeapSnapshot(CppHeapSnapshot& snapshot) {
     return true;
 }
 
+bool RunCppScalarNewTest(TrackedVector<TestResult>& results) {
+    BeginTestTiming();
+    CppHeapSnapshot before, afterAllocate, afterFree;
+    const bool beforeKnown = CaptureCppHeapSnapshot(before);
+    uint64_t* value = NULL;
+    bool allocationAttempted = false;
+    try {
+        if (beforeKnown) {
+            allocationAttempted = true;
+            value = new uint64_t(0x0123456789ABCDEFull);
+        }
+    } catch (const std::bad_alloc&) {
+        allocationAttempted = true;
+    }
+
+    const bool aligned = value != NULL &&
+        (reinterpret_cast<uintptr_t>(value) % __alignof(uint64_t)) == 0;
+    const bool allocationObserved = value != NULL &&
+        CaptureCppHeapSnapshot(afterAllocate) &&
+        afterAllocate.current_requested_bytes == before.current_requested_bytes + sizeof(uint64_t) &&
+        afterAllocate.current_allocation_count == before.current_allocation_count + 1 &&
+        afterAllocate.total_requested_bytes == before.total_requested_bytes + sizeof(uint64_t) &&
+        afterAllocate.total_allocation_count == before.total_allocation_count + 1;
+    if (value) {
+        volatile uint64_t readback = *value;
+        (void)readback;
+    }
+    delete value;
+    const bool afterKnown = CaptureCppHeapSnapshot(afterFree);
+    const bool cleanupRestored = beforeKnown && afterKnown &&
+        afterFree.current_requested_bytes == before.current_requested_bytes &&
+        afterFree.current_allocation_count == before.current_allocation_count;
+    const bool totalsExact = allocationObserved &&
+        afterFree.total_requested_bytes == before.total_requested_bytes + sizeof(uint64_t) &&
+        afterFree.total_allocation_count == before.total_allocation_count + 1 &&
+        afterFree.allocation_failures == before.allocation_failures;
+
+    TestResult result;
+    result.id = "MEM-04";
+    result.name = "Throwing scalar new and fundamental alignment";
+    if (!beforeKnown || !afterKnown) {
+        result.status = TestStatus::Fail;
+    } else if (!value && afterFree.allocation_failures > before.allocation_failures) {
+        result.status = TestStatus::Skip;
+    } else {
+        result.status = allocationAttempted && allocationObserved &&
+                        aligned && cleanupRestored && totalsExact
+            ? TestStatus::Pass : TestStatus::Fail;
+    }
+
+    TrackedOStringStream detail;
+    detail << "requested_bytes=" << sizeof(uint64_t)
+           << "; allocation_attempted=" << (allocationAttempted ? "yes" : "no")
+           << "; allocation_observed=" << (allocationObserved ? "yes" : "no")
+           << "; pointer_aligned_to_8_bytes=" << (aligned ? "yes" : "no")
+           << "; cleanup_restored=" << (cleanupRestored ? "yes" : "no")
+           << "; cumulative_totals_advanced_exactly=" << (totalsExact ? "yes" : "no")
+           << "; before_current_bytes=" << before.current_requested_bytes
+           << "; after_allocate_current_bytes=" << afterAllocate.current_requested_bytes
+           << "; after_free_current_bytes=" << afterFree.current_requested_bytes
+           << "; before_current_allocations=" << before.current_allocation_count
+           << "; after_free_current_allocations=" << afterFree.current_allocation_count
+           << "; allocation_failures=" << afterFree.allocation_failures
+           << "; tracking_path=global throwing operator new(size_t)";
+    result.detail = detail.str();
+    result.win32_error = result.status == TestStatus::Fail ? ERROR_INVALID_DATA : ERROR_SUCCESS;
+    FinishTestTiming(result);
+    results.push_back(result);
+    return result.status != TestStatus::Fail;
+}
+
 bool RunCppMetadataAccountingTest(TrackedVector<TestResult>& results) {
     BeginTestTiming();
     const size_t kArrayBytes = 8192;
