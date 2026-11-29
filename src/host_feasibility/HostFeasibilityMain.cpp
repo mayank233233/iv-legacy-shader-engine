@@ -38,6 +38,13 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    RunMetadata run;
+    LARGE_INTEGER qpcFrequency, qpcStart, qpcEnd;
+    const bool qpcKnown = QueryPerformanceFrequency(&qpcFrequency) != FALSE &&
+                          QueryPerformanceCounter(&qpcStart) != FALSE &&
+                          qpcFrequency.QuadPart > 0;
+    run.started_utc = UtcTimestamp();
+
     ProbeData data;
     std::vector<TestResult> results;
     bool ok = CollectProbe(data, results);
@@ -52,8 +59,18 @@ int main(int argc, char** argv) {
         }
     }
 
+    run.ended_utc = UtcTimestamp();
+    if (qpcKnown && QueryPerformanceCounter(&qpcEnd) != FALSE &&
+        qpcEnd.QuadPart >= qpcStart.QuadPart) {
+        const uint64_t ticks = static_cast<uint64_t>(qpcEnd.QuadPart - qpcStart.QuadPart);
+        const uint64_t frequency = static_cast<uint64_t>(qpcFrequency.QuadPart);
+        run.elapsed_ms = (ticks / frequency) * 1000ull +
+                         ((ticks % frequency) * 1000ull) / frequency;
+        run.timing_known = true;
+    }
+
     std::string error;
-    if (!WriteReports(output, data, results, error)) {
+    if (!WriteReports(output, data, results, run, error)) {
         std::cerr << "ERROR: " << error << "\n";
         return 3;
     }
