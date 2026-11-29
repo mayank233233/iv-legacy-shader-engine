@@ -3,34 +3,62 @@
 #include <vector>
 
 static void Usage() {
-    std::cout<<"HostFeasibility.exe [--probe] [--vm-test] [--output <directory>] [--help]\n"
-             <<"Default: read-only process/OS/VA probe. --vm-test enables bounded reserve/commit/decommit tests.\n";
+    std::cout << "HostFeasibility.exe [--probe] [--vm-test] [--output <directory>] [--help]\\n"
+              << "Default: read-only process/OS/VA probe. --vm-test enables bounded VM tests.\\n";
 }
-int main(int argc,char** argv) {
-    std::string output=".";
-    bool help=false, probe=true, vmTest=false;
-    for(int i=1;i<argc;++i) {
-        std::string a=argv[i];
-        if(a=="--help" || a=="-h") help=true;
-        else if(a=="--probe") probe=true;\n        else if(a=="--vm-test") vmTest=true;
-        else if(a=="--output") {
-            if(i+1>=argc || argv[i+1][0]=='-') { std::cerr<<"ERROR: --output requires a directory.\n"; return 2; }
-            output=argv[++i];
+
+int main(int argc, char** argv) {
+    std::string output = ".";
+    bool help = false;
+    bool vmTest = false;
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--help" || arg == "-h") {
+            help = true;
+        } else if (arg == "--probe") {
+            // Read-only probe is always collected.
+        } else if (arg == "--vm-test") {
+            vmTest = true;
+        } else if (arg == "--output") {
+            if (i + 1 >= argc || argv[i + 1][0] == '-') {
+                std::cerr << "ERROR: --output requires a directory.\\n";
+                return 2;
+            }
+            output = argv[++i];
         } else {
-            std::cerr<<"ERROR: unknown or not-yet-implemented option: "<<a<<"\n";
-            Usage(); return 2;
+            std::cerr << "ERROR: unknown or not-yet-implemented option: " << arg << "\\n";
+            Usage();
+            return 2;
         }
     }
-    if(help) { Usage(); return 0; }
-    (void)probe;
+
+    if (help) {
+        Usage();
+        return 0;
+    }
+
     ProbeData data;
     std::vector<TestResult> results;
-    bool ok=CollectProbe(data,results);
-    std::string error;
-    if(!WriteReports(output,data,results,error)) {
-        std::cerr<<"ERROR: "<<error<<"\n"; return 3;
+    bool ok = CollectProbe(data, results);
+
+    if (vmTest && !RunVirtualMemoryTests(results)) {
+        ok = false;
     }
-    std::cout<<"Probe "<<(ok?"completed":"completed with failures")
-             <<". Reports: "<<output<<"\\HostFeasibilityReport.{json,txt}\n";
-    return ok?0:1;
+    for (size_t i = 0; i < results.size(); ++i) {
+        if (results[i].status == TestStatus::Fail ||
+            results[i].status == TestStatus::Aborted) {
+            ok = false;
+        }
+    }
+
+    std::string error;
+    if (!WriteReports(output, data, results, error)) {
+        std::cerr << "ERROR: " << error << "\\n";
+        return 3;
+    }
+
+    std::cout << "Probe " << (ok ? "completed" : "completed with failures")
+              << ". Reports: " << output << "\\\\HostFeasibilityReport.{json,txt}\\n";
+    return ok ? 0 : 1;
 }
