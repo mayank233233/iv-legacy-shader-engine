@@ -8,6 +8,8 @@ on:
       - 'build/run_host_feasibility.bat'
       - 'build/verify_host_feasibility_imports.py'
       - 'build/host_feasibility_win81_imports.json'
+      - 'build/verify_host_feasibility_dynamic_apis.py'
+      - 'build/host_feasibility_win81_dynamic_apis.json'
       - '.github/workflows/host-feasibility-x86.yml'
   pull_request:
     paths:
@@ -16,6 +18,8 @@ on:
       - 'build/run_host_feasibility.bat'
       - 'build/verify_host_feasibility_imports.py'
       - 'build/host_feasibility_win81_imports.json'
+      - 'build/verify_host_feasibility_dynamic_apis.py'
+      - 'build/host_feasibility_win81_dynamic_apis.json'
       - '.github/workflows/host-feasibility-x86.yml'
   workflow_dispatch:
 
@@ -40,6 +44,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'PE import parser self-tests failed.' }
           python build\\verify_host_feasibility_imports.py build\\bin\\HostFeasibility.exe
           if ($LASTEXITCODE -ne 0) { throw 'PE import manifest audit failed.' }
+      - name: Verify dynamic Win32 API source inventory
+        shell: pwsh
+        run: |
+          python build\\verify_host_feasibility_dynamic_apis.py --self-test
+          if ($LASTEXITCODE -ne 0) { throw 'Dynamic API auditor self-tests failed.' }
+          python build\\verify_host_feasibility_dynamic_apis.py
+          if ($LASTEXITCODE -ne 0) { throw 'Dynamic API source inventory differs from the reviewed manifest.' }
       - name: Verify report-pair publication and rollback
         shell: pwsh
         run: |
