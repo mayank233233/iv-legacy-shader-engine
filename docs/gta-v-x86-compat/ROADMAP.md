@@ -41,3 +41,21 @@ See [M0.1-D Concurrency Review](M0.1-D-CONCURRENCY-REVIEW.md) for the complete p
 ## Important boundary
 
 A successful M0.2 memory-manager prototype would not run GTA V. CPU translation, PE32+ loading, Win64 runtime/API compatibility, and graphics translation remain separate major milestones.
+
+
+## M0.1-G structured fault contract
+
+A proposed contract is now recorded in [M0.1-G Guest Memory Fault Contract](M0.1-G-GUEST-MEMORY-FAULT-CONTRACT.md).
+
+The contract distinguishes guest faults from runtime failures, preserves fault address/access metadata, assigns architectural exception interpretation to the CPU/DBT layer, defines cross-page and partial-progress constraints, and prohibits silent non-atomic fallback for unsupported atomic instructions.
+
+**Status:** Documentation drafted; implementation and all acceptance tests pending.
+
+## Next engineering sequence
+
+1. Review and freeze the result/fault data model.
+2. Specify the initial x64 atomic-operation subset and host implementation rules.
+3. Verify Windows-compatible guard-page and guest exception behavior against authoritative documentation.
+4. Resolve the configured Windows x64 user-address range.
+5. Define the Windows 8.1 x86 execution-gate primitive and safe-point/teardown protocol.
+6. Only then build the isolated memory-manager prototype and host feasibility harness.
