@@ -8,13 +8,13 @@
 
 | Milestone | Scope | Status |
 |---|---|---|
-| M0.1-A | Guest address model | Specified; exact Windows x64 user-range policy unresolved |
+| M0.1-A | Guest address model | 48-bit canonical / Windows 8.1 128-TB user VA profile documented; exact application endpoints pending |
 | M0.1-B | Region and page indexing | Proposed; not implemented/tested |
 | M0.1-C | Lifecycle and protection | Specified conceptually; not implemented/tested |
 | M0.1-D | Concurrency and reclamation | Revised single-worker/exclusive-gate design recorded; proposed, not implemented/tested |
 | M0.1-E | Host resource accounting | Requirements specified; measurements pending |
 | M0.1-F | Executable-memory coherence | Requirements specified; not implemented/tested |
-| M0.1-G | Memory access semantics | Requirements specified; atomic subset/fault contract need resolution |
+| M0.1-G | Memory access semantics | Structured fault contract and restricted atomic-operation profile documented; implementation/tests pending |
 | M0.1-H | Host address-space feasibility | Test plan specified; measurements pending |
 | M0.2 | Independent memory-manager prototype | Blocked on M0.1 decisions |
 
@@ -80,3 +80,12 @@ The design distinguishes an illegal LOCK encoding (guest #UD) from a valid instr
 5. Select and verify the Windows 8.1 x86 exclusive gate and safe-point/teardown protocol.
 6. Design the host VA feasibility harness.
 7. Implement the isolated memory-manager prototype only after the above contracts are stable.
+
+
+## M0.1-A Windows x64 address-range policy
+
+The provisional Windows 8.1 x64 guest policy is recorded in [M0.1 Windows x64 Address-Range Policy](M0.1-WINDOWS-X64-ADDRESS-RANGE-POLICY.md).
+
+The profile uses 48-bit canonical addressing and the lower canonical half as the candidate user-mode range. Microsoft documents up to 128 TB of x64 user-mode VA on Windows 8.1 and later, versus 8 TB on Windows 8 and earlier. Exact Windows application minimum/maximum endpoints and reserved boundary behavior remain to be verified.
+
+**Status:** Policy documented; no code or tests. Host 32-bit VA feasibility is still unresolved.
