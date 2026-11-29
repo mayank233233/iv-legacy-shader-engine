@@ -55,6 +55,7 @@ int main(int argc, char** argv) {
     if (vmTest) {
         if (!RunVirtualMemoryTests(results)) ok = false;
         if (!RunCppMetadataAccountingTest(results)) ok = false;
+        if (!RunCppScalarNewTest(results)) ok = false;
     }
     for (size_t i = 0; i < results.size(); ++i) {
         if (results[i].status == TestStatus::Fail ||
