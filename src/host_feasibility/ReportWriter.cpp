@@ -65,12 +65,57 @@ TrackedString UtcTimestamp() {
         st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,st.wMilliseconds);
     return b;
 }
+namespace {
+size_t CountTestResult(const TrackedVector<TestResult>& tests, const char* id) {
+    size_t count = 0;
+    for (size_t i = 0; i < tests.size(); ++i) {
+        if (tests[i].id == id) ++count;
+    }
+    return count;
+}
+
+bool HasExactlyOneOfEach(const TrackedVector<TestResult>& tests,
+                         const char* const* ids, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        if (CountTestResult(tests, ids[i]) != 1) return false;
+    }
+    return true;
+}
+
+bool EveryTestPassed(const TrackedVector<TestResult>& tests) {
+    for (size_t i = 0; i < tests.size(); ++i) {
+        if (tests[i].status != TestStatus::Pass) return false;
+    }
+    return true;
+}
+}
+
 static bool WriteAll(const TrackedString& dir,const ProbeData& p,
                      const TrackedVector<TestResult>& tests,const RunMetadata& run,TrackedString& error) {
     TrackedOStringStream j,t;
-    unsigned fails=0, skips=0;
-    for(size_t i=0;i<tests.size();++i) { if(tests[i].status==TestStatus::Fail)++fails; if(tests[i].status==TestStatus::Skip)++skips; }
-    const char* overall=fails?"FAIL":"INCOMPLETE";
+    unsigned fails=0, skips=0, aborted=0;
+    for(size_t i=0;i<tests.size();++i) {
+        if(tests[i].status==TestStatus::Fail) ++fails;
+        if(tests[i].status==TestStatus::Skip) ++skips;
+        if(tests[i].status==TestStatus::Aborted) ++aborted;
+    }
+
+    static const char* const probeIds[] = { "P-OS", "P-PE", "P-VA", "P-MEM" };
+    static const char* const vmIds[] = {
+        "VM-01A", "VM-01B", "VM-01C", "VM-02", "MEM-01", "MEM-02",
+        "MEM-03", "MEM-04", "MEM-05", "VM-03", "VM-04", "VM-05"
+    };
+    static const char* const syncIds[] = { "SYNC-01", "SYNC-02", "SYNC-03", "ATOM-01" };
+    const bool probeComplete = HasExactlyOneOfEach(
+        tests, probeIds, sizeof(probeIds) / sizeof(probeIds[0]));
+    const bool vmTestsComplete = HasExactlyOneOfEach(
+        tests, vmIds, sizeof(vmIds) / sizeof(vmIds[0]));
+    const bool syncTestsComplete = HasExactlyOneOfEach(
+        tests, syncIds, sizeof(syncIds) / sizeof(syncIds[0]));
+    const bool completeSuite = probeComplete && vmTestsComplete && syncTestsComplete;
+    const bool anyFailure = fails != 0 || aborted != 0;
+    const char* overall = anyFailure ? "FAIL" :
+        (completeSuite && EveryTestPassed(tests) ? "PASS" : "INCOMPLETE");
     const TrackedString reportTimestamp=UtcTimestamp();
     j<<"{\n  \"schema_version\":1,\n  \"harness_version\":\"0.1.0\",\n"
      <<"  \"timestamp_utc\":\""<<reportTimestamp<<"\",\n"
@@ -88,6 +133,10 @@ static bool WriteAll(const TrackedString& dir,const ProbeData& p,
      <<",\"measurement_boundary\":\"after_tests_before_report_serialization\""
      <<",\"tracking_scope\":\"global C++ operator new/new[] requested payload bytes plus CppTrackingAllocator payload bytes for harness vectors, strings, and streams; excludes allocator headers/slack, raw malloc elsewhere, HeapAlloc, VirtualAlloc, OS heap overhead, and report serialization/file buffers after the final snapshot\"},\n"
      <<"  \"overall\":\""<<overall<<"\",\n"
+     <<"  \"test_coverage\":{\"probe_complete\":"<<(probeComplete?"true":"false")
+     <<",\"vm_tests_complete\":"<<(vmTestsComplete?"true":"false")
+     <<",\"sync_tests_complete\":"<<(syncTestsComplete?"true":"false")
+     <<",\"complete_suite\":"<<(completeSuite?"true":"false")<<"},\n"
      <<"  \"executable_path\":\""<<JsonEscape(p.executable_path)<<"\",\n"
      <<"  \"os\":{\"major\":"<<p.os_major<<",\"minor\":"<<p.os_minor<<",\"build\":"<<p.os_build<<",\"service_pack_major\":"<<p.os_service_pack_major<<",\"service_pack_minor\":"<<p.os_service_pack_minor<<"},\n"
      <<"  \"process\":{\"architecture\":\"x86\",\"wow64_known\":"<<(p.wow64_known?"true":"false")
@@ -144,6 +193,10 @@ static bool WriteAll(const TrackedString& dir,const ProbeData& p,
      <<"Schema version: 1\nHarness version: 0.1.0\n"
      <<"Report timestamp UTC: "<<reportTimestamp<<"\n"
      <<"Overall: "<<overall<<"\n"
+     <<"Test coverage: probe_complete="<<(probeComplete?"true":"false")
+     <<"; vm_tests_complete="<<(vmTestsComplete?"true":"false")
+     <<"; sync_tests_complete="<<(syncTestsComplete?"true":"false")
+     <<"; complete_suite="<<(completeSuite?"true":"false")<<"\n"
      <<"Started UTC: "<<run.started_utc<<"\nEnded UTC: "<<run.ended_utc<<"\n"
      <<"Timing known: "<<(run.timing_known?"true":"false")<<"; elapsed_ms="<<run.elapsed_ms<<"\n"
      <<"C++ heap metadata: known="<<(run.cpp_heap.known?"true":"false")
