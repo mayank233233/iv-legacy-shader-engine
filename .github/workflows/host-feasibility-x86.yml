@@ -116,6 +116,32 @@ jobs:
           if ($probe.address_space.complete -ne $true) { throw 'Runtime VirtualQuery walk was incomplete.' }
           Write-Host 'CLI, read-only probe, and bounded VM validation passed.'
 
+      - name: Validate bounded synchronization and atomic tests
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build\sync-output | Out-Null
+          & build\bin\HostFeasibility.exe --sync-test --output build\sync-output
+          $syncExit = $LASTEXITCODE
+          if (-not (Test-Path build\sync-output\HostFeasibilityReport.json)) { throw "Sync test command failed with exit code $syncExit and produced no JSON report." }
+          $sync = Get-Content build\sync-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
+          Write-Host "Synchronization/atomic test report:"
+          Write-Host ($sync.tests | ConvertTo-Json -Depth 8 -Compress)
+          if ($syncExit -ne 0) { throw "Sync test command failed with exit code $syncExit." }
+          foreach ($id in @('SYNC-01','SYNC-02','SYNC-03','ATOM-01')) {
+            if (@($sync.tests | ForEach-Object { $_.id }) -notcontains $id) { throw "Missing sync test result: $id" }
+          }
+          foreach ($id in @('SYNC-01','SYNC-02','SYNC-03')) {
+            $entry = @($sync.tests | Where-Object { $_.id -eq $id })[0]
+            if ($entry.status -ne 'PASS') { throw "$id must PASS." }
+          }
+          $atomic = @($sync.tests | Where-Object { $_.id -eq 'ATOM-01' })[0]
+          if ($atomic.status -ne 'PASS' -and $atomic.status -ne 'SKIP') { throw 'ATOM-01 must PASS or safely SKIP when CMPXCHG8B is unavailable.' }
+          foreach ($proof in @('cas32_pass=yes','workers_completed=2','all_threads_joined=yes')) {
+            if (-not $atomic.detail.Contains($proof)) { throw "ATOM-01 missing proof: $proof" }
+          }
+          if ($atomic.status -eq 'PASS' -and (-not $atomic.detail.Contains('cmpxchg8b_supported=yes') -or -not $atomic.detail.Contains('cas64_pass=yes'))) { throw '64-bit atomic test passed without CMPXCHG8B and CAS evidence.' }
+          Write-Host 'Bounded synchronization and atomic validation passed.'
+
       - name: Verify JSON and text report semantic parity
         shell: pwsh
         run: |
@@ -166,6 +192,7 @@ jobs:
 
           Assert-ReportParity 'build\vm-output'
           Assert-ReportParity 'build\probe-output'
+          Assert-ReportParity 'build\sync-output'
 
       - name: Upload standalone x86 harness for target-host measurement
         uses: actions/upload-artifact@v4
