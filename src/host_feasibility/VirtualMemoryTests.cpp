@@ -374,9 +374,12 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 reserveError = blocks[i] ? ERROR_INVALID_ADDRESS : GetLastError();
                 if (blocks[i]) {
                     fragLedger.OnReserve(kFragmentBlock);
-                    if (ReleaseRegion(blocks[i])) fragLedger.OnRelease(kFragmentBlock);
-                    else cleanupOk = false;
-                    blocks[i] = NULL;
+                    if (ReleaseRegion(blocks[i])) {
+                        fragLedger.OnRelease(kFragmentBlock);
+                        blocks[i] = NULL;
+                    } else {
+                        cleanupOk = false;
+                    }
                 }
                 break;
             }
@@ -385,9 +388,14 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         }
 
         if (reservedCount != kFragmentBlocks) {
-            for (size_t i = reservedCount; i > 0; --i) {
-                if (ReleaseRegion(blocks[i - 1])) fragLedger.OnRelease(kFragmentBlock);
-                else cleanupOk = false;
+            for (size_t i = kFragmentBlocks; i > 0; --i) {
+                if (!blocks[i - 1]) continue;
+                if (ReleaseRegion(blocks[i - 1])) {
+                    fragLedger.OnRelease(kFragmentBlock);
+                    blocks[i - 1] = NULL;
+                } else {
+                    cleanupOk = false;
+                }
             }
             std::ostringstream d;
             d << "Could reserve " << reservedCount << "/" << kFragmentBlocks
