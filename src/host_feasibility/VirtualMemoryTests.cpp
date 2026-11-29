@@ -156,6 +156,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     const SIZE_T sizes[] = { 1 * kMiB, 4 * kMiB, 16 * kMiB };
     for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i) {
         const SIZE_T requested = sizes[i];
+        LogicalLedger probeLedger;
         SetLastError(ERROR_SUCCESS);
         void* base = VirtualAlloc(NULL, requested, MEM_RESERVE, PAGE_NOACCESS);
         if (!base) {
@@ -164,11 +165,14 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 << " unavailable; recorded without retry. No allocation was retained.";
             Record(results, i == 0 ? "VM-01A" : (i == 1 ? "VM-01B" : "VM-01C"),
                    "Reserve/release size probe", TestStatus::Skip, d.str(), e);
+            AttachLedger(results.back(), probeLedger);
             continue;
         }
+        probeLedger.OnReserve(requested);
         const bool aligned = (reinterpret_cast<uintptr_t>(base) % 65536u) == 0;
         const bool reserved = QueryState(base, MEM_RESERVE);
         const bool released = ReleaseRegion(base);
+        if (released) probeLedger.OnRelease(requested);
         const bool freeAfter = released && QueryState(base, MEM_FREE);
         const bool pass = aligned && reserved && released && freeAfter;
         std::ostringstream d;
@@ -181,6 +185,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         Record(results, i == 0 ? "VM-01A" : (i == 1 ? "VM-01B" : "VM-01C"),
                "Reserve/release size probe", pass ? TestStatus::Pass : TestStatus::Fail,
                d.str(), pass ? ERROR_SUCCESS : GetLastError());
+        AttachLedger(results.back(), probeLedger);
         if (!released) cleanupOk = false;
     }
 
@@ -333,6 +338,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     const uintptr_t maxAddress = reinterpret_cast<uintptr_t>(fragInfo.lpMaximumApplicationAddress);
     const uintptr_t granularity = fragInfo.dwAllocationGranularity;
     uintptr_t arenaBase = 0;
+    LogicalLedger fragLedger;
     uintptr_t scan = minAddress;
     while (scan <= maxAddress) {
         MEMORY_BASIC_INFORMATION mbi;
@@ -356,6 +362,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     if (!arenaBase) {
         Record(results, "VM-03", "Contiguous-arena VA fragmentation",
                TestStatus::Skip, "No free 16-MiB aligned arena was found; no reservations attempted.");
+        AttachLedger(results.back(), fragLedger);
     } else {
         std::vector<void*> blocks(kFragmentBlocks, NULL);
         size_t reservedCount = 0;
@@ -372,22 +379,26 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 break;
             }
             ++reservedCount;
+            fragLedger.OnReserve(kFragmentBlock);
         }
 
         if (reservedCount != kFragmentBlocks) {
             for (size_t i = reservedCount; i > 0; --i) {
-                if (!ReleaseRegion(blocks[i - 1])) cleanupOk = false;
+                if (ReleaseRegion(blocks[i - 1])) fragLedger.OnRelease(kFragmentBlock);
+                else cleanupOk = false;
             }
             std::ostringstream d;
             d << "Could reserve " << reservedCount << "/" << kFragmentBlocks
               << " exact-address 64-KiB slots in a 16-MiB arena; partial reservations cleaned up.";
             Record(results, "VM-03", "Contiguous-arena VA fragmentation",
                    cleanupOk ? TestStatus::Skip : TestStatus::Fail, d.str(), reserveError);
+            AttachLedger(results.back(), fragLedger);
         } else {
             size_t releasedAlternating = 0;
             for (size_t i = 0; i < kFragmentBlocks; i += 2) {
                 if (ReleaseRegion(blocks[i])) {
                     blocks[i] = NULL;
+                    fragLedger.OnRelease(kFragmentBlock);
                     ++releasedAlternating;
                 } else {
                     cleanupOk = false;
@@ -424,7 +435,9 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 2 * kFragmentBlock, MEM_RESERVE, PAGE_NOACCESS);
             const DWORD oversizedError = oversizedHole ? ERROR_SUCCESS : GetLastError();
             const bool oversizedRejected = oversizedHole == NULL;
+            if (oversizedHole) fragLedger.OnReserve(2 * kFragmentBlock);
             bool oversizedCleanup = ReleaseRegion(oversizedHole);
+            if (oversizedHole && oversizedCleanup) fragLedger.OnRelease(2 * kFragmentBlock);
             if (!oversizedCleanup) cleanupOk = false;
 
             bool oddSlotsStillReserved = true;
@@ -433,7 +446,9 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
             }
 
             for (size_t i = kFragmentBlocks; i > 0; --i) {
-                if (blocks[i - 1] && !ReleaseRegion(blocks[i - 1])) cleanupOk = false;
+                if (!blocks[i - 1]) continue;
+                if (ReleaseRegion(blocks[i - 1])) fragLedger.OnRelease(kFragmentBlock);
+                else cleanupOk = false;
             }
             const bool arenaFreeAfterCleanup = cleanupOk &&
                 QueryRangeState(reinterpret_cast<void*>(arenaBase), kFragmentArenaSize, MEM_FREE);
@@ -459,6 +474,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
             Record(results, "VM-03", "Contiguous-arena VA fragmentation",
                    pass ? TestStatus::Pass : TestStatus::Fail, d.str(),
                    pass ? ERROR_SUCCESS : GetLastError());
+            AttachLedger(results.back(), fragLedger);
         }
     }
 
@@ -472,12 +488,12 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                                     cycleInfo.dwPageSize) * cycleInfo.dwPageSize;
         bool allCyclesPass = true;
         bool resourceSkip = false;
+        LogicalLedger repeatLedger;
         std::ostringstream detail;
         detail << "cycles=3; reserve_bytes_per_cycle=" << cycleReserve
                << "; commit_bytes_per_cycle=" << cycleCommit
                << "; page_size=" << cycleInfo.dwPageSize;
         for (unsigned cycle = 1; cycle <= 3; ++cycle) {
-            LogicalLedger cycleLedger;
             void* base = VirtualAlloc(NULL, cycleReserve, MEM_RESERVE, PAGE_NOACCESS);
             if (!base) {
                 detail << "; cycle" << cycle << "=SKIP(reserve_error:" << GetLastError() << ")";
@@ -485,14 +501,13 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 allCyclesPass = false;
                 break;
             }
-            cycleLedger.OnReserve(cycleReserve);
+            repeatLedger.OnReserve(cycleReserve);
             void* committed = VirtualAlloc(base, cycleCommit, MEM_COMMIT, PAGE_READWRITE);
             if (!committed) {
                 const DWORD e = GetLastError();
                 const bool released = ReleaseRegion(base);
                 if (released) {
-                    cycleLedger.reservedBytes = 0;
-                    cycleLedger.outstandingAllocations = 0;
+                    repeatLedger.OnRelease(cycleReserve);
                 } else {
                     cleanupOk = false;
                 }
@@ -502,25 +517,25 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 allCyclesPass = false;
                 break;
             }
-            cycleLedger.OnCommit(cycleCommit);
+            repeatLedger.OnCommit(cycleCommit);
             volatile BYTE* data = static_cast<volatile BYTE*>(committed);
             SIZE_T pages = 0;
             for (SIZE_T offset = 0; offset < cycleCommit; offset += cycleInfo.dwPageSize) {
                 data[offset] = static_cast<BYTE>(cycle + pages);
-                cycleLedger.OnTouch(cycleInfo.dwPageSize);
+                repeatLedger.OnTouch(cycleInfo.dwPageSize);
                 ++pages;
             }
             const bool stateCommitted = QueryState(base, MEM_COMMIT);
             const bool decommitted = VirtualFree(base, cycleCommit, MEM_DECOMMIT) != FALSE;
             if (decommitted) {
-                cycleLedger.OnDecommit(cycleCommit);
+                repeatLedger.OnDecommit(cycleCommit);
             }
             const bool released = ReleaseRegion(base);
             if (released) {
-                cycleLedger.OnRelease(cycleReserve);
+                repeatLedger.OnRelease(cycleReserve);
             }
             const bool freeAfter = released && QueryState(base, MEM_FREE);
-            const bool zero = cycleLedger.IsZero();
+            const bool zero = repeatLedger.IsZero();
             const bool cyclePass = stateCommitted && decommitted && released && freeAfter && zero;
             detail << "; cycle" << cycle << "=" << (cyclePass ? "PASS" : "FAIL")
                    << "(pages_touched:" << pages << ",ledger_zero:" << (zero ? "yes" : "no")
@@ -536,6 +551,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         Record(results, "VM-04", "Three-cycle VM repeatability and cleanup",
                cycleStatus, detail.str(),
                cycleStatus == TestStatus::Fail ? GetLastError() : ERROR_SUCCESS);
+        AttachLedger(results.back(), repeatLedger);
     }
 
     // VM-05: commit one byte in four separated pages to verify page-granular backing
