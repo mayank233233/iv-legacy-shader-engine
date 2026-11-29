@@ -30,8 +30,9 @@
 - `MEM-04` tests the ordinary throwing scalar `operator new` path with an 8-byte allocation, verifies 8-byte pointer alignment, exact accounting deltas, and cleanup restoration.
 - C++ heap metadata is captured after all tests and before report serialization, then written to both JSON and text reports. The report explicitly identifies the measurement boundary and excluded allocation sources.
 - VM-01–VM-05 now capture `VirtualAlloc`, `VirtualFree`, and `VirtualQuery` errors at each API call. Multi-step tests preserve the first relevant failure; successful APIs followed by an incorrect state use `ERROR_INVALID_DATA` rather than a stale last-error value.
-- The opt-in `--sync-test` mode now runs `SYNC-01` SRWLOCK mutual-exclusion, `SYNC-02` quiescent stop/resume, `SYNC-03` shutdown/worker-early-exit, and `ATOM-01` Interlocked tests. It is separate from `--vm-test` so memory and thread stress can be selected independently.
+- The opt-in `--sync-test` mode runs `SYNC-01` SRWLOCK mutual-exclusion, `SYNC-02` quiescent stop/resume, `SYNC-03` shutdown/worker-early-exit, and `ATOM-01` Interlocked tests. The new `--all` option runs both test suites after the read-only probe, producing an explicit complete-suite coverage result.
 - The text report now preserves the JSON report's run metadata, OS/process/PE identity, system-memory counters, address-space aggregates, per-test details/errors, per-test timing, and structured allocation ledgers.
+- `ReportWriter.cpp` calculates `test_coverage` from exact test-ID multiplicity. The report says `PASS` only when the probe, VM suite, and sync/atomic suite are all complete exactly once and every test is PASS. Partial modes are explicitly `INCOMPLETE`; failures/aborts produce `FAIL`.
 - `MEM-01` is an accounting summary of the VM-02 lifecycle; its timing interval intentionally mirrors VM-02 rather than measuring only summary-row serialization.
 - `MEM-05` deliberately passes an invalid zero-sized `VirtualAlloc` request and an invalid `VirtualFree(MEM_RELEASE)` size. It verifies the originating `ERROR_INVALID_PARAMETER` code, that the failed release preserves the reservation, that invariant mismatches map to `ERROR_INVALID_DATA`, and that cleanup returns the ledger to zero.
 - `SYNC-01` runs two workers for 20,000 protected increments each; it verifies a final count of 40,000, exactly one simultaneous lock owner, and joined threads.
@@ -41,9 +42,10 @@
 - GitHub Actions run `46248716998` completed successfully on 2026-11-29 for the guarded VM-02 commit/touch lifecycle, structured zeroed allocation ledger, three VM-04 repeatability cycles, and existing probe/VM checks.
 - GitHub Actions run `46248804705` completed successfully for VM-05 small-block page backing: four separated 4-KiB pages committed by one-byte requests, reserved gaps verified, and all VM-05 ledger counters returned to zero.
 - Final combined harness CI run `46248886328` passed on commit `d21256a2043f881cfbead7a0b327e3502481fb98`. It validated VM-02 through VM-05, including full-arena cleanup, the 68-MiB threshold, the zeroed VM-02/VM-05 ledgers, three repeatability cycles, and the VM-05 page-backing check.
-- Latest host harness artifact `host-feasibility-x86` was uploaded by run `46257737487` (artifact ID `15309215821`, SHA-256 `3624121050e4078dc2d33e68c3bd05a63fb3051bfd3831b2d5d05ad179aaa1ec`). It expires 2026-12-13 at 11:32:54 UTC. It includes `--probe`, `--vm-test`, and `--sync-test`, so the target PC can be measured without installing the MSVC build toolchain.
+- Latest host harness artifact `host-feasibility-x86` was uploaded by run `46258063036` (artifact ID `15308513095`, SHA-256 `412fa155fb450467fedd067eb19bc18bf2f90d9d73b0844a4110693d6d0a026f`). It expires 2026-12-13 at 11:36:45 UTC. It includes `--probe`, `--vm-test`, `--sync-test`, and `--all`, so the target PC can be measured without installing the MSVC build toolchain.
 - GitHub Actions run `46256211884` passed the complete x86 harness build, PE32/I386/LAA checks, probe, all bounded VM tests, MEM-02, MEM-03, MEM-04, JSON/text semantic parity for both `--vm-test` and `--probe`, and executable artifact upload.
 - Latest combined run `46256739048` passed after the VM API error-provenance refactor. It repeated the x86 build, PE32/LAA checks, bounded tests, MEM-02/03/04, JSON/text parity for both modes, and artifact upload. No compiler warnings were reported.
+- GitHub Actions run `46258063036` passed after the `--all` command and complete-suite status logic were added. It verified `test_coverage.probe_complete`, `vm_tests_complete`, `sync_tests_complete`, and `complete_suite` are all true; all required test IDs occur exactly once; every test is PASS; the overall report status is PASS; JSON/text parity matches for `build\\full-output`; and the standalone executable is uploaded.
 - These CI results are hosted-runner validation only. They are not measurements from the target Windows 8.1 x86 PC.
 
 ## Known target-host constraints
@@ -72,18 +74,20 @@
 - Synchronization and atomic tests: IMPLEMENTED and CI PASS (`46257737487`); generated x86 `CMPXCHG8B` independently checked by DUMPBIN.
 - VM small-block backing and three repeatability cycles: IMPLEMENTED; CI PASS.
 - `--sync-test` is an independently selectable command-line mode; it runs SRWLOCK, event, shutdown, and atomic tests without mixing them into the VM test phase.
+- `--all` is the explicit integrated mode; it runs the probe plus all VM/C++ heap/error and sync/atomic tests, and is CI-validated as a complete passing suite (`46258063036`).
 - SRWLOCK mutual exclusion: IMPLEMENTED; `SYNC-01` CI PASS (`46257737487`).
 - Stop/quiescent/resume event protocol: IMPLEMENTED; eight cycles and 48 scheduling delays CI PASS (`46257737487`).
 - Shutdown and worker early-exit handling: IMPLEMENTED for active, parked, between-work-unit, and injected early-exit states; `SYNC-03` CI PASS (`46257737487`).
 - Interlocked 32/64-bit atomics: IMPLEMENTED; `ATOM-01` CPUID/contention CI PASS (`46257737487`).
 - x86 64-bit CAS instruction evidence: `DUMPBIN /DISASM` found `lock cmpxchg8b` in the executable; CI PASS (`46257737487`). This verifies the emitted intrinsic path on the CI binary, not every possible runtime/helper path on every target OS.
+- Complete-suite CI status: PASS on GitHub Windows runner (`46258063036`); this is not the M0.2 target-host gate.
 - M0.2 feasibility gate: NOT PASSED. All current PASS results are from GitHub-hosted Windows runners, not the target Windows 8.1 x86 PC.
 - GTA V launch/gameplay and 30-FPS result: NOT ACHIEVED / NOT MEASURED.
 
 ## Next engineering actions
 
-1. Run the newly uploaded `HostFeasibility.exe` on the actual Windows 8.1 x86 PC in `--probe`, `--vm-test`, and `--sync-test` modes; preserve both JSON and text reports. The executable is available as artifact `15309215821` from Actions run `46257737487`.
-2. Review the target report for user-mode VA size, largest free region, 68-MiB commit guard behavior, C++ requested-payload counters, CPU `CMPXCHG8B` support, synchronization timeouts, and cleanup.
+1. Run the latest uploaded `HostFeasibility.exe` on the actual Windows 8.1 x86 PC with `--probe`, `--vm-test`, `--sync-test`, and `--all`; preserve both JSON and text reports. The executable is available as artifact `15308513095` from Actions run `46258063036`.
+2. Review the target report for user-mode VA size, largest free region, 68-MiB commit guard behavior, C++ requested-payload counters, target CPU `CMPXCHG8B` support, synchronization timeouts, and cleanup. Hosted-runner support is not target-CPU evidence.
 3. Keep the C++ heap tracker explicitly scoped; do not equate requested payload bytes with allocator overhead, commit charge, or physical memory.
 4. Evaluate M0.2 only after target-host measurements are collected; do not start the guest-memory prototype before the host gate passes.
 
