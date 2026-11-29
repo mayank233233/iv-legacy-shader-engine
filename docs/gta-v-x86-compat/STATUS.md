@@ -4,7 +4,7 @@
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.2-H harness design complete; source implementation and target-host measurements pending
+**Current phase:** M0.2-H read-only probe vertical slice implemented; build/CI and target-host execution pending
 
 ## Verified repository actions
 
@@ -17,7 +17,9 @@
 
 - M0.1 guest-memory, address-range, fault, atomic-operation, and execution-gate designs are documented.
 - M0.2 host-feasibility stop/go criteria are documented in `M0.2-HOST-FEASIBILITY-GATE.md`.
-- M0.2-H harness design is documented; no harness source files or build script have been added yet.
+- M0.2-H design is documented. A first read-only source slice now exists under `src/host_feasibility/`, with dedicated build/run scripts under `build/`.
+- Implemented in this slice: shared result structures, CLI validation, RtlGetVersion OS identity, process/native `SYSTEM_INFO`, WOW64 query, PE32/I386 and actual LAA-bit inspection, `VirtualQuery` range aggregation, and JSON/text report output.
+- Added an isolated Windows x86 CI workflow that compiles the harness, checks PE32/I386/LAA, and validates safe CLI behavior. CI has not yet run for this change.
 - The harness is specified as an independent Win32/x86 executable, built with `/LARGEADDRESSAWARE` and independently checking its own PE header.
 - Default invocation is read-only. Allocation, memory-touch, fragmentation, and synchronization tests are opt-in and bounded.
 - The design distinguishes process VA, reserved VA, committed/private bytes, working set, system commit, and harness-owned logical allocation counts.
@@ -34,7 +36,8 @@
 
 ## Evidence state
 
-- Harness source implementation: NOT IMPLEMENTED.
+- Read-only probe source: IMPLEMENTED (not yet compiled or executed).
+- Bounded VM, fragmentation, memory-accounting, concurrency, and atomic test modules: NOT IMPLEMENTED.
 - Harness build: NOT BUILT.
 - Target-host process/VA measurements: NOT COLLECTED.
 - Allocation/fragmentation tests: NOT RUN.
@@ -46,11 +49,11 @@
 
 ## Next engineering actions
 
-1. Implement shared test-result types, command-line handling, JSON/text report output, and process/PE probe.
-2. Implement bounded reserve/commit/decommit/release and fragmentation tests with verified cleanup.
+1. Compile the current read-only probe in the new x86 CI workflow and fix all compiler/PE/report issues.
+2. Add bounded reserve/commit/decommit/release and fragmentation tests with verified cleanup.
 3. Add process/system memory accounting and conservative page-touch tests.
 4. Add SRWLOCK/event/shutdown/failure-injection and atomic tests.
-5. Add x86 CI compile and synthetic report validation; do not mislabel CI as target-host evidence.
+5. Add synthetic report validation; do not mislabel CI as target-host evidence.
 6. Run the executable on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
 
 ## Integrity rules
