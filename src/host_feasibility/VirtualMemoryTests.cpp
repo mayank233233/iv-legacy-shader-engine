@@ -651,30 +651,38 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
                                     cycleInfo.dwPageSize) * cycleInfo.dwPageSize;
         bool allCyclesPass = true;
         bool resourceSkip = false;
+        DWORD failureError = ERROR_SUCCESS;
         LogicalLedger repeatLedger;
         TrackedOStringStream detail;
         detail << "cycles=3; reserve_bytes_per_cycle=" << cycleReserve
                << "; commit_bytes_per_cycle=" << cycleCommit
                << "; page_size=" << cycleInfo.dwPageSize;
         for (unsigned cycle = 1; cycle <= 3; ++cycle) {
+            SetLastError(ERROR_SUCCESS);
             void* base = VirtualAlloc(NULL, cycleReserve, MEM_RESERVE, PAGE_NOACCESS);
             if (!base) {
-                detail << "; cycle" << cycle << "=SKIP(reserve_error:" << GetLastError() << ")";
+                const DWORD reserveError = CaptureApiError();
+                KeepFirstError(failureError, reserveError);
+                detail << "; cycle" << cycle << "=SKIP(reserve_error:" << reserveError << ")";
                 resourceSkip = true;
                 allCyclesPass = false;
                 break;
             }
             repeatLedger.OnReserve(cycleReserve);
+            SetLastError(ERROR_SUCCESS);
             void* committed = VirtualAlloc(base, cycleCommit, MEM_COMMIT, PAGE_READWRITE);
             if (!committed) {
-                const DWORD e = GetLastError();
-                const bool released = ReleaseRegion(base);
+                const DWORD commitError = CaptureApiError();
+                DWORD releaseError = ERROR_SUCCESS;
+                const bool released = ReleaseRegion(base, &releaseError);
                 if (released) {
                     repeatLedger.OnRelease(cycleReserve);
                 } else {
                     cleanupOk = false;
+                    KeepFirstError(failureError, releaseError);
                 }
-                detail << "; cycle" << cycle << "=SKIP(commit_error:" << e
+                KeepFirstError(failureError, commitError);
+                detail << "; cycle" << cycle << "=SKIP(commit_error:" << commitError
                        << ",cleanup:" << (released ? "ok" : "FAILED") << ")";
                 resourceSkip = true;
                 allCyclesPass = false;
@@ -688,18 +696,29 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
                 repeatLedger.OnTouch(cycleInfo.dwPageSize);
                 ++pages;
             }
-            const bool stateCommitted = QueryState(base, MEM_COMMIT);
+            DWORD stateError = ERROR_SUCCESS;
+            const bool stateCommitted = QueryState(base, MEM_COMMIT, &stateError);
+            SetLastError(ERROR_SUCCESS);
             const bool decommitted = VirtualFree(base, cycleCommit, MEM_DECOMMIT) != FALSE;
+            const DWORD decommitError = decommitted ? ERROR_SUCCESS : CaptureApiError();
             if (decommitted) {
                 repeatLedger.OnDecommit(cycleCommit);
             }
-            const bool released = ReleaseRegion(base);
+            DWORD releaseError = ERROR_SUCCESS;
+            const bool released = ReleaseRegion(base, &releaseError);
             if (released) {
                 repeatLedger.OnRelease(cycleReserve);
             }
-            const bool freeAfter = released && QueryState(base, MEM_FREE);
+            DWORD freeStateError = ERROR_SUCCESS;
+            const bool freeAfter = released && QueryState(base, MEM_FREE, &freeStateError);
             const bool zero = repeatLedger.IsZero();
             const bool cyclePass = stateCommitted && decommitted && released && freeAfter && zero;
+            if (!stateCommitted) KeepFirstError(failureError, stateError);
+            if (!decommitted) KeepFirstError(failureError, decommitError);
+            if (!released) KeepFirstError(failureError, releaseError);
+            if (!freeAfter) KeepFirstError(failureError, freeStateError);
+            if (!zero) KeepFirstError(failureError, ERROR_INVALID_DATA);
+            if (!cyclePass && failureError == ERROR_SUCCESS) failureError = ERROR_INVALID_DATA;
             detail << "; cycle" << cycle << "=" << (cyclePass ? "PASS" : "FAIL")
                    << "(pages_touched:" << pages << ",ledger_zero:" << (zero ? "yes" : "no")
                    << ",free_after:" << (freeAfter ? "yes" : "no") << ")";
@@ -713,7 +732,7 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
             (resourceSkip && cleanupOk ? TestStatus::Skip : TestStatus::Fail);
         Record(results, "VM-04", "Three-cycle VM repeatability and cleanup",
                cycleStatus, detail.str(),
-               cycleStatus == TestStatus::Fail ? GetLastError() : ERROR_SUCCESS);
+               cycleStatus == TestStatus::Pass ? ERROR_SUCCESS : failureError);
         AttachLedger(results.back(), repeatLedger);
     }
 
