@@ -40,6 +40,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'PE import parser self-tests failed.' }
           python build\\verify_host_feasibility_imports.py build\\bin\\HostFeasibility.exe
           if ($LASTEXITCODE -ne 0) { throw 'PE import manifest audit failed.' }
+      - name: Verify report-pair publication and rollback
+        shell: pwsh
+        run: |
+          & build\\bin\\HostFeasibility.exe --report-self-test
+          if ($LASTEXITCODE -ne 0) { throw "Report-pair publication self-test failed with exit code $LASTEXITCODE." }
       - name: Negative-test static import auditor
         shell: pwsh
         run: |
