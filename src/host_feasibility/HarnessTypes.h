@@ -27,11 +27,25 @@ struct TestResult {
         ledger_outstanding_allocations(0) {}
 };
 
+struct CppHeapSnapshot {
+    bool known;
+    uint64_t current_requested_bytes;
+    uint64_t peak_requested_bytes;
+    uint64_t current_allocation_count;
+    uint64_t total_requested_bytes;
+    uint64_t total_allocation_count;
+    uint64_t allocation_failures;
+    CppHeapSnapshot() : known(false), current_requested_bytes(0), peak_requested_bytes(0),
+        current_allocation_count(0), total_requested_bytes(0),
+        total_allocation_count(0), allocation_failures(0) {}
+};
+
 struct RunMetadata {
     std::string started_utc;
     std::string ended_utc;
     uint64_t elapsed_ms;
     bool timing_known;
+    CppHeapSnapshot cpp_heap;
     RunMetadata() : elapsed_ms(0), timing_known(false) {}
 };
 
@@ -60,6 +74,8 @@ std::string JsonEscape(const std::string& value);
 std::string UtcTimestamp();
 bool CollectProbe(ProbeData& out, std::vector<TestResult>& results);
 bool RunVirtualMemoryTests(std::vector<TestResult>& results);
+bool CaptureCppHeapSnapshot(CppHeapSnapshot& snapshot);
+bool RunCppMetadataAccountingTest(std::vector<TestResult>& results);
 bool WriteReports(const std::string& directory, const ProbeData& probe,
                   const std::vector<TestResult>& results, const RunMetadata& run,
                   std::string& error);
