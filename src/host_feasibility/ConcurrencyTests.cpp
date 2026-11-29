@@ -124,6 +124,7 @@ DWORD WINAPI EventProtocolWorker(void* parameter) {
                 break;
 
             InterlockedExchange(&state->parked, 0);
+            SwitchToThread(); // Yield before acknowledging resumed execution.
             InterlockedIncrement(&state->resumeAcks);
             if (!SetEvent(state->resumedEvent)) {
                 exitCode = GetLastError();
@@ -375,6 +376,7 @@ bool RunEventProtocolTest(TrackedVector<TestResult>& results) {
                 failureError = ERROR_INVALID_DATA;
                 break;
             }
+            if ((cycle & 1) != 0) SwitchToThread();
 
             // This mutation is deliberately coordinator-only and occurs while
             // the worker has acknowledged quiescence.
@@ -440,6 +442,7 @@ bool RunEventProtocolTest(TrackedVector<TestResult>& results) {
            << "; all_threads_joined=" << (joined ? "yes" : "no")
            << "; resume_event_auto_reset=yes"
            << "; quiescent_event_reset_before_stop=yes"
+           << "; scheduling_yields_injected_around_publish_park_resume=yes"
            << "; timeout_ms=" << kWaitTimeoutMs
            << "; failure_error=" << failureError;
     TestResult result;
