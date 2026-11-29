@@ -89,3 +89,10 @@ The provisional Windows 8.1 x64 guest policy is recorded in [M0.1 Windows x64 Ad
 The profile uses 48-bit canonical addressing and the lower canonical half as the candidate user-mode range. Microsoft documents up to 128 TB of x64 user-mode VA on Windows 8.1 and later, versus 8 TB on Windows 8 and earlier. Exact Windows application minimum/maximum endpoints and reserved boundary behavior remain to be verified.
 
 **Status:** Policy documented; no code or tests. Host 32-bit VA feasibility is still unresolved.
+
+
+## M0.1-G Windows guard-page semantics
+
+Microsoft's documented one-shot guard-page behavior is now recorded in [M0.1-G Guest Memory Fault Contract](M0.1-G-GUEST-MEMORY-FAULT-CONTRACT.md): the first qualifying access raises `STATUS_GUARD_PAGE_VIOLATION` and clears `PAGE_GUARD`; subsequent access follows the underlying protection unless the guest re-establishes the guard bit.
+
+**Status:** Semantics documented; implementation and guest exception tests pending.
