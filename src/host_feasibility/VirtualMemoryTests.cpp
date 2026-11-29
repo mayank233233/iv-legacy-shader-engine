@@ -110,6 +110,38 @@ bool HasCommitHeadroom(bool countersKnown, ULONGLONG available,
     return available >= headroom + requested;
 }
 
+struct LogicalLedger {
+    uint64_t reservedBytes, committedBytes, touchedBytes, touchedPages;
+    uint64_t outstandingAllocations;
+    LogicalLedger() : reservedBytes(0), committedBytes(0), touchedBytes(0),
+        touchedPages(0), outstandingAllocations(0) {}
+    void OnReserve(uint64_t bytes) { reservedBytes += bytes; ++outstandingAllocations; }
+    void OnCommit(uint64_t bytes) { committedBytes += bytes; }
+    void OnTouch(uint64_t bytes) { touchedBytes += bytes; ++touchedPages; }
+    void OnDecommit(uint64_t bytes) {
+        committedBytes = committedBytes >= bytes ? committedBytes - bytes : 0;
+        touchedBytes = 0; touchedPages = 0;
+    }
+    void OnRelease(uint64_t bytes) {
+        reservedBytes = reservedBytes >= bytes ? reservedBytes - bytes : 0;
+        committedBytes = 0; touchedBytes = 0; touchedPages = 0;
+        if (outstandingAllocations) --outstandingAllocations;
+    }
+    bool IsZero() const {
+        return reservedBytes == 0 && committedBytes == 0 && touchedBytes == 0 &&
+               touchedPages == 0 && outstandingAllocations == 0;
+    }
+};
+
+void AttachLedger(TestResult& result, const LogicalLedger& ledger) {
+    result.ledger_known = true;
+    result.ledger_reserved_bytes = ledger.reservedBytes;
+    result.ledger_committed_bytes = ledger.committedBytes;
+    result.ledger_touched_bytes = ledger.touchedBytes;
+    result.ledger_touched_pages = ledger.touchedPages;
+    result.ledger_outstanding_allocations = ledger.outstandingAllocations;
+}
+
 }
 
 bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
@@ -172,16 +204,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     const ULONGLONG requiredAvailable = kCommitHeadroomBytes + kMaxCommitted;
     const MemorySnapshot memBefore = CaptureMemory();
     MemorySnapshot memReserved, memBeforeCommit, memTouched, memDecommitted, memReleased;
-    struct LogicalLedger {
-        SIZE_T reservedBytes, committedBytes, touchedBytes, touchedPages;
-        size_t outstandingAllocations;
-        LogicalLedger() : reservedBytes(0), committedBytes(0), touchedBytes(0),
-            touchedPages(0), outstandingAllocations(0) {}
-        bool IsZero() const {
-            return reservedBytes == 0 && committedBytes == 0 && touchedBytes == 0 &&
-                   touchedPages == 0 && outstandingAllocations == 0;
-        }
-    } ledger;
+    LogicalLedger ledger;
 
     void* region = VirtualAlloc(NULL, kMaxCommitted, MEM_RESERVE, PAGE_NOACCESS);
     if (!region) {
@@ -297,15 +320,8 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
 
     const bool vm02AccountingKnown = memBefore.known && memReserved.known &&
         memBeforeCommit.known && memTouched.known && memDecommitted.known && memReleased.known;
-    if (!results.empty() && results.back().id == "VM-02") {
-        TestResult& vm02Result = results.back();
-        vm02Result.ledger_known = true;
-        vm02Result.ledger_reserved_bytes = ledger.reservedBytes;
-        vm02Result.ledger_committed_bytes = ledger.committedBytes;
-        vm02Result.ledger_touched_bytes = ledger.touchedBytes;
-        vm02Result.ledger_touched_pages = ledger.touchedPages;
-        vm02Result.ledger_outstanding_allocations = ledger.outstandingAllocations;
-    }
+    if (!results.empty() && results.back().id == "VM-02")
+        AttachLedger(results.back(), ledger);
 
     Record(results, "MEM-01", "Process/system memory accounting snapshots",
            vm02AccountingKnown ? TestStatus::Pass : TestStatus::Skip,
@@ -648,13 +664,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
             (resourceSkip && cleanup ? TestStatus::Skip : TestStatus::Fail);
         Record(results, "VM-05", "Small-block page-granularity backing",
                status, detail.str(), status == TestStatus::Fail ? GetLastError() : ERROR_SUCCESS);
-        TestResult& smallResult = results.back();
-        smallResult.ledger_known = true;
-        smallResult.ledger_reserved_bytes = smallLedger.reservedBytes;
-        smallResult.ledger_committed_bytes = smallLedger.committedBytes;
-        smallResult.ledger_touched_bytes = smallLedger.touchedBytes;
-        smallResult.ledger_touched_pages = smallLedger.touchedPages;
-        smallResult.ledger_outstanding_allocations = smallLedger.outstandingAllocations;
+        AttachLedger(results.back(), smallLedger);
     }
 
     return cleanupOk;
