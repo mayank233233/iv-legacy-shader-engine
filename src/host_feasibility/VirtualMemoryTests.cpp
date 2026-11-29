@@ -252,6 +252,16 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
 
     const bool vm02AccountingKnown = memBefore.known && memReserved.known &&
         memBeforeCommit.known && memTouched.known && memDecommitted.known && memReleased.known;
+    if (!results.empty() && results.back().id == "VM-02") {
+        TestResult& vm02Result = results.back();
+        vm02Result.ledger_known = true;
+        vm02Result.ledger_reserved_bytes = ledger.reservedBytes;
+        vm02Result.ledger_committed_bytes = ledger.committedBytes;
+        vm02Result.ledger_touched_bytes = ledger.touchedBytes;
+        vm02Result.ledger_touched_pages = ledger.touchedPages;
+        vm02Result.ledger_outstanding_allocations = ledger.outstandingAllocations;
+    }
+
     Record(results, "MEM-01", "Process/system memory accounting snapshots",
            vm02AccountingKnown ? TestStatus::Pass : TestStatus::Skip,
            vm02AccountingKnown
