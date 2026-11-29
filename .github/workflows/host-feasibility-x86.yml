@@ -156,6 +156,22 @@ jobs:
           if ($atomic.status -eq 'PASS' -and (-not $atomic.detail.Contains('cmpxchg8b_supported=yes') -or -not $atomic.detail.Contains('cas64_pass=yes'))) { throw '64-bit atomic test passed without CMPXCHG8B and CAS evidence.' }
           Write-Host 'Bounded synchronization and atomic validation passed.'
 
+      - name: Validate complete probe, VM, synchronization, and atomic suite
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build\full-output | Out-Null
+          & build\bin\HostFeasibility.exe --vm-test --sync-test --output build\full-output
+          $fullExit = $LASTEXITCODE
+          if (-not (Test-Path build\full-output\HostFeasibilityReport.json)) { throw "Complete suite failed with exit code $fullExit and produced no JSON report." }
+          $full = Get-Content build\full-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
+          Write-Host "Complete suite status: $($full.overall)"
+          Write-Host "Complete suite coverage: $($full.test_coverage | ConvertTo-Json -Compress)"
+          if ($fullExit -ne 0) { throw "Complete suite returned exit code $fullExit." }
+          if ($full.overall -ne 'PASS') { throw "Complete suite must report PASS, got $($full.overall)." }
+          if ($full.test_coverage.probe_complete -ne $true -or $full.test_coverage.vm_tests_complete -ne $true -or $full.test_coverage.sync_tests_complete -ne $true -or $full.test_coverage.complete_suite -ne $true) { throw 'Complete suite coverage flags are not all true.' }
+          if (@($full.tests | Where-Object { $_.status -ne 'PASS' }).Count -ne 0) { throw 'Complete suite contains a skipped, failed, or unrun test.' }
+          Write-Host 'Complete host feasibility suite passed with every required test present exactly once.'
+
       - name: Verify JSON and text report semantic parity
         shell: pwsh
         run: |
@@ -177,6 +193,7 @@ jobs:
               "Harness version: $($report.harness_version)",
               "Report timestamp UTC: $reportTimestamp",
               "Overall: $($report.overall)",
+              "Test coverage: probe_complete=$($report.test_coverage.probe_complete.ToString().ToLowerInvariant()); vm_tests_complete=$($report.test_coverage.vm_tests_complete.ToString().ToLowerInvariant()); sync_tests_complete=$($report.test_coverage.sync_tests_complete.ToString().ToLowerInvariant()); complete_suite=$($report.test_coverage.complete_suite.ToString().ToLowerInvariant())",
               "Started UTC: $startedUtc",
               "Ended UTC: $endedUtc",
               "Timing known: $($report.run.timing_known.ToString().ToLowerInvariant()); elapsed_ms=$($report.run.elapsed_ms)",
@@ -207,6 +224,7 @@ jobs:
           Assert-ReportParity 'build\vm-output'
           Assert-ReportParity 'build\probe-output'
           Assert-ReportParity 'build\sync-output'
+          Assert-ReportParity 'build\full-output'
 
       - name: Upload standalone x86 harness for target-host measurement
         uses: actions/upload-artifact@v4
