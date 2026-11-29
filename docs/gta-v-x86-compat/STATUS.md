@@ -28,7 +28,7 @@
 - The current ledger covers VM-02 and VM-05 allocations, not every VM-01/VM-03 allocation or harness metadata. Synchronization/event/shutdown and Interlocked/CPU tests remain unimplemented.
 - GitHub Actions run `46248716998` completed successfully on 2026-11-29 for the guarded VM-02 commit/touch lifecycle, structured zeroed allocation ledger, three VM-04 repeatability cycles, and existing probe/VM checks.
 - GitHub Actions run `46248804705` completed successfully for VM-05 small-block page backing: four separated 4-KiB pages committed by one-byte requests, reserved gaps verified, and all VM-05 ledger counters returned to zero.
-- Latest code hardens VM-03 to verify the full 16-MiB arena is free after cleanup. Latest workflow also requires VM-05 and its zeroed ledger; validation of these final changes is pending.
+- Final combined harness CI run `46248886328` passed on commit `d21256a2043f881cfbead7a0b327e3502481fb98`. It validated VM-02 through VM-05, including full-arena cleanup, the 68-MiB threshold, the zeroed VM-02/VM-05 ledgers, three repeatability cycles, and the VM-05 page-backing check.
 - These CI results are hosted-runner validation only. They are not measurements from the target Windows 8.1 x86 PC.
 
 ## Known target-host constraints
@@ -42,7 +42,7 @@
 ## Evidence state
 
 - Read-only process/OS/PE/VA probe: IMPLEMENTED; GitHub x86 CI PASS.
-- Bounded reserve/release, guarded commit/touch/decommit/release, full-arena fragmentation cleanup, three-cycle repeatability, and small-block page backing: IMPLEMENTED; GitHub Windows runner CI PASS for earlier code revisions (`46248716998`, `46248804705`); final combined revision CI pending.
+- Bounded reserve/release, guarded commit/touch/decommit/release, full-arena fragmentation cleanup, three-cycle repeatability, and small-block page backing: IMPLEMENTED; final combined GitHub Windows runner CI PASS (`46248886328`); target-host run pending.
 - Process/system lifecycle memory snapshots: IMPLEMENTED; GitHub Windows runner CI PASS (`46246899332`); target-host accounting NOT RUN.
 - Harness build: CI BUILD PASS; target Windows 8.1 x86 build/run NOT VERIFIED.
 - Target-host process/VA measurements: NOT COLLECTED.
@@ -56,11 +56,10 @@
 
 ## Next engineering actions
 
-1. Complete CI validation of the final combined source/workflow revision, including VM-05 and full-arena VM-03 cleanup.
-2. Expand logical allocation accounting to cover every harness-owned reservation and metadata, not only VM-02/VM-05.
-3. Harden report integrity: structured measurements beyond the ledger, explicit run start/end and elapsed time, and consistent JSON/text rendering.
-4. Implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests only after the memory slice is stable.
-5. Run the harness on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
+1. Expand logical allocation accounting to cover every harness-owned reservation and metadata, not only VM-02/VM-05.
+2. Harden report integrity: structured measurements beyond the ledger, explicit run start/end and elapsed time, and consistent JSON/text rendering.
+3. Implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests only after the memory slice is stable.
+4. Run the harness on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
 
 ## Integrity rules
 
