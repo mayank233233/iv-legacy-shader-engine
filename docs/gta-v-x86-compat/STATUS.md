@@ -4,22 +4,24 @@
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.1 architecture specification
+**Current phase:** M0.1 architecture specification and design review
 
 ## Verified repository actions
 
-- Created branch `iv-gta-v-x86-compat` from `main`.
+- Working branch `iv-gta-v-x86-compat` exists and was created from `main`.
 - Base commit at branch creation: `107a010f2f305a664aad29451695df5938693ac5`.
-- No files on `main` were changed by this project setup.
+- No files on `main` were changed by this project work.
+- Added `docs/gta-v-x86-compat/M0.1-D-CONCURRENCY-REVIEW.md` with a proposed conservative execution, invalidation, and reclamation protocol.
 
 ## Current engineering state
 
 - M0.1 specification drafted in `docs/gta-v-x86-compat/M0.1-SPEC.md`.
 - Roadmap recorded in `docs/gta-v-x86-compat/ROADMAP.md`.
-- This status file records the continuation point.
+- M0.1-D detailed design review recorded; proposed baseline uses a per-address-space reader/writer gate, bounded translated blocks, explicit safe points, and exclusive mutation/reclamation.
 - No code has been implemented.
 - No acceptance tests have been run.
 - No host memory feasibility measurements have been collected.
+- The M0.1-D design is proposed, not yet validated by implementation or stress tests.
 
 ## Known host constraints
 
@@ -29,12 +31,15 @@
 - Intel GMA 3100 integrated graphics.
 - These constraints make a complete GTA V compatibility solution highly speculative; the memory subsystem is only one prerequisite.
 
-## Next task
+## Next engineering actions
 
-Continue with a detailed design review of M0.1 open decisions, prioritizing:
-1. Exact guest user-address policy.
-2. Execution-thread/safe-point model.
-3. Cross-page and atomic memory access contract.
-4. Host VA ceiling and fragmentation measurement plan.
+1. Review and resolve M0.1-D design questions: writer fairness, bounded block/safe-point guarantees, lock ordering, host lock primitive, and guest-thread teardown.
+2. Define the supported atomic-operation subset and the exact guest fault contract shared by the CPU engine and memory manager.
+3. Resolve the Windows x64 guest user-address policy in M0.1-A.
+4. Establish host VA ceiling and fragmentation measurement methodology for M0.1-H.
+5. Implement a standalone memory-manager/concurrency harness only after these decisions are documented.
 
-Do not claim implementation or compatibility until source code and repeatable tests establish it.
+## Integrity rules
+
+- Do not claim implementation, test success, or GTA V compatibility without source code and repeatable evidence.
+- A memory-manager prototype passing its tests would validate only that subsystem, not the x64 execution, Windows API, or graphics layers.
