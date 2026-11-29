@@ -8,12 +8,12 @@ static void Usage() {
 }
 
 int main(int argc, char** argv) {
-    std::string output = ".";
+    TrackedString output = ".";
     bool help = false;
     bool vmTest = false;
 
     for (int i = 1; i < argc; ++i) {
-        const std::string arg = argv[i];
+        const TrackedString arg = argv[i];
         if (arg == "--help" || arg == "-h") {
             help = true;
         } else if (arg == "--probe") {
@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
     run.started_utc = UtcTimestamp();
 
     ProbeData data;
-    std::vector<TestResult> results;
+    TrackedVector<TestResult> results;
     bool ok = CollectProbe(data, results);
 
     if (vmTest) {
@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
 
     run.cpp_heap.known = CaptureCppHeapSnapshot(run.cpp_heap);
 
-    std::string error;
+    TrackedString error;
     if (!WriteReports(output, data, results, run, error)) {
         std::cerr << "ERROR: " << error << "\n";
         return 3;
