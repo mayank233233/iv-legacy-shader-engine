@@ -23,9 +23,9 @@
 - VM-03 creates a contiguous 16-MiB arena using 256 exact-address 64-KiB reservations, releases alternating slots, verifies the largest free run is 64 KiB, rejects a 128-KiB exact-address allocation across a reserved boundary, and now verifies the entire arena is free after cleanup.
 - VM-04 performs three reserve/commit/touch/decommit/release repeatability cycles (64-KiB reservation, 16-KiB commit per cycle).
 - VM-05 requests one byte of commit in four separated pages, verifies one committed page per request and reserved gaps, then verifies cleanup.
-- VM-02 and VM-05 expose structured logical allocation ledgers in JSON; successful cleanup requires all ledger counters to return to zero.
+- VM-01A/B/C, VM-02, VM-03, VM-04, and VM-05 expose structured logical allocation ledgers in JSON; successful/skipped tests require all ledger counters to return to zero. VM-02 and VM-05 track commit/touch details; VM-03 tracks each of its 256 reservations.
 - The current maximum test-owned VA remains below the 32-MiB design cap; maximum committed/touched memory remains 4 MiB. Tests are opt-in; default invocation is read-only.
-- The current ledger covers VM-02 and VM-05 allocations, not every VM-01/VM-03 allocation or harness metadata. Synchronization/event/shutdown and Interlocked/CPU tests remain unimplemented.
+- The current ledger covers all VM-01 through VM-05 virtual-memory reservations and commit/touch counters, but not harness metadata allocations. Synchronization/event/shutdown and Interlocked/CPU tests remain unimplemented.
 - GitHub Actions run `46248716998` completed successfully on 2026-11-29 for the guarded VM-02 commit/touch lifecycle, structured zeroed allocation ledger, three VM-04 repeatability cycles, and existing probe/VM checks.
 - GitHub Actions run `46248804705` completed successfully for VM-05 small-block page backing: four separated 4-KiB pages committed by one-byte requests, reserved gaps verified, and all VM-05 ledger counters returned to zero.
 - Final combined harness CI run `46248886328` passed on commit `d21256a2043f881cfbead7a0b327e3502481fb98`. It validated VM-02 through VM-05, including full-arena cleanup, the 68-MiB threshold, the zeroed VM-02/VM-05 ledgers, three repeatability cycles, and the VM-05 page-backing check.
@@ -42,12 +42,12 @@
 ## Evidence state
 
 - Read-only process/OS/PE/VA probe: IMPLEMENTED; GitHub x86 CI PASS.
-- Bounded reserve/release, guarded commit/touch/decommit/release, full-arena fragmentation cleanup, three-cycle repeatability, small-block page backing, and commit-budget decision tests: IMPLEMENTED; latest GitHub Windows runner CI PASS (`46249127514`); target-host run pending.
+- Bounded reserve/release, guarded commit/touch/decommit/release, full-arena fragmentation cleanup, three-cycle repeatability, small-block page backing, commit-budget decision tests, and VM-01–VM-05 structured ledgers: IMPLEMENTED; latest GitHub Windows runner CI PASS (`46249419932`); target-host run pending.
 - Process/system lifecycle memory snapshots: IMPLEMENTED; GitHub Windows runner CI PASS (`46246899332`); target-host accounting NOT RUN.
 - Harness build: CI BUILD PASS; target Windows 8.1 x86 build/run NOT VERIFIED.
 - Target-host process/VA measurements: NOT COLLECTED.
 - Available-commit stop threshold: IMPLEMENTED for VM-02 (64-MiB headroom plus 4-MiB request); MEM-02 decision logic PASS in CI (`46249127514`).
-- Structured logical allocation ledger: IMPLEMENTED for VM-02 and VM-05; CI PASS; not yet harness-wide.
+- Structured logical allocation ledger: IMPLEMENTED for all VM-01–VM-05 allocations; CI PASS; harness metadata accounting remains pending.
 - Commit-budget decision logic: IMPLEMENTED and unit-tested for unknown, below-threshold, exact-threshold, and above-threshold inputs; CI PASS.
 - VM small-block backing and three repeatability cycles: IMPLEMENTED; CI PASS.
 - SRWLOCK/event/shutdown tests: NOT IMPLEMENTED.
@@ -57,7 +57,7 @@
 
 ## Next engineering actions
 
-1. Expand logical allocation accounting to cover every harness-owned reservation and metadata, not only VM-02/VM-05.
+1. Add accounting for harness metadata allocations and strengthen rollback/error-code reporting.
 2. Harden report integrity: structured measurements beyond the ledger, explicit run start/end and elapsed time, and consistent JSON/text rendering.
 3. Implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests only after the memory slice is stable.
 4. Run the harness on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
