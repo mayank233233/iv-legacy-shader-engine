@@ -55,3 +55,15 @@
 - Specified guest fault metadata, cross-page/partial-progress rules, guard-page handling boundary, atomic-operation requirements, and protected backing-pointer lifetime.
 - Added a minimum acceptance-test matrix. All tests remain NOT RUN.
 - No executable implementation or host measurements were added.
+
+
+## M0.1 atomic-operation update — 2026-11-29
+
+- Added `M0.1-ATOMIC-OPERATIONS.md` with a restricted initial 32-bit/64-bit aligned, page-contained operation profile.
+- Selected Windows InterlockedCompareExchange and InterlockedCompareExchange64 as candidate host primitives; the 64-bit API requires 8-byte alignment and provides a full memory barrier.
+- Defined compare-exchange retry loops as the proposed implementation basis for selected RMW families; successful CAS is the linearization point.
+- Required inspection of generated x86 code and runtime CPU capability before accepting the host path.
+- Explicitly deferred byte/word forms, CMPXCHG16B, misaligned and page-crossing operands, and other unimplemented forms.
+- Clarified that valid but unsupported guest instructions are runtime coverage gaps, not guest #UD or memory faults.
+- Updated the M0.1-G fault contract with this distinction.
+- No implementation, generated-code inspection, benchmark, or tests have been completed.
