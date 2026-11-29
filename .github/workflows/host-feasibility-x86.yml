@@ -1,0 +1,53 @@
+name: Host feasibility harness x86 compile
+
+on:
+  push:
+    paths:
+      - 'src/host_feasibility/**'
+      - 'build/build_host_feasibility.bat'
+      - 'build/run_host_feasibility.bat'
+      - '.github/workflows/host-feasibility-x86.yml'
+  pull_request:
+    paths:
+      - 'src/host_feasibility/**'
+      - 'build/build_host_feasibility.bat'
+      - 'build/run_host_feasibility.bat'
+      - '.github/workflows/host-feasibility-x86.yml'
+  workflow_dispatch:
+
+jobs:
+  compile:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure x86 MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Build standalone harness
+        shell: pwsh
+        run: |
+          cmd.exe /d /c build\build_host_feasibility.bat
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify x86 PE32 and LARGE_ADDRESS_AWARE
+        shell: pwsh
+        run: |
+          $path = 'build\bin\HostFeasibility.exe'
+          if (-not (Test-Path $path)) { throw 'Harness executable missing.' }
+          $b = [IO.File]::ReadAllBytes((Resolve-Path $path))
+          if ($b.Length -lt 0x100 -or $b[0] -ne 0x4D -or $b[1] -ne 0x5A) { throw 'Invalid or truncated DOS image.' }
+          $pe = [BitConverter]::ToInt32($b, 0x3C)
+          if ($pe -lt 0x40 -or $pe + 24 -gt $b.Length) { throw 'Invalid PE header offset.' }
+          if ([BitConverter]::ToUInt32($b, $pe) -ne 0x00004550) { throw 'Invalid PE signature.' }
+          if ([BitConverter]::ToUInt16($b, $pe + 4) -ne 0x014c) { throw 'Output is not x86/I386.' }
+          $characteristics = [BitConverter]::ToUInt16($b, $pe + 22)
+          if (($characteristics -band 0x20) -eq 0) { throw 'LARGE_ADDRESS_AWARE bit is not set.' }
+          if ([BitConverter]::ToUInt16($b, $pe + 24) -ne 0x10b) { throw 'Output is not PE32.' }
+          Write-Host 'Verified x86 PE32 LARGE_ADDRESS_AWARE harness.'
+      - name: Validate safe CLI
+        shell: pwsh
+        run: |
+          & build\bin\HostFeasibility.exe --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & build\bin\HostFeasibility.exe --vm-test
+          if ($LASTEXITCODE -ne 2) { throw 'Unimplemented mutating test option was not rejected safely.' }
