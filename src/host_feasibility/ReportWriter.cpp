@@ -617,11 +617,15 @@ bool WriteReports(const TrackedString& directory,const ProbeData& p,
                   const TrackedVector<TestResult>& tests,const RunMetadata& run,
                   TrackedString& error) {
     if(directory.empty()) { error="Output directory is empty"; return false; }
-    if(!CreateDirectoryA(directory.c_str(),NULL) && GetLastError()!=ERROR_ALREADY_EXISTS) {
-        TrackedOStringStream message;
-        message << "Cannot create output directory; Win32 " << GetLastError();
-        error = message.str();
-        return false;
+    if (!CreateDirectoryA(directory.c_str(), NULL)) {
+        const DWORD createError = GetLastError();
+        if (createError != ERROR_ALREADY_EXISTS) {
+            TrackedOStringStream message;
+            message << "Cannot create output directory; Win32 "
+                    << (createError == ERROR_SUCCESS ? ERROR_GEN_FAILURE : createError);
+            error = message.str();
+            return false;
+        }
     }
     return WriteAll(directory,p,tests,run,error);
 }
