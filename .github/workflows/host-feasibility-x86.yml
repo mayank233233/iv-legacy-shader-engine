@@ -192,6 +192,7 @@ jobs:
             $failed = @($report.tests | Where-Object { $_.status -eq 'FAIL' }).Count
             $aborted = @($report.tests | Where-Object { $_.status -eq 'ABORTED' }).Count
             $skipped = @($report.tests | Where-Object { $_.status -eq 'SKIP' }).Count
+            $notRun = @($report.tests | Where-Object { $_.status -eq 'NOT_RUN' }).Count
             $completeSuite = $report.test_coverage.probe_complete -and $report.test_coverage.vm_tests_complete -and $report.test_coverage.sync_tests_complete
             $allPassed = @($report.tests | Where-Object { $_.status -ne 'PASS' }).Count -eq 0
             $expectedOverall = if (($failed + $aborted) -gt 0) { 'FAIL' } elseif ($completeSuite -and $allPassed) { 'PASS' } else { 'INCOMPLETE' }
@@ -212,7 +213,7 @@ jobs:
               "PE: valid_pe32_i386=$($report.pe.valid_pe32_i386.ToString().ToLowerInvariant()); machine=$($report.pe.machine); optional_magic=$($report.pe.optional_magic); characteristics=$($report.pe.characteristics); large_address_aware=$($report.pe.large_address_aware.ToString().ToLowerInvariant())",
               "System memory: known=$($report.system_memory.known.ToString().ToLowerInvariant()); total_physical_bytes=$($report.system_memory.total_physical_bytes); available_physical_bytes=$($report.system_memory.available_physical_bytes); total_page_file_bytes=$($report.system_memory.total_page_file_bytes); available_page_file_bytes=$($report.system_memory.available_page_file_bytes)",
               "Address space: complete=$($report.address_space.complete.ToString().ToLowerInvariant()); regions=$($report.address_space.regions); free_regions=$($report.address_space.free_regions); reserved_regions=$($report.address_space.reserved_regions); committed_regions=$($report.address_space.committed_regions); free_bytes=$($report.address_space.free_bytes); reserved_bytes=$($report.address_space.reserved_bytes); committed_bytes=$($report.address_space.committed_bytes); largest_free_region_bytes=$($report.address_space.largest_free_region_bytes); error=$($report.address_space.error)",
-              "Failed tests: $failed; skipped tests: $skipped",
+              "Failed tests: $failed; aborted tests: $aborted; skipped tests: $skipped; not_run tests: $notRun",
               "Limitations: $($report.limitations)"
             )
             foreach ($line in $expected) {
