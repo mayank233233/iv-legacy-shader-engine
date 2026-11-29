@@ -373,7 +373,9 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
             if (blocks[i] != expected) {
                 reserveError = blocks[i] ? ERROR_INVALID_ADDRESS : GetLastError();
                 if (blocks[i]) {
-                    if (!ReleaseRegion(blocks[i])) cleanupOk = false;
+                    fragLedger.OnReserve(kFragmentBlock);
+                    if (ReleaseRegion(blocks[i])) fragLedger.OnRelease(kFragmentBlock);
+                    else cleanupOk = false;
                     blocks[i] = NULL;
                 }
                 break;
