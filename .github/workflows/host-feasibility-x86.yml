@@ -55,11 +55,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Bounded VM test command failed with exit code $LASTEXITCODE." }
           $vm = Get-Content build\vm-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
           $vmIds = @($vm.tests | ForEach-Object { $_.id })
-          foreach ($id in @('VM-01A','VM-01B','VM-01C','VM-02','MEM-01','MEM-02','VM-03','VM-04','VM-05')) {
+          foreach ($id in @('VM-01A','VM-01B','VM-01C','VM-02','MEM-01','MEM-02','MEM-03','VM-03','VM-04','VM-05')) {
             if ($vmIds -notcontains $id) { throw "Missing VM test result: $id" }
           }
           $guard = @($vm.tests | Where-Object { $_.id -eq 'MEM-02' })[0]
           if ($guard.status -ne 'PASS') { throw 'Commit headroom guard decision tests must PASS.' }
+          $metadataTest = @($vm.tests | Where-Object { $_.id -eq 'MEM-03' })[0]
+          if ($metadataTest.status -ne 'PASS') { throw 'C++ heap allocation tracking self-test must PASS.' }
+          if (-not $metadataTest.detail.Contains('allocation_observed=yes') -or -not $metadataTest.detail.Contains('cleanup_restored_current_bytes_and_count=yes') -or -not $metadataTest.detail.Contains('cumulative_totals_advanced_exactly=yes')) { throw 'C++ heap tracker self-test did not verify exact allocation and cleanup deltas.' }
+          $heap = $vm.cpp_heap_metadata
+          if ($null -eq $heap -or $heap.known -ne $true) { throw 'C++ heap metadata snapshot missing.' }
+          if ($heap.peak_requested_bytes -lt $heap.current_requested_bytes -or $heap.total_requested_bytes -lt $heap.current_requested_bytes -or $heap.total_allocation_count -lt $heap.current_allocation_count) { throw 'C++ heap metadata counters are internally inconsistent.' }
+          if ($heap.measurement_boundary -ne 'after_tests_before_report_serialization') { throw 'C++ heap metadata measurement boundary missing.' }
           $vm02 = @($vm.tests | Where-Object { $_.id -eq 'VM-02' })[0]
           if ($null -eq $vm02.allocation_ledger -or $vm02.allocation_ledger.known -ne $true) { throw 'VM-02 structured allocation ledger missing.' }
           if ($vm02.status -eq 'PASS' -and ($vm02.allocation_ledger.reserved_bytes -ne 0 -or $vm02.allocation_ledger.committed_bytes -ne 0 -or $vm02.allocation_ledger.touched_bytes -ne 0 -or $vm02.allocation_ledger.touched_pages -ne 0 -or $vm02.allocation_ledger.outstanding_allocations -ne 0)) { throw 'VM-02 allocation ledger did not return to zero.' }
@@ -82,6 +89,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Read-only probe failed with exit code $LASTEXITCODE." }
           $probe = Get-Content build\probe-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
           if ($probe.schema_version -ne 1) { throw 'Unexpected JSON schema version.' }
+          if ($null -eq $probe.cpp_heap_metadata -or $probe.cpp_heap_metadata.known -ne $true) { throw 'Read-only C++ heap metadata snapshot missing.' }
+          if ($probe.cpp_heap_metadata.peak_requested_bytes -lt $probe.cpp_heap_metadata.current_requested_bytes) { throw 'Read-only C++ heap metadata peak is below current usage.' }
           if ($null -eq $probe.run -or [string]::IsNullOrWhiteSpace($probe.run.started_utc) -or [string]::IsNullOrWhiteSpace($probe.run.ended_utc)) { throw 'Run start/end timestamps missing.' }
           if ($probe.run.timing_known -ne $true -or $probe.run.elapsed_ms -lt 0) { throw 'Run elapsed-time measurement missing or invalid.' }
           if ($probe.pe.valid_pe32_i386 -ne $true) { throw 'Runtime PE self-identification failed.' }
@@ -113,6 +122,7 @@ jobs:
               "Started UTC: $startedUtc",
               "Ended UTC: $endedUtc",
               "Timing known: $($report.run.timing_known.ToString().ToLowerInvariant()); elapsed_ms=$($report.run.elapsed_ms)",
+              "C++ heap metadata: known=$($report.cpp_heap_metadata.known.ToString().ToLowerInvariant()); current_requested_bytes=$($report.cpp_heap_metadata.current_requested_bytes); peak_requested_bytes=$($report.cpp_heap_metadata.peak_requested_bytes); current_allocation_count=$($report.cpp_heap_metadata.current_allocation_count); total_requested_bytes=$($report.cpp_heap_metadata.total_requested_bytes); total_allocation_count=$($report.cpp_heap_metadata.total_allocation_count); allocation_failures=$($report.cpp_heap_metadata.allocation_failures); measurement_boundary=$($report.cpp_heap_metadata.measurement_boundary); tracking_scope=$($report.cpp_heap_metadata.tracking_scope)",
               "Executable path: $($report.executable_path)",
               "OS: major=$($report.os.major); minor=$($report.os.minor); build=$($report.os.build); service_pack_major=$($report.os.service_pack_major); service_pack_minor=$($report.os.service_pack_minor)",
               "Process: architecture=$($report.process.architecture); wow64_known=$($report.process.wow64_known.ToString().ToLowerInvariant()); wow64=$($report.process.wow64.ToString().ToLowerInvariant()); page_size=$($report.process.page_size); allocation_granularity=$($report.process.allocation_granularity); process_processor_architecture=$($report.process.process_processor_architecture); native_processor_architecture=$($report.process.native_processor_architecture); min_address=$($report.process.min_address); max_address=$($report.process.max_address)",
