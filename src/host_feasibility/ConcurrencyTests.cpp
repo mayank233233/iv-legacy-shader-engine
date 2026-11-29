@@ -487,14 +487,19 @@ bool RunShutdownCase(const char* caseName, int mode, TrackedString& detail,
         failureError = wait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
         if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
     } else if (mode == 1) {
-        ResetEvent(state.quiescentEvent);
-        InterlockedExchange(&state.stopRequested, 1);
-        wait = WaitForSingleObject(state.quiescentEvent, kWaitTimeoutMs);
-        scenarioReached = wait == WAIT_OBJECT_0 &&
-            InterlockedCompareExchange(&state.parked, 0, 0) == 1;
-        if (!scenarioReached) {
-            failureError = wait == WAIT_FAILED ? GetLastError() :
-                (wait == WAIT_TIMEOUT ? WAIT_TIMEOUT : ERROR_INVALID_DATA);
+        if (!ResetEvent(state.quiescentEvent)) {
+            failureError = GetLastError();
+            if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+            scenarioReached = false;
+        } else {
+            InterlockedExchange(&state.stopRequested, 1);
+            wait = WaitForSingleObject(state.quiescentEvent, kWaitTimeoutMs);
+            scenarioReached = wait == WAIT_OBJECT_0 &&
+                InterlockedCompareExchange(&state.parked, 0, 0) == 1;
+            if (!scenarioReached) {
+                failureError = wait == WAIT_FAILED ? GetLastError() :
+                    (wait == WAIT_TIMEOUT ? WAIT_TIMEOUT : ERROR_INVALID_DATA);
+            }
         }
     } else if (mode == 2) {
         wait = WaitForSingleObject(state.boundaryEvent, kWaitTimeoutMs);
@@ -509,13 +514,28 @@ bool RunShutdownCase(const char* caseName, int mode, TrackedString& detail,
             InterlockedExchange(&state.earlyExitRequested, 1);
         else
             InterlockedExchange(&state.shutdownRequested, 1);
-        if (mode == 1) SetEvent(state.resumeEvent);
-        if (mode == 2) SetEvent(state.continueEvent);
+        if (mode == 1 && !SetEvent(state.resumeEvent) &&
+            failureError == ERROR_SUCCESS) {
+            failureError = GetLastError();
+            if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+        }
+        if (mode == 2 && !SetEvent(state.continueEvent) &&
+            failureError == ERROR_SUCCESS) {
+            failureError = GetLastError();
+            if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+        }
     } else {
         InterlockedExchange(&state.shutdownRequested, 1);
         InterlockedExchange(&state.stopRequested, 1);
-        SetEvent(state.resumeEvent);
-        if (state.continueEvent) SetEvent(state.continueEvent);
+        if (!SetEvent(state.resumeEvent) && failureError == ERROR_SUCCESS) {
+            failureError = GetLastError();
+            if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+        }
+        if (state.continueEvent && !SetEvent(state.continueEvent) &&
+            failureError == ERROR_SUCCESS) {
+            failureError = GetLastError();
+            if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+        }
     }
 
     DWORD joinError = ERROR_SUCCESS;
@@ -642,7 +662,7 @@ bool RunShutdownFailureTest(TrackedVector<TestResult>& results) {
 
     TestResult result;
     result.id = "SYNC-03";
-    result.name = "Shutdown and worker-exit failure handling";
+    result.name = "Shutdown, worker-exit, and event-error handling";
     result.status = passed ? TestStatus::Pass : TestStatus::Fail;
     result.detail = detail;
     result.win32_error = passed ? ERROR_SUCCESS :
