@@ -1,5 +1,6 @@
 #include "HarnessTypes.h"
 #include <new>
+#include <exception>
 #include <stdlib.h>
 #include <sstream>
 
