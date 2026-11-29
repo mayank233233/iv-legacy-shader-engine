@@ -158,8 +158,14 @@ bool RunCppMetadataAccountingTest(TrackedVector<TestResult>& results) {
     BeginTestTiming();
     const size_t kArrayBytes = 8192;
     const size_t kVectorElements = 4096;
+    const size_t kStringCharacters = 4096;
+    char streamPayload[4096];
+    memset(streamPayload, 'S', sizeof(streamPayload));
+
     CppHeapSnapshot before, afterArrayAllocate, afterArrayFree;
     CppHeapSnapshot beforeVector, afterVectorAllocate, afterVectorFree;
+    CppHeapSnapshot beforeString, afterStringAllocate, afterStringFree;
+    CppHeapSnapshot beforeStream, afterStreamAllocate, afterStreamFree;
     const bool beforeKnown = CaptureCppHeapSnapshot(before);
 
     BYTE* block = beforeKnown ? new (std::nothrow) BYTE[kArrayBytes] : NULL;
@@ -175,7 +181,6 @@ bool RunCppMetadataAccountingTest(TrackedVector<TestResult>& results) {
         afterArrayAllocate.total_requested_bytes == before.total_requested_bytes + kArrayBytes &&
         afterArrayAllocate.total_allocation_count == before.total_allocation_count + 1 &&
         afterArrayAllocate.peak_requested_bytes >= afterArrayAllocate.current_requested_bytes;
-
     delete[] block;
     const bool arrayFreeKnown = CaptureCppHeapSnapshot(afterArrayFree);
     const bool arrayCleanupRestored = beforeKnown && arrayFreeKnown &&
@@ -217,25 +222,98 @@ bool RunCppMetadataAccountingTest(TrackedVector<TestResult>& results) {
         afterVectorFree.current_requested_bytes == beforeVector.current_requested_bytes &&
         afterVectorFree.current_allocation_count == beforeVector.current_allocation_count;
 
-    const bool cumulativeTotalsExact = arrayObserved && vectorObserved &&
+    const bool stringBeforeKnown = CaptureCppHeapSnapshot(beforeString);
+    uint64_t stringAllocationBytes = 0;
+    bool stringObserved = false;
+    bool stringAttempted = false;
+    try {
+        TrackedString value;
+        if (stringBeforeKnown) {
+            stringAttempted = true;
+            value.assign(kStringCharacters, 'T');
+            stringAllocationBytes = static_cast<uint64_t>(value.capacity()) + 1;
+            stringObserved = CaptureCppHeapSnapshot(afterStringAllocate) &&
+                stringAllocationBytes >= kStringCharacters &&
+                afterStringAllocate.current_requested_bytes ==
+                    beforeString.current_requested_bytes + stringAllocationBytes &&
+                afterStringAllocate.current_allocation_count ==
+                    beforeString.current_allocation_count + 1 &&
+                afterStringAllocate.total_requested_bytes ==
+                    beforeString.total_requested_bytes + stringAllocationBytes &&
+                afterStringAllocate.total_allocation_count ==
+                    beforeString.total_allocation_count + 1;
+        }
+    } catch (const std::bad_alloc&) {
+        stringAttempted = true;
+    }
+    const bool stringFreeKnown = CaptureCppHeapSnapshot(afterStringFree);
+    const bool stringCleanupRestored = stringBeforeKnown && stringFreeKnown &&
+        afterStringFree.current_requested_bytes == beforeString.current_requested_bytes &&
+        afterStringFree.current_allocation_count == beforeString.current_allocation_count;
+
+    const bool streamBeforeKnown = CaptureCppHeapSnapshot(beforeStream);
+    bool streamAttempted = false;
+    bool streamObserved = false;
+    uint64_t streamAllocationBytes = 0;
+    uint64_t streamAllocationCount = 0;
+    try {
+        if (streamBeforeKnown) {
+            streamAttempted = true;
+            TrackedOStringStream stream;
+            stream.write(streamPayload, sizeof(streamPayload));
+            stream << "!"; // Force the stream's formatted-output path as well.
+            streamObserved = CaptureCppHeapSnapshot(afterStreamAllocate) &&
+                afterStreamAllocate.current_requested_bytes > beforeStream.current_requested_bytes &&
+                afterStreamAllocate.current_allocation_count > beforeStream.current_allocation_count &&
+                afterStreamAllocate.peak_requested_bytes >= afterStreamAllocate.current_requested_bytes;
+            if (streamObserved) {
+                streamAllocationBytes = afterStreamAllocate.total_requested_bytes -
+                                         beforeStream.total_requested_bytes;
+                streamAllocationCount = afterStreamAllocate.total_allocation_count -
+                                        beforeStream.total_allocation_count;
+            }
+        }
+    } catch (const std::bad_alloc&) {
+        streamAttempted = true;
+    }
+    const bool streamFreeKnown = CaptureCppHeapSnapshot(afterStreamFree);
+    const bool streamCleanupRestored = streamBeforeKnown && streamFreeKnown &&
+        afterStreamFree.current_requested_bytes == beforeStream.current_requested_bytes &&
+        afterStreamFree.current_allocation_count == beforeStream.current_allocation_count;
+
+    const bool cumulativeTotalsExact = arrayObserved && vectorObserved && stringObserved &&
+        streamObserved && streamAllocationBytes > 0 && streamAllocationCount > 0 &&
+        afterArrayFree.total_requested_bytes == before.total_requested_bytes + kArrayBytes &&
+        afterArrayFree.total_allocation_count == before.total_allocation_count + 1 &&
         afterVectorFree.total_requested_bytes ==
-            before.total_requested_bytes + kArrayBytes + vectorCapacityBytes &&
-        afterVectorFree.total_allocation_count == before.total_allocation_count + 2 &&
-        afterVectorFree.allocation_failures == before.allocation_failures;
+            afterArrayFree.total_requested_bytes + vectorCapacityBytes &&
+        afterVectorFree.total_allocation_count == afterArrayFree.total_allocation_count + 1 &&
+        afterStringFree.total_requested_bytes ==
+            afterVectorFree.total_requested_bytes + stringAllocationBytes &&
+        afterStringFree.total_allocation_count == afterVectorFree.total_allocation_count + 1 &&
+        afterStreamFree.total_requested_bytes ==
+            afterStringFree.total_requested_bytes + streamAllocationBytes &&
+        afterStreamFree.total_allocation_count ==
+            afterStringFree.total_allocation_count + streamAllocationCount &&
+        afterStreamFree.allocation_failures == before.allocation_failures;
 
     TestResult result;
     result.id = "MEM-03";
-    result.name = "C++ heap allocation tracking self-test";
-    const bool snapshotsKnown = beforeKnown && arrayFreeKnown && vectorBeforeKnown && vectorFreeKnown;
-    const bool resourceAllocationFailed =
-        afterVectorFree.allocation_failures > before.allocation_failures;
+    result.name = "C++ heap and STL allocation tracking self-test";
+    const bool snapshotsKnown = beforeKnown && arrayFreeKnown && vectorBeforeKnown &&
+        vectorFreeKnown && stringBeforeKnown && stringFreeKnown &&
+        streamBeforeKnown && streamFreeKnown;
+    const bool anyAllocationFailed =
+        afterStreamFree.allocation_failures > before.allocation_failures;
     if (!snapshotsKnown) {
         result.status = TestStatus::Fail;
-    } else if (resourceAllocationFailed && (!block || !vectorObserved)) {
+    } else if (anyAllocationFailed &&
+               (!block || !vectorObserved || !stringObserved || !streamObserved)) {
         result.status = TestStatus::Skip;
     } else {
         result.status = arrayObserved && arrayCleanupRestored && vectorObserved &&
-                        vectorCleanupRestored && cumulativeTotalsExact
+                        vectorCleanupRestored && stringObserved && stringCleanupRestored &&
+                        streamObserved && streamCleanupRestored && cumulativeTotalsExact
             ? TestStatus::Pass : TestStatus::Fail;
     }
 
@@ -248,15 +326,26 @@ bool RunCppMetadataAccountingTest(TrackedVector<TestResult>& results) {
            << "; vector_capacity_bytes=" << vectorCapacityBytes
            << "; vector_allocation_observed=" << (vectorObserved ? "yes" : "no")
            << "; vector_cleanup_restored=" << (vectorCleanupRestored ? "yes" : "no")
+           << "; string_characters=" << kStringCharacters
+           << "; string_allocation_attempted=" << (stringAttempted ? "yes" : "no")
+           << "; string_allocator_bytes=" << stringAllocationBytes
+           << "; string_allocation_observed=" << (stringObserved ? "yes" : "no")
+           << "; string_cleanup_restored=" << (stringCleanupRestored ? "yes" : "no")
+           << "; stream_allocation_attempted=" << (streamAttempted ? "yes" : "no")
+           << "; stream_allocator_bytes=" << streamAllocationBytes
+           << "; stream_allocation_count=" << streamAllocationCount
+           << "; stream_allocation_observed=" << (streamObserved ? "yes" : "no")
+           << "; stream_cleanup_restored=" << (streamCleanupRestored ? "yes" : "no")
            << "; cumulative_totals_advanced_exactly=" << (cumulativeTotalsExact ? "yes" : "no")
            << "; before_current_bytes=" << before.current_requested_bytes
-           << "; after_array_allocate_current_bytes=" << afterArrayAllocate.current_requested_bytes
            << "; after_array_free_current_bytes=" << afterArrayFree.current_requested_bytes
            << "; after_vector_free_current_bytes=" << afterVectorFree.current_requested_bytes
+           << "; after_string_free_current_bytes=" << afterStringFree.current_requested_bytes
+           << "; after_stream_free_current_bytes=" << afterStreamFree.current_requested_bytes
            << "; before_current_allocations=" << before.current_allocation_count
-           << "; after_vector_free_current_allocations=" << afterVectorFree.current_allocation_count
-           << "; allocation_failures=" << afterVectorFree.allocation_failures
-           << "; tracking_scope=global C++ new/new[] requested bytes; covers STL vector allocations; excludes malloc, HeapAlloc, VirtualAlloc, and report allocations made after the final snapshot";
+           << "; after_stream_free_current_allocations=" << afterStreamFree.current_allocation_count
+           << "; allocation_failures=" << afterStreamFree.allocation_failures
+           << "; tracking_scope=global C++ new/new[] plus CppTrackingAllocator used by harness vector/string/stream types; excludes raw malloc, HeapAlloc, VirtualAlloc, and report file buffers";
     result.detail = detail.str();
     result.win32_error = result.status == TestStatus::Fail ? ERROR_INVALID_DATA : ERROR_SUCCESS;
     FinishTestTiming(result);
