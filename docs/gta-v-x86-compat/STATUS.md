@@ -41,7 +41,7 @@
 
 ## Evidence state
 
-- Read-only process/OS/PE/VA probe: IMPLEMENTED; GitHub x86 CI PASS.
+- Read-only process/OS/PE/VA probe: IMPLEMENTED; PE header reads are bounds/protection checked; latest GitHub x86 CI PASS (`46249802063`).
 - Bounded reserve/release, guarded commit/touch/decommit/release, full-arena fragmentation cleanup, three-cycle repeatability, small-block page backing, commit-budget decision tests, and VM-01–VM-05 structured ledgers: IMPLEMENTED; latest GitHub Windows runner CI PASS (`46249419932`); target-host run pending.
 - Process/system lifecycle memory snapshots: IMPLEMENTED; GitHub Windows runner CI PASS (`46246899332`); target-host accounting NOT RUN.
 - Harness build: CI BUILD PASS; target Windows 8.1 x86 build/run NOT VERIFIED.
