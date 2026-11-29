@@ -3,14 +3,15 @@
 #include <vector>
 
 static void Usage() {
-    std::cout << "HostFeasibility.exe [--probe] [--vm-test] [--output <directory>] [--help]\n"
-              << "Default: read-only process/OS/VA probe. --vm-test enables bounded VM tests.\n";
+    std::cout << "HostFeasibility.exe [--probe] [--vm-test] [--sync-test] [--output <directory>] [--help]\n"
+              << "Default: read-only process/OS/VA probe. --vm-test enables bounded VM tests; --sync-test enables bounded thread/atomic tests.\n";
 }
 
 int main(int argc, char** argv) {
     TrackedString output = ".";
     bool help = false;
     bool vmTest = false;
+    bool syncTest = false;
 
     for (int i = 1; i < argc; ++i) {
         const TrackedString arg = argv[i];
@@ -20,6 +21,8 @@ int main(int argc, char** argv) {
             // Read-only probe is always collected.
         } else if (arg == "--vm-test") {
             vmTest = true;
+        } else if (arg == "--sync-test") {
+            syncTest = true;
         } else if (arg == "--output") {
             if (i + 1 >= argc || argv[i + 1][0] == '-') {
                 std::cerr << "ERROR: --output requires a directory.\n";
@@ -57,6 +60,14 @@ int main(int argc, char** argv) {
         if (!RunCppMetadataAccountingTest(results)) ok = false;
         if (!RunCppScalarNewTest(results)) ok = false;
         if (!RunVmApiErrorSelfTest(results)) ok = false;
+    }
+    if (syncTest) {
+        const bool workersSafe = RunConcurrencyTests(results);
+        if (!workersSafe) {
+            ok = false;
+        } else if (!RunAtomicTests(results)) {
+            ok = false;
+        }
     }
     for (size_t i = 0; i < results.size(); ++i) {
         if (results[i].status == TestStatus::Fail ||
