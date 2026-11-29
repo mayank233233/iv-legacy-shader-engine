@@ -17,7 +17,9 @@
 
 - M0.1 specification drafted in `docs/gta-v-x86-compat/M0.1-SPEC.md`.
 - Roadmap recorded in `docs/gta-v-x86-compat/ROADMAP.md`.
-- M0.1-D detailed design review recorded; proposed baseline uses a per-address-space reader/writer gate, bounded translated blocks, explicit safe points, and exclusive mutation/reclamation.
+- M0.1-D design review revised: M0.2 will use one host execution worker, one guest thread active at a time, and an exclusive address-space gate for translated blocks and mutations.
+- The earlier shared-execution proposal was rejected for the first prototype because mapping lifetime protection alone does not define concurrent guest data-memory semantics.
+- Multi-threaded guest execution is deferred; x86 atomic semantics and precise fault behavior remain required even in the single-worker prototype.
 - No code has been implemented.
 - No acceptance tests have been run.
 - No host memory feasibility measurements have been collected.
@@ -33,8 +35,8 @@
 
 ## Next engineering actions
 
-1. Review and resolve M0.1-D design questions: writer fairness, bounded block/safe-point guarantees, lock ordering, host lock primitive, and guest-thread teardown.
-2. Define the supported atomic-operation subset and the exact guest fault contract shared by the CPU engine and memory manager.
+1. Review the revised M0.1-D single-worker profile; choose and verify the Windows 8.1 x86 exclusive lock primitive, safe-point request mechanism, lock order, and teardown behavior.
+2. Define the supported atomic-operation subset and structured guest fault contract shared by the CPU engine and memory manager.
 3. Resolve the Windows x64 guest user-address policy in M0.1-A.
 4. Establish host VA ceiling and fragmentation measurement methodology for M0.1-H.
 5. Implement a standalone memory-manager/concurrency harness only after these decisions are documented.
