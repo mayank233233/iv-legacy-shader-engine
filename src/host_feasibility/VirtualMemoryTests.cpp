@@ -22,6 +22,7 @@ void Record(std::vector<TestResult>& out, const char* id, const char* name,
             TestStatus status, const std::string& detail, DWORD error = ERROR_SUCCESS) {
     TestResult r;
     r.id = id; r.name = name; r.status = status; r.detail = detail; r.win32_error = error;
+    FinishTestTiming(r);
     out.push_back(r);
 }
 
@@ -155,6 +156,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     // VM-01: independent reservation probes. At most one probe reservation exists at a time.
     const SIZE_T sizes[] = { 1 * kMiB, 4 * kMiB, 16 * kMiB };
     for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i) {
+        BeginTestTiming();
         const SIZE_T requested = sizes[i];
         LogicalLedger probeLedger;
         SetLastError(ERROR_SUCCESS);
@@ -192,6 +194,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     // VM-02: guard commit/page-touch with a conservative system headroom check.
     // ullAvailPageFile is treated as an availability signal, not an exact promise
     // about the Windows commit charge or future allocation success.
+    BeginTestTiming();
     const bool unknownSkipped = !HasCommitHeadroom(false, ~static_cast<ULONGLONG>(0),
                                                         kMaxCommitted, kCommitHeadroomBytes);
     const bool lowSkipped = !HasCommitHeadroom(true, kCommitHeadroomBytes + kMaxCommitted - 1,
@@ -211,6 +214,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     Record(results, "MEM-02", "Commit headroom guard decision tests",
            guardLogicPass ? TestStatus::Pass : TestStatus::Fail, guardDetail.str());
 
+    BeginTestTiming();
     const ULONGLONG requiredAvailable = kCommitHeadroomBytes + kMaxCommitted;
     const MemorySnapshot memBefore = CaptureMemory();
     MemorySnapshot memReserved, memBeforeCommit, memTouched, memDecommitted, memReleased;
@@ -324,6 +328,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     if (!results.empty() && results.back().id == "VM-02")
         AttachLedger(results.back(), ledger);
 
+    BeginTestTiming();
     Record(results, "MEM-01", "Process/system memory accounting snapshots",
            vm02AccountingKnown ? TestStatus::Pass : TestStatus::Skip,
            vm02AccountingKnown
@@ -332,6 +337,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
 
     // VM-03: create a genuinely contiguous 16-MiB arena from 256 independent
     // 64-KiB reservations, then release alternating slots to create 64-KiB holes.
+    BeginTestTiming();
     SYSTEM_INFO fragInfo;
     GetSystemInfo(&fragInfo);
     const uintptr_t minAddress = reinterpret_cast<uintptr_t>(fragInfo.lpMinimumApplicationAddress);
@@ -491,6 +497,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     // VM-04: three bounded reserve/commit/touch/decommit/release cycles.
     // Each cycle commits and touches only 16 KiB inside a 64-KiB reservation.
     {
+        BeginTestTiming();
         SYSTEM_INFO cycleInfo;
         GetSystemInfo(&cycleInfo);
         const SIZE_T cycleReserve = 64 * kKiB;
@@ -567,6 +574,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     // VM-05: commit one byte in four separated pages to verify page-granular backing
     // and that intervening pages remain reserved. Total committed memory is <= 4 pages.
     {
+        BeginTestTiming();
         SYSTEM_INFO smallInfo;
         GetSystemInfo(&smallInfo);
         const SIZE_T smallReserve = 64 * kKiB;
