@@ -10,6 +10,10 @@ const SIZE_T kMaxOwnedVa = 32 * kMiB;
 const SIZE_T kMaxCommitted = 4 * kMiB;
 const SIZE_T kFragmentBlock = 64 * kKiB;
 const size_t kFragmentBlocks = 256;
+static_assert(kFragmentBlock * kFragmentBlocks + 1 * kMiB <= kMaxOwnedVa,
+              "Fragmentation phase exceeds the 32-MiB VA safety cap");
+static_assert(kMaxCommitted <= 4 * kMiB,
+              "Commit phase exceeds the 4-MiB safety cap");
 
 void Record(std::vector<TestResult>& out, const char* id, const char* name,
             TestStatus status, const std::string& detail, DWORD error = ERROR_SUCCESS) {
