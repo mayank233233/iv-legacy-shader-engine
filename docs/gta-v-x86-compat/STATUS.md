@@ -45,3 +45,13 @@
 
 - Do not claim implementation, test success, or GTA V compatibility without source code and repeatable evidence.
 - A memory-manager prototype passing its tests would validate only that subsystem, not the x64 execution, Windows API, or graphics layers.
+
+
+## M0.1-G update — 2026-11-29
+
+- Added `M0.1-G-GUEST-MEMORY-FAULT-CONTRACT.md`.
+- Defined the separation between memory-manager fault reporting, CPU/DBT architectural interpretation, and guest exception delivery.
+- Distinguished guest memory faults from runtime failures.
+- Specified guest fault metadata, cross-page/partial-progress rules, guard-page handling boundary, atomic-operation requirements, and protected backing-pointer lifetime.
+- Added a minimum acceptance-test matrix. All tests remain NOT RUN.
+- No executable implementation or host measurements were added.
