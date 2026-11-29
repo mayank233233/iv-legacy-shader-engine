@@ -88,6 +88,241 @@ bool EveryTestPassed(const TrackedVector<TestResult>& tests) {
     }
     return true;
 }
+
+bool MakeTempPath(const TrackedString& directory, const char* prefix,
+                  TrackedString& path, TrackedString& error) {
+    char buffer[MAX_PATH] = { 0 };
+    SetLastError(ERROR_SUCCESS);
+    if (GetTempFileNameA(directory.c_str(), prefix, 0, buffer) == 0) {
+        DWORD code = GetLastError();
+        if (code == ERROR_SUCCESS) code = ERROR_GEN_FAILURE;
+        TrackedOStringStream message;
+        message << "GetTempFileNameA failed for " << directory << "; Win32 " << code;
+        error = message.str();
+        return false;
+    }
+    path = buffer;
+    return true;
+}
+
+DWORD DeleteFileIfPresent(const TrackedString& path) {
+    if (path.empty()) return ERROR_SUCCESS;
+    SetLastError(ERROR_SUCCESS);
+    if (DeleteFileA(path.c_str())) return ERROR_SUCCESS;
+    const DWORD code = GetLastError();
+    if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND)
+        return ERROR_SUCCESS;
+    return code == ERROR_SUCCESS ? ERROR_GEN_FAILURE : code;
+}
+
+struct ReportFileTarget {
+    TrackedString finalPath;
+    TrackedString stagedPath;
+    TrackedString backupPath;
+    bool hadOriginal;
+    bool backupMoved;
+    bool published;
+    ReportFileTarget() : hadOriginal(false), backupMoved(false), published(false) {}
+};
+
+bool WriteStagedReport(const TrackedString& path, const TrackedString& content,
+                       const char* label, TrackedString& error) {
+    std::ofstream file(path.c_str(), std::ios::binary | std::ios::trunc);
+    if (!file) {
+        error = TrackedString("Cannot open staged ") + label + " report: " + path;
+        return false;
+    }
+    if (!content.empty())
+        file.write(content.data(), static_cast<std::streamsize>(content.size()));
+    file.flush();
+    file.close();
+    if (!file) {
+        error = TrackedString("Failed writing staged ") + label + " report: " + path;
+        return false;
+    }
+    return true;
+}
+
+bool InspectReportTarget(ReportFileTarget& target, TrackedString& error) {
+    SetLastError(ERROR_SUCCESS);
+    const DWORD attributes = GetFileAttributesA(target.finalPath.c_str());
+    if (attributes != INVALID_FILE_ATTRIBUTES) {
+        target.hadOriginal = true;
+        return true;
+    }
+    const DWORD code = GetLastError();
+    if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) {
+        target.hadOriginal = false;
+        return true;
+    }
+    TrackedOStringStream message;
+    message << "Cannot inspect existing report " << target.finalPath << "; Win32 "
+            << (code == ERROR_SUCCESS ? ERROR_GEN_FAILURE : code);
+    error = message.str();
+    return false;
+}
+
+DWORD RollbackReportPair(ReportFileTarget targets[2], TrackedString& detail) {
+    DWORD firstError = ERROR_SUCCESS;
+    TrackedOStringStream failures;
+    for (int i = 1; i >= 0; --i) {
+        ReportFileTarget& target = targets[i];
+        if (target.published) {
+            const DWORD code = DeleteFileIfPresent(target.finalPath);
+            if (code != ERROR_SUCCESS && firstError == ERROR_SUCCESS) {
+                firstError = code;
+                failures << " remove_new=" << target.finalPath << ":" << code;
+            }
+        }
+        if (target.backupMoved) {
+            SetLastError(ERROR_SUCCESS);
+            if (MoveFileExA(target.backupPath.c_str(), target.finalPath.c_str(),
+                            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+                target.backupMoved = false;
+            } else {
+                DWORD code = GetLastError();
+                if (code == ERROR_SUCCESS) code = ERROR_GEN_FAILURE;
+                if (firstError == ERROR_SUCCESS) firstError = code;
+                failures << " restore_old=" << target.finalPath << ":" << code
+                         << " backup_retained=" << target.backupPath;
+            }
+        }
+        if (!target.backupMoved) {
+            const DWORD code = DeleteFileIfPresent(target.backupPath);
+            if (code != ERROR_SUCCESS && firstError == ERROR_SUCCESS) {
+                firstError = code;
+                failures << " remove_backup_temp=" << target.backupPath << ":" << code;
+            }
+        }
+        const DWORD stageCode = DeleteFileIfPresent(target.stagedPath);
+        if (stageCode != ERROR_SUCCESS && firstError == ERROR_SUCCESS) {
+            firstError = stageCode;
+            failures << " remove_stage=" << target.stagedPath << ":" << stageCode;
+        }
+    }
+    if (firstError != ERROR_SUCCESS) detail += failures.str();
+    return firstError;
+}
+
+bool PublishReportPair(const TrackedString& directory,
+                       const TrackedString& jsonContent,
+                       const TrackedString& textContent,
+                       TrackedString& error,
+                       bool injectTextPublishFailure = false) {
+    const DWORD kMoveFlags = MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH;
+    ReportFileTarget targets[2];
+    targets[0].finalPath = directory + "\\HostFeasibilityReport.json";
+    targets[1].finalPath = directory + "\\HostFeasibilityReport.txt";
+
+    if (!MakeTempPath(directory, "HFJ", targets[0].stagedPath, error) ||
+        !MakeTempPath(directory, "HFT", targets[1].stagedPath, error)) {
+        TrackedString rollbackDetail;
+        const DWORD rollbackError = RollbackReportPair(targets, rollbackDetail);
+        if (rollbackError != ERROR_SUCCESS) error += rollbackDetail;
+        return false;
+    }
+
+    if (!WriteStagedReport(targets[0].stagedPath, jsonContent, "JSON", error) ||
+        !WriteStagedReport(targets[1].stagedPath, textContent, "text", error)) {
+        TrackedString rollbackDetail;
+        const DWORD rollbackError = RollbackReportPair(targets, rollbackDetail);
+        if (rollbackError != ERROR_SUCCESS) error += rollbackDetail;
+        return false;
+    }
+
+    for (int i = 0; i < 2; ++i) {
+        if (!InspectReportTarget(targets[i], error)) {
+            TrackedString rollbackDetail;
+            const DWORD rollbackError = RollbackReportPair(targets, rollbackDetail);
+            if (rollbackError != ERROR_SUCCESS) error += rollbackDetail;
+            return false;
+        }
+    }
+
+    // Move both original outputs aside before publishing either replacement.
+    for (int i = 0; i < 2; ++i) {
+        if (!targets[i].hadOriginal) continue;
+        const char* prefix = i == 0 ? "HBJ" : "HBT";
+        if (!MakeTempPath(directory, prefix, targets[i].backupPath, error)) {
+            TrackedString rollbackDetail;
+            const DWORD rollbackError = RollbackReportPair(targets, rollbackDetail);
+            if (rollbackError != ERROR_SUCCESS) error += rollbackDetail;
+            return false;
+        }
+        SetLastError(ERROR_SUCCESS);
+        if (!MoveFileExA(targets[i].finalPath.c_str(), targets[i].backupPath.c_str(),
+                         kMoveFlags)) {
+            DWORD code = GetLastError();
+            if (code == ERROR_SUCCESS) code = ERROR_GEN_FAILURE;
+            TrackedOStringStream message;
+            message << "Cannot stage previous report " << targets[i].finalPath
+                    << " for replacement; Win32 " << code;
+            error = message.str();
+            TrackedString rollbackDetail;
+            const DWORD rollbackError = RollbackReportPair(targets, rollbackDetail);
+            if (rollbackError != ERROR_SUCCESS) error += rollbackDetail;
+            return false;
+        }
+        targets[i].backupMoved = true;
+    }
+
+    for (int i = 0; i < 2; ++i) {
+        if (i == 1 && injectTextPublishFailure) {
+            error = "Injected second-file publication failure (ERROR_WRITE_FAULT)";
+            TrackedString rollbackDetail;
+            const DWORD rollbackError = RollbackReportPair(targets, rollbackDetail);
+            if (rollbackError != ERROR_SUCCESS) error += rollbackDetail;
+            return false;
+        }
+        SetLastError(ERROR_SUCCESS);
+        if (!MoveFileExA(targets[i].stagedPath.c_str(), targets[i].finalPath.c_str(),
+                         kMoveFlags)) {
+            DWORD code = GetLastError();
+            if (code == ERROR_SUCCESS) code = ERROR_GEN_FAILURE;
+            TrackedOStringStream message;
+            message << "Cannot publish " << (i == 0 ? "JSON" : "text")
+                    << " report " << targets[i].finalPath << "; Win32 " << code;
+            error = message.str();
+            TrackedString rollbackDetail;
+            const DWORD rollbackError = RollbackReportPair(targets, rollbackDetail);
+            if (rollbackError != ERROR_SUCCESS) error += rollbackDetail;
+            return false;
+        }
+        targets[i].published = true;
+        targets[i].stagedPath.clear();
+    }
+
+    // Both new outputs are now installed. Backups are no longer needed; if one
+    // cannot be removed, preserve it for manual recovery and report the error.
+    for (int i = 0; i < 2; ++i) {
+        if (!targets[i].backupMoved) continue;
+        const DWORD code = DeleteFileIfPresent(targets[i].backupPath);
+        if (code != ERROR_SUCCESS) {
+            TrackedOStringStream message;
+            message << "Both reports were published, but backup cleanup failed for "
+                    << targets[i].backupPath << "; Win32 " << code;
+            error = message.str();
+            return false;
+        }
+        targets[i].backupMoved = false;
+    }
+    return true;
+}
+
+bool ReadFileEquals(const TrackedString& path, const TrackedString& expected) {
+    std::ifstream file(path.c_str(), std::ios::binary);
+    if (!file) return false;
+    TrackedString actual;
+    char buffer[256];
+    for (;;) {
+        file.read(buffer, sizeof(buffer));
+        const std::streamsize count = file.gcount();
+        if (count > 0) actual.append(buffer, static_cast<size_t>(count));
+        if (file.eof()) break;
+        if (file.fail()) return false;
+    }
+    return actual == expected;
+}
 }
 
 static bool WriteAll(const TrackedString& dir,const ProbeData& p,
@@ -238,16 +473,106 @@ static bool WriteAll(const TrackedString& dir,const ProbeData& p,
      <<"Tests:\n"<<t.str()
      <<"Limitations: Host feasibility harness result only; no GTA V compatibility or 30-FPS conclusion.\n";
 
-    TrackedString json_path=dir+"\\HostFeasibilityReport.json";
-    TrackedString text_path=dir+"\\HostFeasibilityReport.txt";
-    std::ofstream jf(json_path.c_str(),std::ios::binary|std::ios::trunc);
-    if(!jf) { error="Cannot open JSON report: "+json_path; return false; }
-    jf<<j.str(); jf.close(); if(!jf) { error="Failed writing JSON report"; return false; }
-    std::ofstream tf(text_path.c_str(),std::ios::binary|std::ios::trunc);
-    if(!tf) { error="Cannot open text report: "+text_path; return false; }
-    tf<<t.str(); tf.close(); if(!tf) { error="Failed writing text report"; return false; }
+    return PublishReportPair(dir, j.str(), t.str(), error);
+}
+
+bool RunReportPublicationSelfTest(TrackedString& error) {
+    char tempDirectory[MAX_PATH] = { 0 };
+    const DWORD tempLength = GetTempPathA(MAX_PATH, tempDirectory);
+    if (tempLength == 0 || tempLength >= MAX_PATH) {
+        DWORD code = GetLastError();
+        if (code == ERROR_SUCCESS) code = ERROR_BUFFER_OVERFLOW;
+        TrackedOStringStream message;
+        message << "GetTempPathA failed; Win32 " << code;
+        error = message.str();
+        return false;
+    }
+
+    char uniquePath[MAX_PATH] = { 0 };
+    SetLastError(ERROR_SUCCESS);
+    if (GetTempFileNameA(tempDirectory, "HFP", 0, uniquePath) == 0) {
+        DWORD code = GetLastError();
+        if (code == ERROR_SUCCESS) code = ERROR_GEN_FAILURE;
+        TrackedOStringStream message;
+        message << "Cannot create report transaction test path; Win32 " << code;
+        error = message.str();
+        return false;
+    }
+    SetLastError(ERROR_SUCCESS);
+    if (!DeleteFileA(uniquePath)) {
+        DWORD code = GetLastError();
+        if (code == ERROR_SUCCESS) code = ERROR_GEN_FAILURE;
+        TrackedOStringStream message;
+        message << "Cannot prepare report transaction test directory; Win32 " << code;
+        error = message.str();
+        return false;
+    }
+    if (!CreateDirectoryA(uniquePath, NULL)) {
+        DWORD code = GetLastError();
+        if (code == ERROR_SUCCESS) code = ERROR_GEN_FAILURE;
+        TrackedOStringStream message;
+        message << "Cannot create report transaction test directory; Win32 " << code;
+        error = message.str();
+        return false;
+    }
+
+    const TrackedString directory = uniquePath;
+    const TrackedString oldJson = "{\"generation\":\"old-json\"}\n";
+    const TrackedString oldText = "generation=old-text\n";
+    const TrackedString newJson = "{\"generation\":\"new-json\"}\n";
+    const TrackedString newText = "generation=new-text\n";
+
+    TrackedString detail;
+    bool initialPairPublished = PublishReportPair(directory, oldJson, oldText, detail);
+    bool injectedFailureObserved = false;
+    bool rollbackRestoredPair = false;
+    bool replacementPairPublished = false;
+    if (initialPairPublished) {
+        detail.clear();
+        injectedFailureObserved = !PublishReportPair(
+            directory, newJson, newText, detail, true) &&
+            detail.find("Injected second-file publication failure") != TrackedString::npos;
+        rollbackRestoredPair =
+            ReadFileEquals(directory + "\\HostFeasibilityReport.json", oldJson) &&
+            ReadFileEquals(directory + "\\HostFeasibilityReport.txt", oldText);
+        detail.clear();
+        replacementPairPublished = PublishReportPair(directory, newJson, newText, detail);
+        if (replacementPairPublished) {
+            replacementPairPublished =
+                ReadFileEquals(directory + "\\HostFeasibilityReport.json", newJson) &&
+                ReadFileEquals(directory + "\\HostFeasibilityReport.txt", newText);
+        }
+    }
+
+    DWORD cleanupError = DeleteFileIfPresent(
+        directory + "\\HostFeasibilityReport.json");
+    const DWORD textCleanupError = DeleteFileIfPresent(
+        directory + "\\HostFeasibilityReport.txt");
+    if (cleanupError == ERROR_SUCCESS) cleanupError = textCleanupError;
+    SetLastError(ERROR_SUCCESS);
+    if (!RemoveDirectoryA(directory.c_str()) && cleanupError == ERROR_SUCCESS) {
+        cleanupError = GetLastError();
+        if (cleanupError == ERROR_SUCCESS) cleanupError = ERROR_GEN_FAILURE;
+    }
+
+    const bool passed = initialPairPublished && injectedFailureObserved &&
+        rollbackRestoredPair && replacementPairPublished &&
+        cleanupError == ERROR_SUCCESS;
+    if (!passed) {
+        TrackedOStringStream message;
+        message << "initial_pair_published=" << (initialPairPublished ? "yes" : "no")
+                << "; injected_second_publish_failure=" << (injectedFailureObserved ? "yes" : "no")
+                << "; rollback_restored_both_files=" << (rollbackRestoredPair ? "yes" : "no")
+                << "; replacement_pair_published=" << (replacementPairPublished ? "yes" : "no")
+                << "; cleanup_error=" << cleanupError
+                << "; diagnostic=" << detail;
+        error = message.str();
+        return false;
+    }
+    error.clear();
     return true;
 }
+
 bool WriteReports(const TrackedString& directory,const ProbeData& p,
                   const TrackedVector<TestResult>& tests,const RunMetadata& run,
                   TrackedString& error) {
