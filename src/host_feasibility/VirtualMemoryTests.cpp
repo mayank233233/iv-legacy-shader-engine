@@ -894,13 +894,34 @@ bool RunVmApiErrorSelfTest(TrackedVector<TestResult>& results) {
     BeginTestTiming();
     const SIZE_T reserveBytes = 64 * kKiB;
     LogicalLedger ledger;
+
+    // Invalid zero-sized reserve: capture the originating VirtualAlloc error
+    // before attempting cleanup or any other Win32 call.
+    SetLastError(ERROR_SUCCESS);
+    void* zeroSizeAllocation = VirtualAlloc(NULL, 0, MEM_RESERVE, PAGE_NOACCESS);
+    const bool zeroSizeUnexpectedlySucceeded = zeroSizeAllocation != NULL;
+    const DWORD zeroSizeAllocError = zeroSizeUnexpectedlySucceeded
+        ? ERROR_SUCCESS : CaptureApiError();
+    bool zeroSizeCleanup = true;
+    if (zeroSizeAllocation) {
+        ledger.OnReserve(0);
+        zeroSizeCleanup = ReleaseRegion(zeroSizeAllocation);
+        if (zeroSizeCleanup) ledger.OnRelease(0);
+    }
+    const bool zeroSizeErrorCorrect = !zeroSizeUnexpectedlySucceeded &&
+        zeroSizeAllocError == ERROR_INVALID_PARAMETER && zeroSizeCleanup;
+
     SetLastError(ERROR_SUCCESS);
     void* base = VirtualAlloc(NULL, reserveBytes, MEM_RESERVE, PAGE_NOACCESS);
     if (!base) {
         const DWORD reserveError = CaptureApiError();
         TrackedOStringStream detail;
         detail << "could_not_reserve=" << reserveBytes
-               << "; reservation_error=" << reserveError;
+               << "; reservation_error=" << reserveError
+               << "; zero_size_virtualalloc_error=" << zeroSizeAllocError
+               << "; zero_size_error_correct=" << (zeroSizeErrorCorrect ? "yes" : "no")
+               << "; zero_size_unexpectedly_succeeded=" << (zeroSizeUnexpectedlySucceeded ? "yes" : "no")
+               << "; zero_size_cleanup=" << (zeroSizeCleanup ? "success" : "failed");
         Record(results, "MEM-05", "VM API error capture and recovery self-test",
                TestStatus::Skip, detail.str(), reserveError);
         AttachLedger(results.back(), ledger);
@@ -936,11 +957,15 @@ bool RunVmApiErrorSelfTest(TrackedVector<TestResult>& results) {
     const bool freeAfter = released && QueryState(base, MEM_FREE, &freeAfterError);
     const bool ledgerZero = ledger.IsZero();
 
-    const bool pass = !invalidReleaseUnexpectedlySucceeded &&
+    const bool pass = zeroSizeErrorCorrect &&
+        !invalidReleaseUnexpectedlySucceeded &&
         invalidReleaseError == ERROR_INVALID_PARAMETER &&
         reservationPreserved && stateMismatchMappedToInvalidData &&
         released && freeAfter && ledgerZero;
     DWORD failureError = ERROR_SUCCESS;
+    if (!zeroSizeErrorCorrect)
+        KeepFirstError(failureError, zeroSizeAllocError == ERROR_SUCCESS
+            ? ERROR_INVALID_DATA : zeroSizeAllocError);
     if (invalidReleaseUnexpectedlySucceeded)
         KeepFirstError(failureError, ERROR_INVALID_DATA);
     else if (invalidReleaseError != ERROR_INVALID_PARAMETER)
@@ -952,7 +977,12 @@ bool RunVmApiErrorSelfTest(TrackedVector<TestResult>& results) {
     if (!ledgerZero) KeepFirstError(failureError, ERROR_INVALID_DATA);
 
     TrackedOStringStream detail;
-    detail << "reservation_bytes=" << reserveBytes
+    detail << "zero_size_virtualalloc_error=" << zeroSizeAllocError
+           << "; expected_zero_size_virtualalloc_error=" << ERROR_INVALID_PARAMETER
+           << "; zero_size_error_correct=" << (zeroSizeErrorCorrect ? "yes" : "no")
+           << "; zero_size_unexpectedly_succeeded=" << (zeroSizeUnexpectedlySucceeded ? "yes" : "no")
+           << "; zero_size_cleanup=" << (zeroSizeCleanup ? "success" : "failed")
+           << "; reservation_bytes=" << reserveBytes
            << "; invalid_mem_release_size=1"
            << "; invalid_release_unexpectedly_succeeded="
            << (invalidReleaseUnexpectedlySucceeded ? "yes" : "no")
