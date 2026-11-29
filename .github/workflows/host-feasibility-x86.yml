@@ -95,7 +95,12 @@ jobs:
           function Assert-ReportParity([string]$Directory) {
             $jsonPath = Join-Path $Directory 'HostFeasibilityReport.json'
             $textPath = Join-Path $Directory 'HostFeasibilityReport.txt'
-            $report = Get-Content $jsonPath -Raw | ConvertFrom-Json
+            $jsonRaw = Get-Content $jsonPath -Raw
+            $report = $jsonRaw | ConvertFrom-Json
+            $reportTimestamp = [regex]::Match($jsonRaw, '"timestamp_utc"\s*:\s*"([^"]+)"').Groups[1].Value
+            $startedUtc = [regex]::Match($jsonRaw, '"started_utc"\s*:\s*"([^"]+)"').Groups[1].Value
+            $endedUtc = [regex]::Match($jsonRaw, '"ended_utc"\s*:\s*"([^"]+)"').Groups[1].Value
+            if ([string]::IsNullOrWhiteSpace($reportTimestamp) -or [string]::IsNullOrWhiteSpace($startedUtc) -or [string]::IsNullOrWhiteSpace($endedUtc)) { throw 'Raw JSON timestamps could not be extracted.' }
             $text = [IO.File]::ReadAllText((Resolve-Path $textPath))
 
             $failed = @($report.tests | Where-Object { $_.status -eq 'FAIL' }).Count
@@ -103,10 +108,10 @@ jobs:
             $expected = @(
               "Schema version: $($report.schema_version)",
               "Harness version: $($report.harness_version)",
-              "Report timestamp UTC: $($report.timestamp_utc)",
+              "Report timestamp UTC: $reportTimestamp",
               "Overall: $($report.overall)",
-              "Started UTC: $($report.run.started_utc)",
-              "Ended UTC: $($report.run.ended_utc)",
+              "Started UTC: $startedUtc",
+              "Ended UTC: $endedUtc",
               "Timing known: $($report.run.timing_known.ToString().ToLowerInvariant()); elapsed_ms=$($report.run.elapsed_ms)",
               "Executable path: $($report.executable_path)",
               "OS: major=$($report.os.major); minor=$($report.os.minor); build=$($report.os.build); service_pack_major=$($report.os.service_pack_major); service_pack_minor=$($report.os.service_pack_minor)",
