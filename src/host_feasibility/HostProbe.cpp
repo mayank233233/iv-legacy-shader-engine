@@ -27,18 +27,55 @@ static void AddResult(std::vector<TestResult>& results, const char* id,
     results.push_back(r);
 }
 
+static bool IsReadableImageRange(const BYTE* address, SIZE_T length) {
+    const uintptr_t begin = reinterpret_cast<uintptr_t>(address);
+    if (!length || length > UINTPTR_MAX - begin) return false;
+    const uintptr_t end = begin + length;
+    uintptr_t cursor = begin;
+    while (cursor < end) {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (VirtualQuery(reinterpret_cast<LPCVOID>(cursor), &mbi, sizeof(mbi)) != sizeof(mbi) ||
+            mbi.State != MEM_COMMIT || (mbi.Protect & PAGE_GUARD)) return false;
+        const DWORD protection = mbi.Protect & 0xff;
+        const bool readable = protection == PAGE_READONLY ||
+            protection == PAGE_READWRITE || protection == PAGE_WRITECOPY ||
+            protection == PAGE_EXECUTE_READ || protection == PAGE_EXECUTE_READWRITE ||
+            protection == PAGE_EXECUTE_WRITECOPY;
+        if (!readable) return false;
+        const uintptr_t regionBase = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+        if (mbi.RegionSize > UINTPTR_MAX - regionBase) return false;
+        const uintptr_t regionEnd = regionBase + mbi.RegionSize;
+        if (regionEnd <= cursor) return false;
+        cursor = regionEnd < end ? regionEnd : end;
+    }
+    return cursor == end;
+}
+
 static bool ReadOwnPe(ProbeData& out) {
     HMODULE module = GetModuleHandleW(NULL);
     if (!module) return false;
     const BYTE* base = reinterpret_cast<const BYTE*>(module);
+    if (!IsReadableImageRange(base, sizeof(IMAGE_DOS_HEADER))) return false;
     const IMAGE_DOS_HEADER* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0 ||
         static_cast<uint32_t>(dos->e_lfanew) > 0x100000) return false;
-    const IMAGE_NT_HEADERS32* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(base + dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
-    out.pe_machine = nt->FileHeader.Machine;
-    out.pe_characteristics = nt->FileHeader.Characteristics;
-    out.pe_magic = nt->OptionalHeader.Magic;
+
+    const uintptr_t baseAddress = reinterpret_cast<uintptr_t>(base);
+    const uintptr_t ntOffset = static_cast<uint32_t>(dos->e_lfanew);
+    const SIZE_T fixedNtBytes = sizeof(DWORD) + sizeof(IMAGE_FILE_HEADER);
+    if (ntOffset > UINTPTR_MAX - baseAddress) return false;
+    const BYTE* ntAddress = reinterpret_cast<const BYTE*>(baseAddress + ntOffset);
+    if (!IsReadableImageRange(ntAddress, fixedNtBytes)) return false;
+    const DWORD signature = *reinterpret_cast<const DWORD*>(ntAddress);
+    if (signature != IMAGE_NT_SIGNATURE) return false;
+    const IMAGE_FILE_HEADER* file = reinterpret_cast<const IMAGE_FILE_HEADER*>(
+        ntAddress + sizeof(DWORD));
+    out.pe_machine = file->Machine;
+    out.pe_characteristics = file->Characteristics;
+    const BYTE* optional = ntAddress + fixedNtBytes;
+    if (file->SizeOfOptionalHeader < sizeof(WORD) ||
+        !IsReadableImageRange(optional, sizeof(WORD))) return false;
+    out.pe_magic = *reinterpret_cast<const WORD*>(optional);
     out.pe_valid = (out.pe_machine == IMAGE_FILE_MACHINE_I386 &&
                     out.pe_magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC);
     out.large_address_aware =
