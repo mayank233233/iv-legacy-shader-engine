@@ -30,6 +30,24 @@ bool QueryState(const void* address, DWORD expected) {
     return n == sizeof(mbi) && mbi.State == expected;
 }
 
+bool QueryRangeState(const void* address, SIZE_T size, DWORD expected) {
+    const uintptr_t begin = reinterpret_cast<uintptr_t>(address);
+    if (size == 0 || size > UINTPTR_MAX - begin) return false;
+    const uintptr_t end = begin + size;
+    uintptr_t cursor = begin;
+    while (cursor < end) {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (VirtualQuery(reinterpret_cast<LPCVOID>(cursor), &mbi, sizeof(mbi)) != sizeof(mbi) ||
+            mbi.RegionSize == 0) return false;
+        const uintptr_t regionBase = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+        if (mbi.RegionSize > UINTPTR_MAX - regionBase) return false;
+        const uintptr_t regionEnd = regionBase + mbi.RegionSize;
+        if (regionEnd <= cursor || mbi.State != expected) return false;
+        cursor = regionEnd < end ? regionEnd : end;
+    }
+    return cursor == end;
+}
+
 bool ReleaseRegion(void* base) {
     return base == NULL || VirtualFree(base, 0, MEM_RELEASE) != FALSE;
 }
@@ -379,7 +397,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 if (blocks[i - 1] && !ReleaseRegion(blocks[i - 1])) cleanupOk = false;
             }
             const bool arenaFreeAfterCleanup = cleanupOk &&
-                QueryState(reinterpret_cast<void*>(arenaBase), MEM_FREE);
+                QueryRangeState(reinterpret_cast<void*>(arenaBase), kFragmentArenaSize, MEM_FREE);
             const bool pass = cleanupOk && walkOk &&
                 releasedAlternating == (kFragmentBlocks / 2) &&
                 largestFreeRun == kFragmentBlock && oversizedRejected &&
