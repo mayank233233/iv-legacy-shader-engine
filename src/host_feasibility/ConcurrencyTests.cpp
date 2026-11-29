@@ -460,7 +460,8 @@ bool RunEventProtocolTest(TrackedVector<TestResult>& results) {
 }
 
 bool RunShutdownCase(const char* caseName, int mode, TrackedString& detail,
-                    DWORD& failureError) {
+                    DWORD& failureError, bool& casePassed) {
+    casePassed = false;
     EventWorkerState& state = g_eventState;
     const bool handlesCreated = CreateEventWorkerHandles(state, mode == 2);
     if (!handlesCreated) {
@@ -545,7 +546,75 @@ bool RunShutdownCase(const char* caseName, int mode, TrackedString& detail,
          << ",failure_error:" << failureError << ");";
     detail += line.str();
 
+    casePassed = passed;
     if (joined) CloseEventWorkerHandles(state);
+    return passed || joined;
+}
+
+bool RunInvalidWorkEventFailureCase(TrackedString& detail, DWORD& failureError) {
+    EventWorkerState& state = g_eventState;
+    if (!CreateEventWorkerHandles(state, false)) {
+        failureError = GetLastError();
+        if (failureError == ERROR_SUCCESS) failureError = ERROR_NOT_ENOUGH_MEMORY;
+        CloseEventWorkerHandles(state);
+        detail += "worker_invalid_work_event=HANDLE_CREATE_FAILED;";
+        return false;
+    }
+
+    if (!CloseHandle(state.workEvent)) {
+        failureError = GetLastError();
+        if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+        CloseEventWorkerHandles(state);
+        detail += "worker_invalid_work_event=EVENT_CLOSE_FAILED;";
+        return false;
+    }
+    state.workEvent = INVALID_HANDLE_VALUE;
+
+    HANDLE thread = CreateThread(NULL, 0, EventProtocolWorker, &state, 0, NULL);
+    if (!thread) {
+        failureError = GetLastError();
+        if (failureError == ERROR_SUCCESS) failureError = ERROR_NOT_ENOUGH_MEMORY;
+        state.workEvent = NULL;
+        CloseEventWorkerHandles(state);
+        detail += "worker_invalid_work_event=THREAD_CREATE_FAILED;";
+        return false;
+    }
+
+    const DWORD doneWait = WaitForSingleObject(state.doneEvent, kWaitTimeoutMs);
+    const bool workerCompleted = doneWait == WAIT_OBJECT_0;
+    if (!workerCompleted && failureError == ERROR_SUCCESS) {
+        failureError = doneWait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
+        if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+    }
+
+    DWORD joinError = ERROR_SUCCESS;
+    const bool joined = JoinEventWorker(state, thread, joinError, !workerCompleted);
+    if (!joined && failureError == ERROR_SUCCESS) failureError = joinError;
+    if (joined && !CloseHandle(thread) && failureError == ERROR_SUCCESS) {
+        failureError = GetLastError();
+        if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+    }
+
+    const LONG workerExit = InterlockedCompareExchange(&state.workerExitCode, 0, 0);
+    const LONG workerError = InterlockedCompareExchange(&state.workerError, 0, 0);
+    const bool passed = workerCompleted && joined &&
+        workerExit == ERROR_INVALID_HANDLE && workerError == ERROR_INVALID_HANDLE &&
+        failureError == ERROR_SUCCESS;
+
+    TrackedOStringStream line;
+    line << "worker_invalid_work_event=" << (passed ? "PASS" : "FAIL")
+         << "(worker_completed:" << (workerCompleted ? "yes" : "no")
+         << ",thread_joined:" << (joined ? "yes" : "no")
+         << ",worker_exit:" << workerExit
+         << ",worker_error:" << workerError
+         << ",expected_error:" << ERROR_INVALID_HANDLE
+         << ",failure_error:" << failureError << ");";
+    detail += line.str();
+
+    if (joined) {
+        state.workEvent = NULL;
+        CloseEventWorkerHandles(state);
+    }
     return passed || joined;
 }
 
@@ -553,15 +622,23 @@ bool RunShutdownFailureTest(TrackedVector<TestResult>& results) {
     BeginTestTiming();
     TrackedString detail;
     DWORD failureError = ERROR_SUCCESS;
-    const bool activeSafe = RunShutdownCase("active_shutdown", 0, detail, failureError);
-    const bool parkedSafe = activeSafe &&
-        RunShutdownCase("parked_shutdown", 1, detail, failureError);
-    const bool boundarySafe = parkedSafe &&
-        RunShutdownCase("between_work_units_shutdown", 2, detail, failureError);
-    const bool earlyExitSafe = boundarySafe &&
-        RunShutdownCase("worker_early_exit_injection", 3, detail, failureError);
-    const bool allSafe = activeSafe && parkedSafe && boundarySafe && earlyExitSafe;
-    const bool passed = allSafe && failureError == ERROR_SUCCESS;
+    bool activePassed = false, parkedPassed = false, boundaryPassed = false;
+    bool earlyExitPassed = false;
+    const bool activeSafe = RunShutdownCase(
+        "active_shutdown", 0, detail, failureError, activePassed);
+    const bool parkedSafe = activeSafe && RunShutdownCase(
+        "parked_shutdown", 1, detail, failureError, parkedPassed);
+    const bool boundarySafe = parkedSafe && RunShutdownCase(
+        "between_work_units_shutdown", 2, detail, failureError, boundaryPassed);
+    const bool earlyExitSafe = boundarySafe && RunShutdownCase(
+        "worker_early_exit_injection", 3, detail, failureError, earlyExitPassed);
+    const bool invalidEventSafe = earlyExitSafe &&
+        RunInvalidWorkEventFailureCase(detail, failureError);
+    const bool allSafe = activeSafe && parkedSafe && boundarySafe &&
+        earlyExitSafe && invalidEventSafe;
+    const bool allPassed = activePassed && parkedPassed && boundaryPassed &&
+        earlyExitPassed && invalidEventSafe;
+    const bool passed = allSafe && allPassed && failureError == ERROR_SUCCESS;
 
     TestResult result;
     result.id = "SYNC-03";
