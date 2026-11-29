@@ -5,17 +5,57 @@
 #include <windows.h>
 #include <string>
 #include <vector>
+#include <sstream>
+#include <new>
 #include <stdint.h>
+
+void TrackCppHeapAllocate(size_t requestedBytes) noexcept;
+void TrackCppHeapFree(size_t requestedBytes) noexcept;
+void TrackCppHeapAllocationFailure() noexcept;
+void* AllocateCppContainerBlock(size_t requestedBytes) noexcept;
+void FreeCppContainerBlock(void* pointer, size_t requestedBytes) noexcept;
+
+template <class T>
+class CppTrackingAllocator {
+public:
+    typedef T value_type;
+    CppTrackingAllocator() noexcept {}
+    template <class U> CppTrackingAllocator(const CppTrackingAllocator<U>&) noexcept {}
+
+    T* allocate(size_t count) {
+        if (count > static_cast<size_t>(-1) / sizeof(T))
+            throw std::bad_array_new_length();
+        const size_t bytes = count * sizeof(T);
+        void* memory = AllocateCppContainerBlock(bytes);
+        if (!memory) throw std::bad_alloc();
+        return static_cast<T*>(memory);
+    }
+
+    void deallocate(T* pointer, size_t count) noexcept {
+        FreeCppContainerBlock(pointer, count * sizeof(T));
+    }
+
+    template <class U> struct rebind { typedef CppTrackingAllocator<U> other; };
+};
+
+template <class T, class U>
+bool operator==(const CppTrackingAllocator<T>&, const CppTrackingAllocator<U>&) noexcept { return true; }
+template <class T, class U>
+bool operator!=(const CppTrackingAllocator<T>&, const CppTrackingAllocator<U>&) noexcept { return false; }
+
+typedef std::basic_string<char, std::char_traits<char>, CppTrackingAllocator<char> > TrackedString;
+typedef std::basic_ostringstream<char, std::char_traits<char>, CppTrackingAllocator<char> > TrackedOStringStream;
+template <class T> using TrackedVector = std::vector<T, CppTrackingAllocator<T> >;
 
 enum class TestStatus { Pass, Fail, Skip, NotRun, Aborted };
 
 struct TestResult {
-    std::string id;
-    std::string name;
+    TrackedString id;
+    TrackedString name;
     TestStatus status;
-    std::string detail;
+    TrackedString detail;
     DWORD win32_error;
-    std::string started_utc, ended_utc;
+    TrackedString started_utc, ended_utc;
     uint64_t elapsed_ms;
     bool timing_known;
     bool ledger_known;
@@ -41,8 +81,8 @@ struct CppHeapSnapshot {
 };
 
 struct RunMetadata {
-    std::string started_utc;
-    std::string ended_utc;
+    TrackedString started_utc;
+    TrackedString ended_utc;
     uint64_t elapsed_ms;
     bool timing_known;
     CppHeapSnapshot cpp_heap;
@@ -59,7 +99,7 @@ struct ProbeData {
     bool memory_known;
     WORD pe_machine, pe_magic, pe_characteristics;
     bool pe_valid, large_address_aware;
-    std::string executable_path;
+    TrackedString executable_path;
     uint64_t va_free, va_reserved, va_committed, largest_free;
     uint64_t region_count, free_regions, reserved_regions, committed_regions;
     bool va_complete;
@@ -70,12 +110,12 @@ struct ProbeData {
 const char* StatusName(TestStatus status);
 void BeginTestTiming();
 void FinishTestTiming(TestResult& result);
-std::string JsonEscape(const std::string& value);
-std::string UtcTimestamp();
-bool CollectProbe(ProbeData& out, std::vector<TestResult>& results);
-bool RunVirtualMemoryTests(std::vector<TestResult>& results);
+TrackedString JsonEscape(const TrackedString& value);
+TrackedString UtcTimestamp();
+bool CollectProbe(ProbeData& out, TrackedVector<TestResult>& results);
+bool RunVirtualMemoryTests(TrackedVector<TestResult>& results);
 bool CaptureCppHeapSnapshot(CppHeapSnapshot& snapshot);
-bool RunCppMetadataAccountingTest(std::vector<TestResult>& results);
-bool WriteReports(const std::string& directory, const ProbeData& probe,
-                  const std::vector<TestResult>& results, const RunMetadata& run,
-                  std::string& error);
+bool RunCppMetadataAccountingTest(TrackedVector<TestResult>& results);
+bool WriteReports(const TrackedString& directory, const ProbeData& probe,
+                  const TrackedVector<TestResult>& results, const RunMetadata& run,
+                  TrackedString& error);
