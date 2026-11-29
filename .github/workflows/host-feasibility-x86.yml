@@ -82,6 +82,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Read-only probe failed with exit code $LASTEXITCODE." }
           $report = Get-Content build\probe-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
           if ($report.schema_version -ne 1) { throw 'Unexpected JSON schema version.' }
+          if ($null -eq $report.run -or [string]::IsNullOrWhiteSpace($report.run.started_utc) -or [string]::IsNullOrWhiteSpace($report.run.ended_utc)) { throw 'Run start/end timestamps missing.' }
+          if ($report.run.timing_known -ne $true -or $report.run.elapsed_ms -lt 0) { throw 'Run elapsed-time measurement missing or invalid.' }
           if ($report.pe.valid_pe32_i386 -ne $true) { throw 'Runtime PE self-identification failed.' }
           if ($report.pe.large_address_aware -ne $true) { throw 'Runtime LAA self-identification failed.' }
           if ($report.address_space.complete -ne $true) { throw 'Runtime VirtualQuery walk was incomplete.' }
