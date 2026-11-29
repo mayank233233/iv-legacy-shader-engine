@@ -116,6 +116,7 @@ bool CollectProbe(ProbeData& out, TrackedVector<TestResult>& results);
 bool RunVirtualMemoryTests(TrackedVector<TestResult>& results);
 bool CaptureCppHeapSnapshot(CppHeapSnapshot& snapshot);
 bool RunCppMetadataAccountingTest(TrackedVector<TestResult>& results);
+bool RunCppScalarNewTest(TrackedVector<TestResult>& results);
 bool WriteReports(const TrackedString& directory, const ProbeData& probe,
                   const TrackedVector<TestResult>& results, const RunMetadata& run,
                   TrackedString& error);
