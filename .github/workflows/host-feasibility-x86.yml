@@ -156,7 +156,7 @@ jobs:
             if (-not $eventTest.detail.Contains($proof)) { throw "SYNC-02 missing proof: $proof" }
           }
           $shutdownTest = @($sync.tests | Where-Object { $_.id -eq 'SYNC-03' })[0]
-          foreach ($proof in @('active_shutdown=PASS','parked_shutdown=PASS','between_work_units_shutdown=PASS','worker_early_exit_injection=PASS','worker_invalid_work_event=PASS','expected_error=6')) {
+          foreach ($proof in @('active_shutdown=PASS','parked_shutdown=PASS','between_work_units_shutdown=PASS','worker_early_exit_injection=PASS','worker_invalid_work_event=PASS','expected_error:6')) {
             if (-not $shutdownTest.detail.Contains($proof)) { throw "SYNC-03 missing proof: $proof" }
           }
           $atomic = @($sync.tests | Where-Object { $_.id -eq 'ATOM-01' })[0]
