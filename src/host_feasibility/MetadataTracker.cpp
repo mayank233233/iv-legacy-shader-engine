@@ -29,9 +29,16 @@ void UpdatePeak(LONG64 current) {
         observed = prior;
     }
 }
+}
 
 void TrackCppHeapAllocate(size_t requestedBytes) noexcept {
-    TrackCppHeapAllocate(requestedBytes);
+    const LONG64 requested = static_cast<LONG64>(requestedBytes);
+    const LONG64 current = InterlockedExchangeAdd64(
+        &g_currentRequestedBytes, requested) + requested;
+    InterlockedIncrement64(&g_currentAllocationCount);
+    InterlockedExchangeAdd64(&g_totalRequestedBytes, requested);
+    InterlockedIncrement64(&g_totalAllocationCount);
+    UpdatePeak(current);
 }
 
 void TrackCppHeapFree(size_t requestedBytes) noexcept {
@@ -61,6 +68,7 @@ void FreeCppContainerBlock(void* pointer, size_t requestedBytes) noexcept {
     free(pointer);
 }
 
+namespace {
 void* AllocateTracked(size_t requestedBytes) {
     if (requestedBytes > static_cast<size_t>(-1) - sizeof(AllocationHeader)) {
         TrackCppHeapAllocationFailure();
@@ -70,21 +78,14 @@ void* AllocateTracked(size_t requestedBytes) {
     AllocationHeader* header = static_cast<AllocationHeader*>(
         malloc(sizeof(AllocationHeader) + payloadBytes));
     if (!header) {
-        InterlockedIncrement64(&g_allocationFailures);
+        TrackCppHeapAllocationFailure();
         return NULL;
     }
 
     header->requestedBytes = requestedBytes;
     header->signature = kAllocationSignature;
     header->reserved = 0;
-
-    const LONG64 requested = static_cast<LONG64>(requestedBytes);
-    const LONG64 current = InterlockedExchangeAdd64(
-        &g_currentRequestedBytes, requested) + requested;
-    InterlockedIncrement64(&g_currentAllocationCount);
-    InterlockedExchangeAdd64(&g_totalRequestedBytes, requested);
-    InterlockedIncrement64(&g_totalAllocationCount);
-    UpdatePeak(current);
+    TrackCppHeapAllocate(requestedBytes);
     return static_cast<void*>(header + 1);
 }
 
