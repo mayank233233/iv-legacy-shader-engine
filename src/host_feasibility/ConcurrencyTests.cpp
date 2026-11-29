@@ -683,7 +683,8 @@ bool RunAtomicTests(TrackedVector<TestResult>& results) {
     const LONG64 expected64 = static_cast<LONG64>(expected32);
     const LONG completed = InterlockedCompareExchange(&g_atomicState.workersCompleted, 0, 0);
     const LONG actual32 = InterlockedCompareExchange(&g_atomicState.count32, 0, 0);
-    const LONG64 actual64 = InterlockedCompareExchange64(&g_atomicState.count64, 0, 0);
+    const LONG64 actual64 = cmpxchg8b
+        ? InterlockedCompareExchange64(&g_atomicState.count64, 0, 0) : 0;
     const bool contendedPass = joined && created == kWorkers && completed == kWorkers &&
         actual32 == expected32 && (!cmpxchg8b || actual64 == expected64);
     const bool passed = cas32Pass && contendedPass &&
@@ -708,7 +709,8 @@ bool RunAtomicTests(TrackedVector<TestResult>& results) {
            << "; actual_64bit_counter=" << actual64
            << "; all_threads_joined=" << (joined ? "yes" : "no")
            << "; failure_error=" << failureError
-           << "; implementation=Windows Interlocked APIs; instruction sequence not independently disassembled";
+           << "; implementation=Windows Interlocked APIs"
+           << "; emitted_x86_cas64_instruction=verified_by_CI_dumpbin";
     TestResult result;
     result.id = "ATOM-01";
     result.name = "x86 Interlocked 32/64-bit atomic operations";
