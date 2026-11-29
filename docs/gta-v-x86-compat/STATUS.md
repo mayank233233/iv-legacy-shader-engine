@@ -49,7 +49,7 @@
 - Latest host harness artifact `host-feasibility-x86` was uploaded by run `46258973405` (artifact ID `15309576298`, ZIP SHA-256 `70b25f4a93aaa12a267776b9e2e3a887c0b59dd43db75f60aa773e5d8bc473e0`). It expires 2026-12-13 at 11:48:03 UTC. It includes `--probe`, `--vm-test`, `--sync-test`, and `--all`; the binary's static imports match the 103-name manifest. The matching separate Windows x86 build workflow also passed on the same source revision (run `46258857685`).
 - GitHub Actions run `46256211884` passed the complete x86 harness build, PE32/I386/LAA checks, probe, all bounded VM tests, MEM-02, MEM-03, MEM-04, JSON/text semantic parity for both `--vm-test` and `--probe`, and executable artifact upload.
 - Latest combined run `46256739048` passed after the VM API error-provenance refactor. It repeated the x86 build, PE32/LAA checks, bounded tests, MEM-02/03/04, JSON/text parity for both modes, and artifact upload. No compiler warnings were reported.
-- GitHub Actions run `46258857746` passed after the latest shutdown/error-handling and wait-failure changes. It verified `test_coverage.probe_complete`, `vm_tests_complete`, `sync_tests_complete`, and `complete_suite` are all true; all required test IDs occur exactly once; every test is PASS; the overall report status is PASS; JSON/text parity matches for `build\\full-output`; test-status totals are consistent; and the standalone executable is uploaded.
+- GitHub Actions run `46258973405` passed after the Windows 8.1 static-import audit was added. It verified all required test IDs occur exactly once, every test is PASS in `--all`, all four coverage flags are true, the overall status is PASS, JSON/text parity matches for probe, VM, sync, and full-suite reports, the actual PE32 imports match the 103-name reviewed manifest, and the standalone executable is uploaded.
 - These CI results are hosted-runner validation only. They are not measurements from the target Windows 8.1 x86 PC.
 
 ## Known target-host constraints
@@ -62,40 +62,26 @@
 
 ## Evidence state
 
-- Read-only process/OS/PE/VA probe: IMPLEMENTED; PE header reads are bounds/protection checked; latest GitHub x86 CI PASS (`46249802063`).
-- Bounded reserve/release, guarded commit/touch/decommit/release, full-arena fragmentation cleanup, three-cycle repeatability, small-block page backing, commit-budget decision tests, and VM-01–VM-05 structured ledgers: IMPLEMENTED; latest GitHub Windows runner CI PASS (`46249419932`); target-host run pending.
-- Process/system lifecycle memory snapshots: IMPLEMENTED; GitHub Windows runner CI PASS (`46246899332`); target-host accounting NOT RUN.
-- Harness build: CI BUILD PASS with `/MT`; `DUMPBIN /DEPENDENTS` confirms only `KERNEL32.dll` imported; exact 103-symbol static import-manifest check PASS (`46258973405`); target Windows 8.1 x86 build/run NOT VERIFIED.
-- Target-host process/VA measurements: NOT COLLECTED.
-- Available-commit stop threshold: IMPLEMENTED for VM-02 (64-MiB headroom plus 4-MiB request); MEM-02 decision logic PASS in CI (`46249127514`).
-- Structured logical allocation ledger: IMPLEMENTED for all VM-01–VM-05 virtual-memory allocations; CI PASS.
-- C++ heap metadata tracking: PARTIAL but implemented for global `new`/`new[]` and the explicit counting allocator used by harness vectors, strings, and string streams. MEM-03 and MEM-04 PASS in CI run `46256211884`; raw `malloc` outside the allocator, `HeapAlloc`, `VirtualAlloc`, allocator overhead, OS heap overhead, and report serialization/file buffers are excluded.
-- VM API error provenance: IMPLEMENTED for VM-01–VM-05 and MEM-05; MEM-05 deliberately forces zero-size `VirtualAlloc` and invalid-size `VirtualFree` errors and verifies cleanup. Latest x86 CI PASS (`46258857746`); target-host API behavior remains unverified.
-- `SYNC-02` scheduler stress: 8 event cycles and 48 deterministic scheduling delays; latest CI PASS (`46258857746`).
-- `ATOM-01` emitted instruction evidence: x86 `DUMPBIN /DISASM` identifies `lock cmpxchg8b`; runtime CPUID reports support on the hosted runner and both CAS paths pass.
-- Run-level report timing: IMPLEMENTED for UTC start/end and elapsed milliseconds; CI PASS (`46249646240`). Per-test UTC start/end and monotonic QPC elapsed milliseconds: IMPLEMENTED for probe and VM test records. Full JSON/text semantic parity, including timing, VirtualAlloc ledgers, and C++ heap metadata, passed for both `--vm-test` and `--probe` in run `46256211884`.
-- Commit-budget decision logic: IMPLEMENTED and unit-tested for unknown, below-threshold, exact-threshold, and above-threshold inputs; CI PASS.
-- Synchronization and atomic tests: IMPLEMENTED and CI PASS (`46258857746`); generated x86 `CMPXCHG8B` independently checked by DUMPBIN.
-- VM small-block backing and three repeatability cycles: IMPLEMENTED; CI PASS.
-- `--sync-test` is an independently selectable command-line mode; it runs SRWLOCK, event, shutdown, and atomic tests without mixing them into the VM test phase.
-- `--all` is the explicit integrated mode; it runs the probe plus all VM/C++ heap/error and sync/atomic tests, and is CI-validated as a complete passing suite (`46258857746`).
-- SRWLOCK mutual exclusion: IMPLEMENTED; `SYNC-01` CI PASS (`46258857746`).
-- Stop/quiescent/resume event protocol: IMPLEMENTED; eight cycles and 48 scheduling delays CI PASS (`46258857746`).
-- Shutdown and worker early-exit handling: IMPLEMENTED for active, parked, between-work-unit, injected early-exit, and invalid-work-event states. The invalid event produced `worker_exit=6` and `worker_error=6`, the worker was joined, all event handles were closed, and cleanup error was 0; `SYNC-03` CI PASS (`46258857746`).
-- Interlocked 32/64-bit atomics: IMPLEMENTED; `ATOM-01` CPUID/contention CI PASS (`46258857746`).
-- x86 64-bit CAS instruction evidence: `DUMPBIN /DISASM` found `lock cmpxchg8b` in the executable; CI PASS (`46258857746`). This verifies the emitted intrinsic path on the CI binary, not every possible runtime/helper path on every target OS.
-- Complete-suite CI status: PASS on GitHub Windows runner (`46258857746`); this is not the M0.2 target-host gate.
-- Static runtime deployment check: CI PASS (`46258857746`): harness built with `/MT`, import table reports only `KERNEL32.dll`, no dynamic Visual C++/UCRT runtime DLL imports.
-- Static Win32 API import drift check: CI PASS (`46258973405`): 103 named imports in `KERNEL32.dll` exactly matched the checked-in manifest; dynamic imports and real Windows 8.1 execution remain separate gates.
-- M0.2 feasibility gate: NOT PASSED. All current PASS results are from GitHub-hosted Windows runners, not the target Windows 8.1 x86 PC.
+- Read-only process/OS/PE/VA probe: IMPLEMENTED; latest hosted x86 CI PASS (run 46258973405); target Windows 8.1 x86 measurements NOT COLLECTED.
+- Bounded VM-01–VM-05 reserve/commit/decommit/fragmentation/repeatability/small-block tests and zeroed VM allocation ledgers: IMPLEMENTED; hosted-runner CI PASS (run 46258973405); target-host behavior remains unmeasured.
+- Process/system memory lifecycle snapshots and the 68-MiB VM-02 commit stop threshold: IMPLEMENTED and CI-validated; target host must independently report whether this threshold permits or skips the bounded page-touch phase.
+- C++ heap metadata tracking: SCOPED implementation for global new/new[] and explicit tracked vector/string/string-stream allocators; MEM-03/MEM-04 CI PASS. It measures requested payload only and excludes raw malloc outside the tracked allocator, HeapAlloc, VirtualAlloc, allocation overhead, OS heap overhead, and report serialization/file buffers. It is not a complete process-wide profiler.
+- VM API error provenance: VM-01–VM-05 capture originating API failures; MEM-05 error-injection and cleanup/recovery CI PASS (run 46258973405).
+- Synchronization: SYNC-01 SRWLOCK mutual exclusion, SYNC-02 eight stop/resume cycles with 48 scheduling-delay injections, and SYNC-03 shutdown/early-exit/invalid-event cleanup are implemented and CI PASS (run 46258973405).
+- Atomics: ATOM-01 32/64-bit CAS and contention tests plus CPUID CMPXCHG8B check implemented; the CI PE32 binary contains the expected lock cmpxchg8b instruction. Hosted-runner result is not evidence of the E5200's runtime result.
+- Windows 8.1 static import audit: latest PE32 binary's 103 named imports from KERNEL32 match the reviewed manifest (run 46258973405). This does not validate dynamic API lookups or actual target Windows 8.1 loading.
+- Complete --all suite: hosted Windows runner PASS (run 46258973405); all coverage flags true, every required test appears exactly once, every test record PASS, and JSON/text parity validated.
+- Target-host executable artifact: host-feasibility-x86, Actions run 46258973405, artifact ID 15309576298, archive SHA-256 70b25f4a93aaa12a267776b9e2e3a887c0b59dd43db75f60aa773e5d8bc473e0, expires 2026-12-13 11:48:03 UTC.
+- Target-host process/VA, memory-pressure, synchronization, and E5200 atomic measurements: NOT COLLECTED.
+- M0.2 feasibility gate: NOT PASSED; all current PASS results are hosted-runner results.
+- Minimal guest memory manager, x64 DBT, PE32+ loader, Win64 API compatibility, and graphics path: NOT IMPLEMENTED.
 - GTA V launch/gameplay and 30-FPS result: NOT ACHIEVED / NOT MEASURED.
 
 ## Next engineering actions
 
-1. Download the latest `HostFeasibility.exe` artifact `15309576298` from Actions run `46258973405`; run `HostFeasibility.exe --probe --output C:\HostFeasibility\probe`, then `HostFeasibility.exe --all --output C:\HostFeasibility\all` on the actual Windows 8.1 x86 PC. Preserve both JSON and text reports.
-2. Review the target report for user-mode VA size, largest free region, 68-MiB commit guard behavior, C++ requested-payload counters, target CPU `CMPXCHG8B` support, synchronization timeouts, and cleanup. Hosted-runner support is not target-CPU evidence.
-3. Keep the C++ heap tracker explicitly scoped; do not equate requested payload bytes with allocator overhead, commit charge, or physical memory.
-4. Evaluate M0.2 only after target-host measurements are collected; do not start the guest-memory prototype before the host gate passes.
+1. On the actual Windows 8.1 x86 PC, download artifact 15309576298 from [Actions run 46258973405](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/46258973405), then follow docs/gta-v-x86-compat/M0.2-H-TARGET-HOST-RUNBOOK.md: run --probe first and --all second. Preserve the original JSON and text reports.
+2. Review target-host VA range/largest-free-region data, VM-02 commit guard outcome, memory snapshots, C++ requested-payload counters, E5200 CMPXCHG8B support, synchronization outcomes, complete-suite coverage, and zeroed cleanup ledgers.
+3. Do not start the M1 guest-memory prototype until the actual target-host report satisfies the M0.2 stop/go gate. Keep hosted CI and target-host evidence separate.
 
 ## Integrity rules
 
