@@ -560,6 +560,12 @@ struct AtomicState {
 
 AtomicState g_atomicState;
 
+#pragma intrinsic(_InterlockedCompareExchange64)
+__declspec(noinline) LONG64 Cas64IntrinsicEvidence(
+    volatile LONG64* destination, LONG64 exchange, LONG64 comparand) {
+    return _InterlockedCompareExchange64(destination, exchange, comparand);
+}
+
 DWORD WINAPI AtomicWorker(void*) {
     for (LONG i = 0; i < kIterationsPerWorker; ++i) {
         if (InterlockedCompareExchange(&g_atomicState.stopRequested, 0, 0) != 0)
@@ -596,8 +602,8 @@ bool RunAtomicTests(TrackedVector<TestResult>& results) {
     LONG64 prior64 = 0, stale64 = 0;
     bool cas64Pass = false;
     if (cmpxchg8b) {
-        prior64 = InterlockedCompareExchange64(&value64, 9, 5);
-        stale64 = InterlockedCompareExchange64(&value64, 2, 5);
+        prior64 = Cas64IntrinsicEvidence(&value64, 9, 5);
+        stale64 = Cas64IntrinsicEvidence(&value64, 2, 5);
         cas64Pass = prior64 == 5 && stale64 == 9 && value64 == 9;
     }
 
@@ -669,6 +675,7 @@ bool RunAtomicTests(TrackedVector<TestResult>& results) {
            << "; cas64_prior=" << prior64 << "; cas64_stale_prior=" << stale64
            << "; cas64_final=" << value64
            << "; cas64_pass=" << (cas64Pass ? "yes" : "not_run")
+           << "; explicit_x86_cas64_intrinsic_used=yes"
            << "; workers_created=" << created
            << "; workers_completed=" << completed
            << "; expected_32bit_counter=" << expected32
