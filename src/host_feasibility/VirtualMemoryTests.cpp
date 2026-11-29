@@ -750,28 +750,35 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
         bool resourceSkip = false;
         bool smallPass = false;
         bool cleanup = true;
+        DWORD phaseError = ERROR_SUCCESS;
         TrackedOStringStream detail;
         detail << "reservation_bytes=" << smallReserve << "; requested_commit_bytes_per_slot=1"
                << "; slots=" << slots << "; page_size=" << page;
         if (page == 0 || lastPageEnd > smallReserve) {
             resourceSkip = true;
+            phaseError = ERROR_INVALID_PARAMETER;
             detail << "; result=SKIP(page geometry exceeds 64-KiB reservation)";
         } else {
+            SetLastError(ERROR_SUCCESS);
             void* base = VirtualAlloc(NULL, smallReserve, MEM_RESERVE, PAGE_NOACCESS);
             if (!base) {
                 resourceSkip = true;
-                detail << "; result=SKIP(reserve_error:" << GetLastError() << ")";
+                phaseError = CaptureApiError();
+                detail << "; result=SKIP(reserve_error:" << phaseError << ")";
             } else {
                 smallLedger.OnReserve(smallReserve);
                 MEMORYSTATUSEX budget;
                 ZeroMemory(&budget, sizeof(budget));
                 budget.dwLength = sizeof(budget);
                 const ULONGLONG minimum = 64ull * 1024ull * 1024ull + slots * page;
+                SetLastError(ERROR_SUCCESS);
                 const bool budgetKnown = GlobalMemoryStatusEx(&budget) != FALSE;
+                const DWORD budgetError = budgetKnown ? ERROR_SUCCESS : CaptureApiError(ERROR_NOT_SUPPORTED);
                 const bool enoughBudget = budgetKnown && budget.ullAvailPageFile >= minimum;
                 bool committedSlots[4] = { false, false, false, false };
                 if (!enoughBudget) {
                     resourceSkip = true;
+                    KeepFirstError(phaseError, budgetKnown ? ERROR_NOT_ENOUGH_MEMORY : budgetError);
                     detail << "; result=SKIP(commit budget unavailable)"
                            << "; available_pagefile_bytes=" << (budgetKnown ? budget.ullAvailPageFile : 0)
                            << "; required_minimum_bytes=" << minimum;
@@ -779,10 +786,19 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
                     for (size_t i = 0; i < slots; ++i) {
                         const SIZE_T offset = (2 * i) * page;
                         void* address = static_cast<BYTE*>(base) + offset;
+                        SetLastError(ERROR_SUCCESS);
                         void* committed = VirtualAlloc(address, 1, MEM_COMMIT, PAGE_READWRITE);
                         if (committed != address) {
-                            detail << "; slot" << i << "=COMMIT_FAILED(error:" << GetLastError() << ")";
-                            if (committed) ReleaseRegion(committed);
+                            const DWORD commitError = committed ? ERROR_INVALID_ADDRESS : CaptureApiError();
+                            KeepFirstError(phaseError, commitError);
+                            detail << "; slot" << i << "=COMMIT_FAILED(error:" << commitError << ")";
+                            if (committed) {
+                                DWORD strayReleaseError = ERROR_SUCCESS;
+                                if (!ReleaseRegion(committed, &strayReleaseError)) {
+                                    cleanup = false;
+                                    KeepFirstError(phaseError, strayReleaseError);
+                                }
+                            }
                             resourceSkip = true;
                             break;
                         }
@@ -798,11 +814,23 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
                         for (size_t i = 0; i < slots; ++i) {
                             const SIZE_T offset = (2 * i) * page;
                             MEMORY_BASIC_INFORMATION mbi;
-                            if (VirtualQuery(static_cast<BYTE*>(base) + offset, &mbi, sizeof(mbi)) != sizeof(mbi) ||
-                                mbi.State != MEM_COMMIT || mbi.RegionSize != page) committedVerified = false;
-                            if (i + 1 < slots &&
-                                !QueryState(static_cast<BYTE*>(base) + (2 * i + 1) * page, MEM_RESERVE))
-                                gapsReserved = false;
+                            SetLastError(ERROR_SUCCESS);
+                            const SIZE_T got = VirtualQuery(static_cast<BYTE*>(base) + offset, &mbi, sizeof(mbi));
+                            if (got != sizeof(mbi)) {
+                                committedVerified = false;
+                                KeepFirstError(phaseError, CaptureApiError());
+                            } else if (mbi.State != MEM_COMMIT || mbi.RegionSize != page) {
+                                committedVerified = false;
+                                KeepFirstError(phaseError, ERROR_INVALID_DATA);
+                            }
+                            if (i + 1 < slots) {
+                                DWORD gapError = ERROR_SUCCESS;
+                                if (!QueryState(static_cast<BYTE*>(base) + (2 * i + 1) * page,
+                                                MEM_RESERVE, &gapError)) {
+                                    gapsReserved = false;
+                                    KeepFirstError(phaseError, gapError);
+                                }
+                            }
                         }
                         smallPass = committedVerified && gapsReserved;
                         detail << "; committed_pages_verified=" << (committedVerified ? "yes" : "no")
@@ -813,22 +841,30 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
                 for (size_t i = 0; i < slots; ++i) {
                     if (!committedSlots[i]) continue;
                     const SIZE_T offset = (2 * i) * page;
+                    SetLastError(ERROR_SUCCESS);
                     if (VirtualFree(static_cast<BYTE*>(base) + offset, page, MEM_DECOMMIT)) {
                         smallLedger.OnDecommitPage(page);
                     } else {
                         cleanup = false;
+                        KeepFirstError(phaseError, CaptureApiError());
                     }
                 }
-                const bool released = ReleaseRegion(base);
+                DWORD releaseError = ERROR_SUCCESS;
+                const bool released = ReleaseRegion(base, &releaseError);
                 if (released) {
                     smallLedger.OnRelease(smallReserve);
                 } else {
                     cleanup = false;
+                    KeepFirstError(phaseError, releaseError);
                 }
-                const bool freeAfter = released && QueryState(base, MEM_FREE);
+                DWORD freeStateError = ERROR_SUCCESS;
+                const bool freeAfter = released && QueryState(base, MEM_FREE, &freeStateError);
+                if (!freeAfter) KeepFirstError(phaseError, freeStateError);
                 const bool ledgerZero = smallLedger.IsZero();
+                if (!ledgerZero) KeepFirstError(phaseError, ERROR_INVALID_DATA);
                 cleanup = cleanup && freeAfter && ledgerZero;
                 smallPass = smallPass && cleanup;
+                if (!cleanup) cleanupOk = false;
                 detail << "; release=" << (released ? "success" : "failed")
                        << "; free_after_release=" << (freeAfter ? "yes" : "no")
                        << "; ledger_zero=" << (ledgerZero ? "yes" : "no")
@@ -841,8 +877,10 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
         }
         const TestStatus status = smallPass ? TestStatus::Pass :
             (resourceSkip && cleanup ? TestStatus::Skip : TestStatus::Fail);
+        if (status == TestStatus::Fail && phaseError == ERROR_SUCCESS)
+            phaseError = ERROR_INVALID_DATA;
         Record(results, "VM-05", "Small-block page-granularity backing",
-               status, detail.str(), status == TestStatus::Fail ? GetLastError() : ERROR_SUCCESS);
+               status, detail.str(), status == TestStatus::Pass ? ERROR_SUCCESS : phaseError);
         AttachLedger(results.back(), smallLedger);
     }
 
