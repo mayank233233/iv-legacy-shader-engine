@@ -120,6 +120,7 @@ bool RunAtomicTests(TrackedVector<TestResult>& results);
 bool CaptureCppHeapSnapshot(CppHeapSnapshot& snapshot);
 bool RunCppMetadataAccountingTest(TrackedVector<TestResult>& results);
 bool RunCppScalarNewTest(TrackedVector<TestResult>& results);
+bool RunReportPublicationSelfTest(TrackedString& error);
 bool WriteReports(const TrackedString& directory, const ProbeData& probe,
                   const TrackedVector<TestResult>& results, const RunMetadata& run,
                   TrackedString& error);
