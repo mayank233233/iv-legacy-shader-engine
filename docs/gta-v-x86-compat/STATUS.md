@@ -49,7 +49,8 @@
 - Latest host harness artifact `host-feasibility-x86` was uploaded by successful workflow run `46259790831`, built from source `f6a4b4bc67a12278a0c12e5a72638370eab5b01c` (artifact ID `15309312839`, ZIP SHA-256 `fdf2bc03f68abae55ddb2ffc3b8ad3300074195b2e4e6731963875ddf201dbe6`). It expires 2026-12-13 at 11:58:23 UTC. It includes `--probe`, `--vm-test`, `--sync-test`, `--all`, and `--report-self-test`; the executable is PE32/I386, LARGE_ADDRESS_AWARE, and has 109 named static imports from `KERNEL32.dll`.
 - GitHub Actions run `46256211884` passed the complete x86 harness build, PE32/I386/LAA checks, probe, all bounded VM tests, MEM-02, MEM-03, MEM-04, JSON/text semantic parity for both `--vm-test` and `--probe`, and executable artifact upload.
 - Latest combined run `46256739048` passed after the VM API error-provenance refactor. It repeated the x86 build, PE32/LAA checks, bounded tests, MEM-02/03/04, JSON/text parity for both modes, and artifact upload. No compiler warnings were reported.
-- GitHub Actions run `46259790831` passed after report-pair rollback, directory-target rejection, and Win32 error-capture hardening. It verified the 109-symbol static import manifest, parser/import negative tests, report publication and rollback self-tests, PE32/I386/LAA identity, every required test ID exactly once, every test PASS in `--all`, all coverage flags true, overall PASS, JSON/text semantic parity for probe/VM/sync/full-suite reports, and artifact upload.
+- GitHub Actions run `46259790831` passed after report-pair rollback, directory-target rejection, and Win32 error-capture hardening.
+- Separate full repository Windows x86 build: PASS on the same source revision `f6a4b4bc67a12278a0c12e5a72638370eab5b01c` (Actions run `46259790875`, workflow run #573). This validates that repository's existing Windows x86 build pipeline, not Windows 8.1 target-host compatibility. It verified the 109-symbol static import manifest, parser/import negative tests, report publication and rollback self-tests, PE32/I386/LAA identity, every required test ID exactly once, every test PASS in `--all`, all coverage flags true, overall PASS, JSON/text semantic parity for probe/VM/sync/full-suite reports, and artifact upload.
 - These CI results are hosted-runner validation only. They are not measurements from the target Windows 8.1 x86 PC.
 
 ## Known target-host constraints
@@ -62,7 +63,7 @@
 
 ## Evidence state
 
-- Read-only process/OS/PE/VA probe: IMPLEMENTED; latest hosted x86 CI PASS (run 46258973405); target Windows 8.1 x86 measurements NOT COLLECTED.
+- Read-only process/OS/PE/VA probe: IMPLEMENTED; latest hosted x86 CI PASS (run 46259790831); target Windows 8.1 x86 measurements NOT COLLECTED.
 - Bounded VM-01–VM-05 reserve/commit/decommit/fragmentation/repeatability/small-block tests and zeroed VM allocation ledgers: IMPLEMENTED; hosted-runner CI PASS (run 46258973405); target-host behavior remains unmeasured.
 - Process/system memory lifecycle snapshots and the 68-MiB VM-02 commit stop threshold: IMPLEMENTED and CI-validated; target host must independently report whether this threshold permits or skips the bounded page-touch phase.
 - C++ heap metadata tracking: SCOPED implementation for global new/new[] and explicit tracked vector/string/string-stream allocators; MEM-03/MEM-04 CI PASS. It measures requested payload only and excludes raw malloc outside the tracked allocator, HeapAlloc, VirtualAlloc, allocation overhead, OS heap overhead, and report serialization/file buffers. It is not a complete process-wide profiler.
