@@ -100,7 +100,8 @@ static bool WriteAll(const std::string& dir,const ProbeData& p,
     return true;
 }
 bool WriteReports(const std::string& directory,const ProbeData& p,
-                  const std::vector<TestResult>& tests,std::string& error) {
+                  const std::vector<TestResult>& tests,const RunMetadata& run,
+                  std::string& error) {
     if(directory.empty()) { error="Output directory is empty"; return false; }
     if(!CreateDirectoryA(directory.c_str(),NULL) && GetLastError()!=ERROR_ALREADY_EXISTS) {
         error="Cannot create output directory; Win32 "+std::to_string(GetLastError()); return false;
