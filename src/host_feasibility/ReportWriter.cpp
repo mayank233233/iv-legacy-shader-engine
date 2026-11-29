@@ -154,7 +154,7 @@ static bool WriteAll(const TrackedString& dir,const ProbeData& p,
      <<"; total_allocation_count="<<run.cpp_heap.total_allocation_count
      <<"; allocation_failures="<<run.cpp_heap.allocation_failures
      <<"; measurement_boundary=after_tests_before_report_serialization"
-     <<"; tracking_scope=global C++ operator new/new[] requested bytes; excludes malloc, HeapAlloc, VirtualAlloc, and report allocations made after the final snapshot\n"
+     <<"; tracking_scope=global C++ operator new/new[] requested payload bytes plus CppTrackingAllocator payload bytes for harness vectors, strings, and streams; excludes allocator headers/slack, raw malloc elsewhere, HeapAlloc, VirtualAlloc, OS heap overhead, and report serialization/file buffers after the final snapshot\n"
      <<"Executable path: "<<p.executable_path<<"\n"
      <<"OS: major="<<p.os_major<<"; minor="<<p.os_minor<<"; build="<<p.os_build
      <<"; service_pack_major="<<p.os_service_pack_major<<"; service_pack_minor="<<p.os_service_pack_minor<<"\n"
