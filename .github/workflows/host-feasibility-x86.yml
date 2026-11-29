@@ -80,11 +80,53 @@ jobs:
           New-Item -ItemType Directory -Force -Path build\probe-output | Out-Null
           & build\bin\HostFeasibility.exe --probe --output build\probe-output
           if ($LASTEXITCODE -ne 0) { throw "Read-only probe failed with exit code $LASTEXITCODE." }
-          $report = Get-Content build\probe-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
-          if ($report.schema_version -ne 1) { throw 'Unexpected JSON schema version.' }
-          if ($null -eq $report.run -or [string]::IsNullOrWhiteSpace($report.run.started_utc) -or [string]::IsNullOrWhiteSpace($report.run.ended_utc)) { throw 'Run start/end timestamps missing.' }
-          if ($report.run.timing_known -ne $true -or $report.run.elapsed_ms -lt 0) { throw 'Run elapsed-time measurement missing or invalid.' }
-          if ($report.pe.valid_pe32_i386 -ne $true) { throw 'Runtime PE self-identification failed.' }
-          if ($report.pe.large_address_aware -ne $true) { throw 'Runtime LAA self-identification failed.' }
-          if ($report.address_space.complete -ne $true) { throw 'Runtime VirtualQuery walk was incomplete.' }
+          $probe = Get-Content build\probe-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
+          if ($probe.schema_version -ne 1) { throw 'Unexpected JSON schema version.' }
+          if ($null -eq $probe.run -or [string]::IsNullOrWhiteSpace($probe.run.started_utc) -or [string]::IsNullOrWhiteSpace($probe.run.ended_utc)) { throw 'Run start/end timestamps missing.' }
+          if ($probe.run.timing_known -ne $true -or $probe.run.elapsed_ms -lt 0) { throw 'Run elapsed-time measurement missing or invalid.' }
+          if ($probe.pe.valid_pe32_i386 -ne $true) { throw 'Runtime PE self-identification failed.' }
+          if ($probe.pe.large_address_aware -ne $true) { throw 'Runtime LAA self-identification failed.' }
+          if ($probe.address_space.complete -ne $true) { throw 'Runtime VirtualQuery walk was incomplete.' }
           Write-Host 'CLI, read-only probe, and bounded VM validation passed.'
+
+      - name: Verify JSON and text report semantic parity
+        shell: pwsh
+        run: |
+          function Assert-ReportParity([string]$Directory) {
+            $jsonPath = Join-Path $Directory 'HostFeasibilityReport.json'
+            $textPath = Join-Path $Directory 'HostFeasibilityReport.txt'
+            $report = Get-Content $jsonPath -Raw | ConvertFrom-Json
+            $text = [IO.File]::ReadAllText((Resolve-Path $textPath))
+
+            $failed = @($report.tests | Where-Object { $_.status -eq 'FAIL' }).Count
+            $skipped = @($report.tests | Where-Object { $_.status -eq 'SKIP' }).Count
+            $expected = @(
+              "Schema version: $($report.schema_version)",
+              "Harness version: $($report.harness_version)",
+              "Report timestamp UTC: $($report.timestamp_utc)",
+              "Overall: $($report.overall)",
+              "Started UTC: $($report.run.started_utc)",
+              "Ended UTC: $($report.run.ended_utc)",
+              "Timing known: $($report.run.timing_known.ToString().ToLowerInvariant()); elapsed_ms=$($report.run.elapsed_ms)",
+              "Executable path: $($report.executable_path)",
+              "OS: major=$($report.os.major); minor=$($report.os.minor); build=$($report.os.build); service_pack_major=$($report.os.service_pack_major); service_pack_minor=$($report.os.service_pack_minor)",
+              "Process: architecture=$($report.process.architecture); wow64_known=$($report.process.wow64_known.ToString().ToLowerInvariant()); wow64=$($report.process.wow64.ToString().ToLowerInvariant()); page_size=$($report.process.page_size); allocation_granularity=$($report.process.allocation_granularity); process_processor_architecture=$($report.process.process_processor_architecture); native_processor_architecture=$($report.process.native_processor_architecture); min_address=$($report.process.min_address); max_address=$($report.process.max_address)",
+              "PE: valid_pe32_i386=$($report.pe.valid_pe32_i386.ToString().ToLowerInvariant()); machine=$($report.pe.machine); optional_magic=$($report.pe.optional_magic); characteristics=$($report.pe.characteristics); large_address_aware=$($report.pe.large_address_aware.ToString().ToLowerInvariant())",
+              "System memory: known=$($report.system_memory.known.ToString().ToLowerInvariant()); total_physical_bytes=$($report.system_memory.total_physical_bytes); available_physical_bytes=$($report.system_memory.available_physical_bytes); total_page_file_bytes=$($report.system_memory.total_page_file_bytes); available_page_file_bytes=$($report.system_memory.available_page_file_bytes)",
+              "Address space: complete=$($report.address_space.complete.ToString().ToLowerInvariant()); regions=$($report.address_space.regions); free_regions=$($report.address_space.free_regions); reserved_regions=$($report.address_space.reserved_regions); committed_regions=$($report.address_space.committed_regions); free_bytes=$($report.address_space.free_bytes); reserved_bytes=$($report.address_space.reserved_bytes); committed_bytes=$($report.address_space.committed_bytes); largest_free_region_bytes=$($report.address_space.largest_free_region_bytes); error=$($report.address_space.error)",
+              "Failed tests: $failed; skipped tests: $skipped",
+              "Limitations: $($report.limitations)"
+            )
+            foreach ($line in $expected) {
+              if (-not $text.Contains($line)) { throw "Text report is missing or differs from JSON field: $line" }
+            }
+
+            foreach ($test in $report.tests) {
+              $line = "$($test.id)  $($test.status)  $($test.name) — $($test.detail); win32_error=$($test.win32_error); allocation_ledger_known=$($test.allocation_ledger.known.ToString().ToLowerInvariant()); reserved_bytes=$($test.allocation_ledger.reserved_bytes); committed_bytes=$($test.allocation_ledger.committed_bytes); touched_bytes=$($test.allocation_ledger.touched_bytes); touched_pages=$($test.allocation_ledger.touched_pages); outstanding_allocations=$($test.allocation_ledger.outstanding_allocations)"
+              if (-not $text.Contains($line)) { throw "Text report test/ledger differs from JSON for $($test.id)." }
+            }
+            Write-Host "JSON/text semantic parity passed: $Directory"
+          }
+
+          Assert-ReportParity 'build\vm-output'
+          Assert-ReportParity 'build\probe-output'
