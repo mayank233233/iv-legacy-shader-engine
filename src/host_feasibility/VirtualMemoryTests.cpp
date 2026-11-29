@@ -18,8 +18,8 @@ static_assert(kFragmentBlock * kFragmentBlocks + 1 * kMiB <= kMaxOwnedVa,
 static_assert(kMaxCommitted <= 4 * kMiB,
               "Commit phase exceeds the 4-MiB safety cap");
 
-void Record(std::vector<TestResult>& out, const char* id, const char* name,
-            TestStatus status, const std::string& detail, DWORD error = ERROR_SUCCESS) {
+void Record(TrackedVector<TestResult>& out, const char* id, const char* name,
+            TestStatus status, const TrackedString& detail, DWORD error = ERROR_SUCCESS) {
     TestResult r;
     r.id = id; r.name = name; r.status = status; r.detail = detail; r.win32_error = error;
     FinishTestTiming(r);
@@ -87,7 +87,7 @@ MemorySnapshot CaptureMemory() {
     return s;
 }
 
-void AppendMemory(std::ostringstream& d, const char* label, const MemorySnapshot& s) {
+void AppendMemory(TrackedOStringStream& d, const char* label, const MemorySnapshot& s) {
     d << "; " << label << "_known=" << (s.known ? "yes" : "no");
     if (s.known) {
         d << "; " << label << "_private_bytes=" << s.privateBytes
@@ -98,8 +98,8 @@ void AppendMemory(std::ostringstream& d, const char* label, const MemorySnapshot
     }
 }
 
-std::string SizeText(SIZE_T bytes) {
-    std::ostringstream s;
+TrackedString SizeText(SIZE_T bytes) {
+    TrackedOStringStream s;
     s << bytes << " bytes";
     return s.str();
 }
@@ -150,7 +150,7 @@ void AttachLedger(TestResult& result, const LogicalLedger& ledger) {
 
 }
 
-bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
+bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
     bool cleanupOk = true;
 
     // VM-01: independent reservation probes. At most one probe reservation exists at a time.
@@ -163,7 +163,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         void* base = VirtualAlloc(NULL, requested, MEM_RESERVE, PAGE_NOACCESS);
         if (!base) {
             const DWORD e = GetLastError();
-            std::ostringstream d; d << "Reserve " << SizeText(requested)
+            TrackedOStringStream d; d << "Reserve " << SizeText(requested)
                 << " unavailable; recorded without retry. No allocation was retained.";
             Record(results, i == 0 ? "VM-01A" : (i == 1 ? "VM-01B" : "VM-01C"),
                    "Reserve/release size probe", TestStatus::Skip, d.str(), e);
@@ -177,7 +177,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         if (released) probeLedger.OnRelease(requested);
         const bool freeAfter = released && QueryState(base, MEM_FREE);
         const bool pass = aligned && reserved && released && freeAfter;
-        std::ostringstream d;
+        TrackedOStringStream d;
         d << "requested=" << requested << "; returned_base=0x" << std::hex
           << reinterpret_cast<uintptr_t>(base) << std::dec
           << "; allocation_granularity_aligned=" << (aligned ? "yes" : "no")
@@ -204,7 +204,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     const bool aboveAllowed = HasCommitHeadroom(true, kCommitHeadroomBytes + kMaxCommitted + 1,
                                                 kMaxCommitted, kCommitHeadroomBytes);
     const bool guardLogicPass = unknownSkipped && lowSkipped && exactAllowed && aboveAllowed;
-    std::ostringstream guardDetail;
+    TrackedOStringStream guardDetail;
     guardDetail << "unknown_counter_skips=" << (unknownSkipped ? "yes" : "no")
                 << "; below_threshold_skips=" << (lowSkipped ? "yes" : "no")
                 << "; exact_threshold_allows=" << (exactAllowed ? "yes" : "no")
@@ -241,7 +241,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 cleanupOk = false;
             }
             memReleased = CaptureMemory();
-            std::ostringstream d;
+            TrackedOStringStream d;
             d << "Safe skip before commit/page-touch; available_pagefile_bytes="
               << (budgetKnown ? available : 0)
               << "; required_minimum_bytes=" << requiredAvailable
@@ -266,7 +266,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 memReleased = CaptureMemory();
                 Record(results, "VM-02", "Commit/touch/decommit lifecycle",
                        released ? TestStatus::Skip : TestStatus::Fail,
-                       std::string("Commit unavailable after headroom check; reservation cleanup=") +
+                       TrackedString("Commit unavailable after headroom check; reservation cleanup=") +
                        (released ? "verified" : "FAILED") +
                        "; ledger_zero=" + (ledger.IsZero() ? "yes" : "no"), e);
             } else {
@@ -295,7 +295,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 const bool ledgerZero = ledger.IsZero();
                 const bool pass = committedState && decommitted && reservedAfter &&
                                   released && QueryState(region, MEM_FREE) && ledgerZero;
-                std::ostringstream d;
+                TrackedOStringStream d;
                 d << "reserved=" << kMaxCommitted << "; committed_and_touched=" << kMaxCommitted
                   << "; page_size=" << page << "; pages_touched=" << touched
                   << "; available_pagefile_before_commit=" << available
@@ -379,7 +379,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                TestStatus::Skip, "No free 16-MiB aligned arena was found; no reservations attempted.");
         AttachLedger(results.back(), fragLedger);
     } else {
-        std::vector<void*> blocks(kFragmentBlocks, NULL);
+        TrackedVector<void*> blocks(kFragmentBlocks, NULL);
         size_t reservedCount = 0;
         DWORD reserveError = ERROR_SUCCESS;
         for (size_t i = 0; i < kFragmentBlocks; ++i) {
@@ -412,7 +412,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                     cleanupOk = false;
                 }
             }
-            std::ostringstream d;
+            TrackedOStringStream d;
             d << "Could reserve " << reservedCount << "/" << kFragmentBlocks
               << " exact-address 64-KiB slots in a 16-MiB arena; partial reservations cleaned up.";
             Record(results, "VM-03", "Contiguous-arena VA fragmentation",
@@ -482,7 +482,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 largestFreeRun == kFragmentBlock && oversizedRejected &&
                 oversizedCleanup && oddSlotsStillReserved && arenaFreeAfterCleanup;
 
-            std::ostringstream d;
+            TrackedOStringStream d;
             d << "arena_base=0x" << std::hex << arenaBase << std::dec
               << "; arena_bytes=" << kFragmentArenaSize
               << "; blocks_reserved=" << reservedCount
@@ -515,7 +515,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         bool allCyclesPass = true;
         bool resourceSkip = false;
         LogicalLedger repeatLedger;
-        std::ostringstream detail;
+        TrackedOStringStream detail;
         detail << "cycles=3; reserve_bytes_per_cycle=" << cycleReserve
                << "; commit_bytes_per_cycle=" << cycleCommit
                << "; page_size=" << cycleInfo.dwPageSize;
@@ -594,7 +594,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         bool resourceSkip = false;
         bool smallPass = false;
         bool cleanup = true;
-        std::ostringstream detail;
+        TrackedOStringStream detail;
         detail << "reservation_bytes=" << smallReserve << "; requested_commit_bytes_per_slot=1"
                << "; slots=" << slots << "; page_size=" << page;
         if (page == 0 || lastPageEnd > smallReserve) {
