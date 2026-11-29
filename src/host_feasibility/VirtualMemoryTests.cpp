@@ -120,66 +120,140 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         if (!released) cleanupOk = false;
     }
 
-    // VM-02: one 4-MiB reservation, fully committed and touched, decommitted, then released.
+    // VM-02: guard commit/page-touch with a conservative system headroom check.
+    // ullAvailPageFile is treated as an availability signal, not an exact promise
+    // about the Windows commit charge or future allocation success.
+    const ULONGLONG kCommitHeadroom = 64ull * 1024ull * 1024ull;
+    const ULONGLONG requiredAvailable = kCommitHeadroom + kMaxCommitted;
     const MemorySnapshot memBefore = CaptureMemory();
-    MemorySnapshot memReserved, memTouched, memDecommitted, memReleased;
+    MemorySnapshot memReserved, memBeforeCommit, memTouched, memDecommitted, memReleased;
+    struct LogicalLedger {
+        SIZE_T reservedBytes, committedBytes, touchedBytes, touchedPages;
+        size_t outstandingAllocations;
+        LogicalLedger() : reservedBytes(0), committedBytes(0), touchedBytes(0),
+            touchedPages(0), outstandingAllocations(0) {}
+        bool IsZero() const {
+            return reservedBytes == 0 && committedBytes == 0 && touchedBytes == 0 &&
+                   touchedPages == 0 && outstandingAllocations == 0;
+        }
+    } ledger;
+
     void* region = VirtualAlloc(NULL, kMaxCommitted, MEM_RESERVE, PAGE_NOACCESS);
     if (!region) {
         Record(results, "VM-02", "Commit/touch/decommit lifecycle", TestStatus::Skip,
                "Could not reserve 4-MiB test region; phase safely skipped.", GetLastError());
     } else {
+        ledger.reservedBytes += kMaxCommitted;
+        ++ledger.outstandingAllocations;
         memReserved = CaptureMemory();
         const SIZE_T page = []() -> SIZE_T { SYSTEM_INFO si; GetSystemInfo(&si); return si.dwPageSize; }();
-        void* committed = VirtualAlloc(region, kMaxCommitted, MEM_COMMIT, PAGE_READWRITE);
-        if (!committed) {
-            const DWORD e = GetLastError();
+        memBeforeCommit = CaptureMemory();
+        const bool budgetKnown = memBeforeCommit.known;
+        const ULONGLONG available = budgetKnown ? memBeforeCommit.availablePageFile : 0;
+        if (!budgetKnown || available < requiredAvailable) {
+            const DWORD budgetError = budgetKnown ? ERROR_NOT_ENOUGH_MEMORY : ERROR_NOT_SUPPORTED;
             const bool released = ReleaseRegion(region);
-            if (!released) cleanupOk = false;
-            Record(results, "VM-02", "Commit/touch/decommit lifecycle", TestStatus::Skip,
-                   std::string("Commit of 4-MiB test region unavailable; reservation cleanup=") +
-                   (released ? "verified" : "FAILED"), e);
-        } else {
-            volatile BYTE* bytes = static_cast<volatile BYTE*>(committed);
-            SIZE_T touched = 0;
-            for (SIZE_T offset = 0; offset < kMaxCommitted; offset += page) {
-                bytes[offset] = static_cast<BYTE>((offset / page) & 0xff);
-                ++touched;
+            if (released) {
+                ledger.reservedBytes -= kMaxCommitted;
+                --ledger.outstandingAllocations;
+            } else {
+                cleanupOk = false;
             }
-            memTouched = CaptureMemory();
-            const bool committedState = QueryState(region, MEM_COMMIT);
-            const bool decommitted = VirtualFree(region, kMaxCommitted, MEM_DECOMMIT) != FALSE;
-            const bool reservedAfter = decommitted && QueryState(region, MEM_RESERVE);
-            memDecommitted = CaptureMemory();
-            const bool released = ReleaseRegion(region);
-            const bool freeAfter = released && QueryState(region, MEM_FREE);
             memReleased = CaptureMemory();
-            const bool pass = committedState && decommitted && reservedAfter && released && freeAfter;
             std::ostringstream d;
-            d << "reserved=" << kMaxCommitted << "; committed_and_touched=" << kMaxCommitted
-              << "; page_size=" << page << "; pages_touched=" << touched
-              << "; committed_state_verified=" << (committedState ? "yes" : "no")
-              << "; decommit=" << (decommitted ? "success" : "failed")
-              << "; reserved_after_decommit=" << (reservedAfter ? "yes" : "no")
-              << "; release=" << (released ? "success" : "failed")
-              << "; free_after_release=" << (freeAfter ? "yes" : "no");
-            AppendMemory(d, "before", memBefore);
-            AppendMemory(d, "after_reserve", memReserved);
-            AppendMemory(d, "after_touch", memTouched);
-            AppendMemory(d, "after_decommit", memDecommitted);
-            AppendMemory(d, "after_release", memReleased);
+            d << "Safe skip before commit/page-touch; available_pagefile_bytes="
+              << (budgetKnown ? available : 0)
+              << "; required_minimum_bytes=" << requiredAvailable
+              << "; threshold_headroom_bytes=" << kCommitHeadroom
+              << "; counters_known=" << (budgetKnown ? "yes" : "no")
+              << "; reservation_cleanup=" << (released ? "verified" : "FAILED")
+              << "; ledger_zero=" << (ledger.IsZero() ? "yes" : "no");
             Record(results, "VM-02", "Commit/touch/decommit lifecycle",
-                   pass ? TestStatus::Pass : TestStatus::Fail, d.str(),
-                   pass ? ERROR_SUCCESS : GetLastError());
-            const bool accountingKnown = memBefore.known && memReserved.known &&
-                memTouched.known && memDecommitted.known && memReleased.known;
-            Record(results, "MEM-01", "Process/system memory accounting snapshots",
-                   accountingKnown ? TestStatus::Pass : TestStatus::Skip,
-                   accountingKnown
-                     ? "Captured PrivateUsage, working set, page faults, available physical memory, and available page-file/commit counters at five VM lifecycle points."
-                     : "One or more memory snapshots were unavailable; raw values omitted where unknown.");
-            if (!released) cleanupOk = false;
+                   released ? TestStatus::Skip : TestStatus::Fail, d.str(),
+                   released ? budgetError : GetLastError());
+        } else {
+            void* committed = VirtualAlloc(region, kMaxCommitted, MEM_COMMIT, PAGE_READWRITE);
+            if (!committed) {
+                const DWORD e = GetLastError();
+                const bool released = ReleaseRegion(region);
+                if (released) {
+                    ledger.reservedBytes -= kMaxCommitted;
+                    --ledger.outstandingAllocations;
+                } else {
+                    cleanupOk = false;
+                }
+                memReleased = CaptureMemory();
+                Record(results, "VM-02", "Commit/touch/decommit lifecycle",
+                       released ? TestStatus::Skip : TestStatus::Fail,
+                       std::string("Commit unavailable after headroom check; reservation cleanup=") +
+                       (released ? "verified" : "FAILED") +
+                       "; ledger_zero=" + (ledger.IsZero() ? "yes" : "no"), e);
+            } else {
+                ledger.committedBytes += kMaxCommitted;
+                volatile BYTE* bytes = static_cast<volatile BYTE*>(committed);
+                SIZE_T touched = 0;
+                for (SIZE_T offset = 0; offset < kMaxCommitted; offset += page) {
+                    bytes[offset] = static_cast<BYTE>((offset / page) & 0xff);
+                    ++touched;
+                    ledger.touchedBytes += page;
+                    ++ledger.touchedPages;
+                }
+                memTouched = CaptureMemory();
+                const bool committedState = QueryState(region, MEM_COMMIT);
+                const bool decommitted = VirtualFree(region, kMaxCommitted, MEM_DECOMMIT) != FALSE;
+                if (decommitted) {
+                    ledger.committedBytes -= kMaxCommitted;
+                    ledger.touchedBytes = 0;
+                    ledger.touchedPages = 0;
+                }
+                const bool reservedAfter = decommitted && QueryState(region, MEM_RESERVE);
+                memDecommitted = CaptureMemory();
+                const bool released = ReleaseRegion(region);
+                if (released) {
+                    ledger.reservedBytes -= kMaxCommitted;
+                    --ledger.outstandingAllocations;
+                }
+                memReleased = CaptureMemory();
+                if (!released || !decommitted) cleanupOk = false;
+                const bool ledgerZero = ledger.IsZero();
+                const bool pass = committedState && decommitted && reservedAfter &&
+                                  released && QueryState(region, MEM_FREE) && ledgerZero;
+                std::ostringstream d;
+                d << "reserved=" << kMaxCommitted << "; committed_and_touched=" << kMaxCommitted
+                  << "; page_size=" << page << "; pages_touched=" << touched
+                  << "; available_pagefile_before_commit=" << available
+                  << "; required_available_pagefile=" << requiredAvailable
+                  << "; committed_state_verified=" << (committedState ? "yes" : "no")
+                  << "; decommit=" << (decommitted ? "success" : "failed")
+                  << "; reserved_after_decommit=" << (reservedAfter ? "yes" : "no")
+                  << "; release=" << (released ? "success" : "failed")
+                  << "; free_after_release=" << (released && QueryState(region, MEM_FREE) ? "yes" : "no")
+                  << "; ledger_reserved_bytes=" << ledger.reservedBytes
+                  << "; ledger_committed_bytes=" << ledger.committedBytes
+                  << "; ledger_touched_bytes=" << ledger.touchedBytes
+                  << "; ledger_touched_pages=" << ledger.touchedPages
+                  << "; ledger_outstanding_allocations=" << ledger.outstandingAllocations
+                  << "; ledger_zero=" << (ledgerZero ? "yes" : "no");
+                AppendMemory(d, "before", memBefore);
+                AppendMemory(d, "after_reserve", memReserved);
+                AppendMemory(d, "before_commit", memBeforeCommit);
+                AppendMemory(d, "after_touch", memTouched);
+                AppendMemory(d, "after_decommit", memDecommitted);
+                AppendMemory(d, "after_release", memReleased);
+                Record(results, "VM-02", "Commit/touch/decommit lifecycle",
+                       pass ? TestStatus::Pass : TestStatus::Fail, d.str(),
+                       pass ? ERROR_SUCCESS : GetLastError());
+            }
         }
     }
+
+    const bool vm02AccountingKnown = memBefore.known && memReserved.known &&
+        memBeforeCommit.known && memTouched.known && memDecommitted.known && memReleased.known;
+    Record(results, "MEM-01", "Process/system memory accounting snapshots",
+           vm02AccountingKnown ? TestStatus::Pass : TestStatus::Skip,
+           vm02AccountingKnown
+             ? "Captured PrivateUsage, working set, page faults, available physical memory, and available page-file/commit counters at VM lifecycle checkpoints."
+             : "One or more VM lifecycle memory snapshots were unavailable; raw values omitted where unknown.");
 
     // VM-03: create a genuinely contiguous 16-MiB arena from 256 independent
     // 64-KiB reservations, then release alternating slots to create 64-KiB holes.
@@ -316,6 +390,86 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                    pass ? TestStatus::Pass : TestStatus::Fail, d.str(),
                    pass ? ERROR_SUCCESS : GetLastError());
         }
+    }
+
+    // VM-04: three bounded reserve/commit/touch/decommit/release cycles.
+    // Each cycle commits and touches only 16 KiB inside a 64-KiB reservation.
+    {
+        SYSTEM_INFO cycleInfo;
+        GetSystemInfo(&cycleInfo);
+        const SIZE_T cycleReserve = 64 * kKiB;
+        const SIZE_T cycleCommit = 16 * kKiB;
+        bool allCyclesPass = true;
+        bool resourceSkip = false;
+        std::ostringstream detail;
+        detail << "cycles=3; reserve_bytes_per_cycle=" << cycleReserve
+               << "; commit_bytes_per_cycle=" << cycleCommit
+               << "; page_size=" << cycleInfo.dwPageSize;
+        for (unsigned cycle = 1; cycle <= 3; ++cycle) {
+            LogicalLedger cycleLedger;
+            void* base = VirtualAlloc(NULL, cycleReserve, MEM_RESERVE, PAGE_NOACCESS);
+            if (!base) {
+                detail << "; cycle" << cycle << "=SKIP(reserve_error:" << GetLastError() << ")";
+                resourceSkip = true;
+                allCyclesPass = false;
+                break;
+            }
+            cycleLedger.reservedBytes = cycleReserve;
+            cycleLedger.outstandingAllocations = 1;
+            void* committed = VirtualAlloc(base, cycleCommit, MEM_COMMIT, PAGE_READWRITE);
+            if (!committed) {
+                const DWORD e = GetLastError();
+                const bool released = ReleaseRegion(base);
+                if (released) {
+                    cycleLedger.reservedBytes = 0;
+                    cycleLedger.outstandingAllocations = 0;
+                } else {
+                    cleanupOk = false;
+                }
+                detail << "; cycle" << cycle << "=SKIP(commit_error:" << e
+                       << ",cleanup:" << (released ? "ok" : "FAILED") << ")";
+                resourceSkip = true;
+                allCyclesPass = false;
+                break;
+            }
+            cycleLedger.committedBytes = cycleCommit;
+            volatile BYTE* data = static_cast<volatile BYTE*>(committed);
+            SIZE_T pages = 0;
+            for (SIZE_T offset = 0; offset < cycleCommit; offset += cycleInfo.dwPageSize) {
+                data[offset] = static_cast<BYTE>(cycle + pages);
+                cycleLedger.touchedBytes += cycleInfo.dwPageSize;
+                ++cycleLedger.touchedPages;
+                ++pages;
+            }
+            const bool stateCommitted = QueryState(base, MEM_COMMIT);
+            const bool decommitted = VirtualFree(base, cycleCommit, MEM_DECOMMIT) != FALSE;
+            if (decommitted) {
+                cycleLedger.committedBytes = 0;
+                cycleLedger.touchedBytes = 0;
+                cycleLedger.touchedPages = 0;
+            }
+            const bool released = ReleaseRegion(base);
+            if (released) {
+                cycleLedger.reservedBytes = 0;
+                cycleLedger.outstandingAllocations = 0;
+            }
+            const bool freeAfter = released && QueryState(base, MEM_FREE);
+            const bool zero = cycleLedger.IsZero();
+            const bool cyclePass = stateCommitted && decommitted && released && freeAfter && zero;
+            detail << "; cycle" << cycle << "=" << (cyclePass ? "PASS" : "FAIL")
+                   << "(pages_touched:" << pages << ",ledger_zero:" << (zero ? "yes" : "no")
+                   << ",free_after:" << (freeAfter ? "yes" : "no") << ")";
+            if (!cyclePass) {
+                allCyclesPass = false;
+                cleanupOk = cleanupOk && released;
+                break;
+            }
+        }
+        const TestStatus cycleStatus = allCyclesPass ? TestStatus::Pass :
+            (resourceSkip && cleanupOk ? TestStatus::Skip : TestStatus::Fail);
+        Record(results, "VM-04", "Three-cycle VM repeatability and cleanup",
+               cycleStatus, detail.str(),
+               cycleStatus == TestStatus::Fail ? GetLastError() : ERROR_SUCCESS);
     }
 
     return cleanupOk;
