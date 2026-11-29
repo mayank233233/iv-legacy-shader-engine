@@ -4,7 +4,7 @@
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.2-H read-only probe CI-validated; bounded VM and process/system memory snapshot slice implemented, latest CI validation pending; target-host execution pending
+**Current phase:** M0.2-H read-only probe CI-validated; bounded VM and process/system memory snapshot slice implemented and CI-validated; target-host execution pending; target-host execution pending
 
 ## Verified repository actions
 
@@ -37,11 +37,11 @@
 ## Evidence state
 
 - Read-only probe source: IMPLEMENTED; x86 CI compile and synthetic runtime validation: PASS (GitHub Windows runner, run `46243578001`).
-- Bounded VM reserve/commit/decommit/fragmentation slice and lifecycle memory snapshots: IMPLEMENTED; CI validation pending. Full repeatability/small-block subtests, stop thresholds/logical allocation ledgers, concurrency, and atomic test modules: NOT IMPLEMENTED.
+- Bounded VM reserve/commit/decommit/fragmentation slice and lifecycle memory snapshots: IMPLEMENTED; GitHub Windows runner CI PASS (`46244058848`). Full repeatability/small-block subtests, stop thresholds/logical allocation ledgers, concurrency, and atomic test modules: NOT IMPLEMENTED.
 - Harness build: CI BUILD PASS (GitHub Windows runner); not yet built on target Windows 8.1 x86 PC.
 - Target-host process/VA measurements: NOT COLLECTED.
-- Allocation/fragmentation tests: GitHub CI execution pending; target-host tests NOT RUN.
-- Memory-accounting tests: NOT RUN.
+- Allocation/fragmentation tests: GitHub CI PASS (`46244058848`); target-host tests NOT RUN.
+- Process/system lifecycle memory snapshots: GitHub CI PASS (`46244058848`); target-host accounting NOT RUN.
 - SRWLOCK/event/shutdown tests: NOT RUN.
 - Interlocked code-generation and CPU-path verification: NOT RUN.
 - M0.2 feasibility gate: NOT PASSED.
