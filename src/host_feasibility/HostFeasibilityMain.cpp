@@ -52,8 +52,9 @@ int main(int argc, char** argv) {
     std::vector<TestResult> results;
     bool ok = CollectProbe(data, results);
 
-    if (vmTest && !RunVirtualMemoryTests(results)) {
-        ok = false;
+    if (vmTest) {
+        if (!RunVirtualMemoryTests(results)) ok = false;
+        if (!RunCppMetadataAccountingTest(results)) ok = false;
     }
     for (size_t i = 0; i < results.size(); ++i) {
         if (results[i].status == TestStatus::Fail ||
@@ -71,6 +72,8 @@ int main(int argc, char** argv) {
                          ((ticks % frequency) * 1000ull) / frequency;
         run.timing_known = true;
     }
+
+    run.cpp_heap.known = CaptureCppHeapSnapshot(run.cpp_heap);
 
     std::string error;
     if (!WriteReports(output, data, results, run, error)) {
