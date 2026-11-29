@@ -77,3 +77,11 @@
 - Kept exact Windows application minimum/maximum endpoints and boundary reservations open pending version-specific verification. Canonicality does not mean every address is allocatable.
 - Required guest `GetSystemInfo` to expose guest-profile application bounds, never the 32-bit host bounds.
 - No implementation or tests were run; host VA feasibility remains a separate unresolved milestone.
+
+
+## M0.1-G guard-page research update — 2026-11-29
+
+- Verified Microsoft's Windows desktop guard-page contract: `PAGE_GUARD` is a one-shot modifier, cannot be combined with `PAGE_NOACCESS`, raises `STATUS_GUARD_PAGE_VIOLATION` on access, and is cleared when the exception is raised.
+- Later accesses are governed by the underlying page protection unless the guard bit is re-established; a guard exception during a system service typically causes that service to fail.
+- Updated the fault contract and M0.1 specification with the state-transition rule.
+- Implementation, exact guest exception-context behavior, and all tests remain pending.
