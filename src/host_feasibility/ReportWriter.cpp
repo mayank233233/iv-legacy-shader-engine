@@ -1,0 +1,97 @@
+#include "HarnessTypes.h"
+#include <fstream>
+#include <sstream>
+#include <iomanip>
+#include <time.h>
+
+const char* StatusName(TestStatus s) {
+    switch(s) { case TestStatus::Pass:return "PASS"; case TestStatus::Fail:return "FAIL";
+    case TestStatus::Skip:return "SKIP"; case TestStatus::Aborted:return "ABORTED";
+    default:return "NOT_RUN"; }
+}
+std::string JsonEscape(const std::string& s) {
+    std::ostringstream o;
+    for(size_t i=0;i<s.size();++i) {
+        unsigned char c=static_cast<unsigned char>(s[i]);
+        if(c=='"') o<<"\\\""; else if(c=='\\') o<<"\\\\";
+        else if(c=='\b') o<<"\\b"; else if(c=='\f') o<<"\\f";
+        else if(c=='\n') o<<"\\n"; else if(c=='\r') o<<"\\r"; else if(c=='\t') o<<"\\t";
+        else if(c<0x20) { o<<"\\u"<<std::hex<<std::setw(4)<<std::setfill('0')<<(unsigned)c<<std::dec; }
+        else o<<static_cast<char>(c);
+    }
+    return o.str();
+}
+std::string UtcTimestamp() {
+    SYSTEMTIME st; GetSystemTime(&st);
+    char b[40];
+    sprintf_s(b,"%04u-%02u-%02uT%02u:%02u:%02u.%03uZ",
+        st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,st.wMilliseconds);
+    return b;
+}
+static bool WriteAll(const std::string& dir,const ProbeData& p,
+                     const std::vector<TestResult>& tests,std::string& error) {
+    std::ostringstream j,t;
+    unsigned fails=0, skips=0;
+    for(size_t i=0;i<tests.size();++i) { if(tests[i].status==TestStatus::Fail)++fails; if(tests[i].status==TestStatus::Skip)++skips; }
+    const char* overall=fails?"FAIL":"INCOMPLETE";
+    j<<"{\n  \"schema_version\":1,\n  \"harness_version\":\"0.1.0\",\n"
+     <<"  \"timestamp_utc\":\""<<UtcTimestamp()<<"\",\n"
+     <<"  \"overall\":\""<<overall<<"\",\n"
+     <<"  \"executable_path\":\""<<JsonEscape(p.executable_path)<<"\",\n"
+     <<"  \"os\":{\"major\":"<<p.os_major<<",\"minor\":"<<p.os_minor<<",\"build\":"<<p.os_build<<"},\n"
+     <<"  \"process\":{\"architecture\":\"x86\",\"wow64_known\":"<<(p.wow64_known?"true":"false")
+     <<",\"wow64\":"<<(p.wow64?"true":"false")<<",\"page_size\":"<<p.process_info.dwPageSize
+     <<",\"allocation_granularity\":"<<p.process_info.dwAllocationGranularity
+     <<",\"min_address\":"<<reinterpret_cast<uintptr_t>(p.process_info.lpMinimumApplicationAddress)
+     <<",\"max_address\":"<<reinterpret_cast<uintptr_t>(p.process_info.lpMaximumApplicationAddress)<<"},\n"
+     <<"  \"pe\":{\"valid_pe32_i386\":"<<(p.pe_valid?"true":"false")<<",\"machine\":"<<p.pe_machine
+     <<",\"optional_magic\":"<<p.pe_magic<<",\"characteristics\":"<<p.pe_characteristics
+     <<",\"large_address_aware\":"<<(p.large_address_aware?"true":"false")<<"},\n"
+     <<"  \"system_memory\":{\"known\":"<<(p.memory_known?"true":"false")
+     <<",\"total_physical_bytes\":"<<p.memory.ullTotalPhys
+     <<",\"available_physical_bytes\":"<<p.memory.ullAvailPhys
+     <<",\"total_page_file_bytes\":"<<p.memory.ullTotalPageFile
+     <<",\"available_page_file_bytes\":"<<p.memory.ullAvailPageFile<<"},\n"
+     <<"  \"address_space\":{\"complete\":"<<(p.va_complete?"true":"false")
+     <<",\"regions\":"<<p.region_count<<",\"free_regions\":"<<p.free_regions
+     <<",\"reserved_regions\":"<<p.reserved_regions<<",\"committed_regions\":"<<p.committed_regions
+     <<",\"free_bytes\":"<<p.va_free<<",\"reserved_bytes\":"<<p.va_reserved
+     <<",\"committed_bytes\":"<<p.va_committed<<",\"largest_free_region_bytes\":"<<p.largest_free
+     <<",\"error\":"<<p.va_error<<"},\n  \"tests\":[\n";
+    for(size_t i=0;i<tests.size();++i) {
+        const TestResult& r=tests[i];
+        if(i) j<<",\n";
+        j<<"    {\"id\":\""<<JsonEscape(r.id)<<"\",\"name\":\""<<JsonEscape(r.name)
+         <<"\",\"status\":\""<<StatusName(r.status)<<"\",\"detail\":\""<<JsonEscape(r.detail)
+         <<"\",\"win32_error\":"<<r.win32_error<<"}";
+        t<<r.id<<"  "<<StatusName(r.status)<<"  "<<r.name<<" — "<<r.detail;
+        if(r.win32_error) t<<" (Win32 "<<r.win32_error<<")";
+        t<<"\n";
+    }
+    j<<"\n  ],\n  \"limitations\":\"Host feasibility harness result only; no GTA V compatibility or 30-FPS conclusion.\"\n}\n";
+    t<<"Host Feasibility Harness 0.1.0\nOverall: "<<overall<<"\n"
+     <<"OS: "<<p.os_major<<"."<<p.os_minor<<" build "<<p.os_build<<"\n"
+     <<"PE32 I386: "<<(p.pe_valid?"yes":"no")<<"; LAA: "<<(p.large_address_aware?"yes":"no")<<"\n"
+     <<"VA free bytes: "<<p.va_free<<"; largest free region: "<<p.largest_free<<"\n"
+     <<"System physical total/available: "<<p.memory.ullTotalPhys<<" / "<<p.memory.ullAvailPhys<<"\n"
+     <<"Failed tests: "<<fails<<"; skipped: "<<skips<<"\n\n"<<t.str()
+     <<"Host feasibility harness result only; no GTA V compatibility or 30-FPS conclusion.\n";
+
+    std::string json_path=dir+"\\HostFeasibilityReport.json";
+    std::string text_path=dir+"\\HostFeasibilityReport.txt";
+    std::ofstream jf(json_path.c_str(),std::ios::binary|std::ios::trunc);
+    if(!jf) { error="Cannot open JSON report: "+json_path; return false; }
+    jf<<j.str(); jf.close(); if(!jf) { error="Failed writing JSON report"; return false; }
+    std::ofstream tf(text_path.c_str(),std::ios::binary|std::ios::trunc);
+    if(!tf) { error="Cannot open text report: "+text_path; return false; }
+    tf<<t.str(); tf.close(); if(!tf) { error="Failed writing text report"; return false; }
+    return true;
+}
+bool WriteReports(const std::string& directory,const ProbeData& p,
+                  const std::vector<TestResult>& tests,std::string& error) {
+    if(directory.empty()) { error="Output directory is empty"; return false; }
+    if(!CreateDirectoryA(directory.c_str(),NULL) && GetLastError()!=ERROR_ALREADY_EXISTS) {
+        error="Cannot create output directory; Win32 "+std::to_string(GetLastError()); return false;
+    }
+    return WriteAll(directory,p,tests,error);
+}
