@@ -4,7 +4,7 @@
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.2-H read-only probe CI-validated; bounded VM test slice implemented, CI validation pending; target-host execution pending
+**Current phase:** M0.2-H read-only probe CI-validated; bounded VM and process/system memory snapshot slice implemented, latest CI validation pending; target-host execution pending
 
 ## Verified repository actions
 
@@ -18,10 +18,10 @@
 - M0.1 guest-memory, address-range, fault, atomic-operation, and execution-gate designs are documented.
 - M0.2 host-feasibility stop/go criteria are documented in `M0.2-HOST-FEASIBILITY-GATE.md`.
 - M0.2-H design is documented. A first read-only source slice now exists under `src/host_feasibility/`, with dedicated build/run scripts under `build/`.
-- Implemented read-only slice: shared result structures, CLI validation, RtlGetVersion OS identity, process/native `SYSTEM_INFO`, WOW64 query, PE32/I386 and actual LAA-bit inspection, `VirtualQuery` range aggregation, and JSON/text report output. Added opt-in `--vm-test` with independent 1/4/16-MiB reserve/release probes, a 4-MiB commit/touch/decommit/release lifecycle, and a 256 × 64-KiB reserve/release fragmentation pattern.
+- Implemented read-only slice: shared result structures, CLI validation, RtlGetVersion OS identity, process/native `SYSTEM_INFO`, WOW64 query, PE32/I386 and actual LAA-bit inspection, `VirtualQuery` range aggregation, and JSON/text report output. Added opt-in `--vm-test` with independent 1/4/16-MiB reserve/release probes, a 4-MiB commit/touch/decommit/release lifecycle, and a 256 × 64-KiB reserve/release fragmentation pattern. The commit/touch/decommit phase also samples process `PrivateUsage`, working set, page faults, and system available physical/page-file values before reserve and after reserve, touch, decommit, and release.
 - Added an isolated Windows x86 CI workflow. Run `46243578001` completed successfully on 2026-11-29: x86 compilation, PE32/I386/LAA verification, help/unknown-option exit behavior, actual read-only probe execution, and JSON schema/runtime self-checks all passed on the GitHub Windows runner.
 - The harness is specified as an independent Win32/x86 executable, built with `/LARGEADDRESSAWARE` and independently checking its own PE header.
-- Default invocation remains read-only. `--vm-test` is opt-in and caps test-owned VA at 17 MiB in its largest phase and committed/touched memory at 4 MiB; no retry loops are used. Process memory accounting and synchronization tests are not implemented.
+- Default invocation remains read-only. `--vm-test` is opt-in and caps test-owned VA at 17 MiB in its largest phase and committed/touched memory at 4 MiB; no retry loops are used. The first process/system memory accounting snapshots are implemented; stop thresholds, logical allocation ledgers, and synchronization tests remain unimplemented.
 - The design distinguishes process VA, reserved VA, committed/private bytes, working set, system commit, and harness-owned logical allocation counts.
 - The event test follows the manual-reset quiescent / auto-reset resume protocol already documented for M0.1-D.
 - CI may compile and run synthetic/report tests, but CI measurements cannot substitute for the target PC's Windows 8.1 x86 measurements.
@@ -37,7 +37,7 @@
 ## Evidence state
 
 - Read-only probe source: IMPLEMENTED; x86 CI compile and synthetic runtime validation: PASS (GitHub Windows runner, run `46243578001`).
-- Bounded VM reserve/commit/decommit/fragmentation slice: IMPLEMENTED; CI validation pending. Full repeatability/small-block subtests, process memory accounting, concurrency, and atomic test modules: NOT IMPLEMENTED.
+- Bounded VM reserve/commit/decommit/fragmentation slice and lifecycle memory snapshots: IMPLEMENTED; CI validation pending. Full repeatability/small-block subtests, stop thresholds/logical allocation ledgers, concurrency, and atomic test modules: NOT IMPLEMENTED.
 - Harness build: CI BUILD PASS (GitHub Windows runner); not yet built on target Windows 8.1 x86 PC.
 - Target-host process/VA measurements: NOT COLLECTED.
 - Allocation/fragmentation tests: GitHub CI execution pending; target-host tests NOT RUN.
