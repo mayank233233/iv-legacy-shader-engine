@@ -432,13 +432,21 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
     const uintptr_t granularity = fragInfo.dwAllocationGranularity;
     uintptr_t arenaBase = 0;
     LogicalLedger fragLedger;
+    DWORD searchError = ERROR_SUCCESS;
     uintptr_t scan = minAddress;
     while (scan <= maxAddress) {
         MEMORY_BASIC_INFORMATION mbi;
-        SIZE_T got = VirtualQuery(reinterpret_cast<LPCVOID>(scan), &mbi, sizeof(mbi));
-        if (!got || !mbi.RegionSize) break;
+        SetLastError(ERROR_SUCCESS);
+        const SIZE_T got = VirtualQuery(reinterpret_cast<LPCVOID>(scan), &mbi, sizeof(mbi));
+        if (!got || !mbi.RegionSize) {
+            searchError = got ? ERROR_INVALID_DATA : CaptureApiError();
+            break;
+        }
         const uintptr_t regionBase = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
-        if (mbi.RegionSize > UINTPTR_MAX - regionBase) break;
+        if (mbi.RegionSize > UINTPTR_MAX - regionBase) {
+            searchError = ERROR_ARITHMETIC_OVERFLOW;
+            break;
+        }
         const uintptr_t regionEnd = regionBase + mbi.RegionSize;
         if (mbi.State == MEM_FREE && regionBase <= UINTPTR_MAX - (granularity - 1)) {
             const uintptr_t aligned = (regionBase + granularity - 1) &
@@ -448,30 +456,37 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
                 break;
             }
         }
-        if (regionEnd <= scan) break;
+        if (regionEnd <= scan) {
+            searchError = ERROR_INVALID_DATA;
+            break;
+        }
         scan = regionEnd;
     }
 
     if (!arenaBase) {
         Record(results, "VM-03", "Contiguous-arena VA fragmentation",
-               TestStatus::Skip, "No free 16-MiB aligned arena was found; no reservations attempted.");
+               TestStatus::Skip, "No free 16-MiB aligned arena was found; no reservations attempted.",
+               searchError);
         AttachLedger(results.back(), fragLedger);
     } else {
         TrackedVector<void*> blocks(kFragmentBlocks, NULL);
         size_t reservedCount = 0;
         DWORD reserveError = ERROR_SUCCESS;
+        DWORD cleanupError = ERROR_SUCCESS;
         for (size_t i = 0; i < kFragmentBlocks; ++i) {
             void* expected = reinterpret_cast<void*>(arenaBase + i * kFragmentBlock);
             blocks[i] = VirtualAlloc(expected, kFragmentBlock, MEM_RESERVE, PAGE_NOACCESS);
             if (blocks[i] != expected) {
-                reserveError = blocks[i] ? ERROR_INVALID_ADDRESS : GetLastError();
+                reserveError = blocks[i] ? ERROR_INVALID_ADDRESS : CaptureApiError();
                 if (blocks[i]) {
                     fragLedger.OnReserve(kFragmentBlock);
-                    if (ReleaseRegion(blocks[i])) {
+                    DWORD unexpectedReleaseError = ERROR_SUCCESS;
+                    if (ReleaseRegion(blocks[i], &unexpectedReleaseError)) {
                         fragLedger.OnRelease(kFragmentBlock);
                         blocks[i] = NULL;
                     } else {
                         cleanupOk = false;
+                        KeepFirstError(cleanupError, unexpectedReleaseError);
                     }
                 }
                 break;
@@ -483,18 +498,21 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
         if (reservedCount != kFragmentBlocks) {
             for (size_t i = kFragmentBlocks; i > 0; --i) {
                 if (!blocks[i - 1]) continue;
-                if (ReleaseRegion(blocks[i - 1])) {
+                DWORD partialReleaseError = ERROR_SUCCESS;
+                if (ReleaseRegion(blocks[i - 1], &partialReleaseError)) {
                     fragLedger.OnRelease(kFragmentBlock);
                     blocks[i - 1] = NULL;
                 } else {
                     cleanupOk = false;
+                    KeepFirstError(cleanupError, partialReleaseError);
                 }
             }
             TrackedOStringStream d;
             d << "Could reserve " << reservedCount << "/" << kFragmentBlocks
               << " exact-address 64-KiB slots in a 16-MiB arena; partial reservations cleaned up.";
             Record(results, "VM-03", "Contiguous-arena VA fragmentation",
-                   cleanupOk ? TestStatus::Skip : TestStatus::Fail, d.str(), reserveError);
+                   cleanupOk ? TestStatus::Skip : TestStatus::Fail, d.str(),
+                   cleanupOk ? reserveError : (cleanupError == ERROR_SUCCESS ? ERROR_INVALID_DATA : cleanupError));
             AttachLedger(results.back(), fragLedger);
         } else {
             size_t releasedAlternating = 0;
@@ -511,15 +529,29 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
             SIZE_T largestFreeRun = 0;
             SIZE_T currentFreeRun = 0;
             bool walkOk = true;
+            DWORD walkError = ERROR_SUCCESS;
             uintptr_t cursor = arenaBase;
             const uintptr_t arenaEnd = arenaBase + kFragmentArenaSize;
             while (cursor < arenaEnd) {
                 MEMORY_BASIC_INFORMATION mbi;
-                SIZE_T got = VirtualQuery(reinterpret_cast<LPCVOID>(cursor), &mbi, sizeof(mbi));
-                if (!got || !mbi.RegionSize) { walkOk = false; break; }
+                SetLastError(ERROR_SUCCESS);
+                const SIZE_T got = VirtualQuery(reinterpret_cast<LPCVOID>(cursor), &mbi, sizeof(mbi));
+                if (!got || !mbi.RegionSize) {
+                    walkOk = false;
+                    walkError = got ? ERROR_INVALID_DATA : CaptureApiError();
+                    break;
+                }
                 const uintptr_t regionBase = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
-                if (mbi.RegionSize > UINTPTR_MAX - regionBase ||
-                    regionBase + mbi.RegionSize <= cursor) { walkOk = false; break; }
+                if (mbi.RegionSize > UINTPTR_MAX - regionBase) {
+                    walkOk = false;
+                    walkError = ERROR_ARITHMETIC_OVERFLOW;
+                    break;
+                }
+                if (regionBase + mbi.RegionSize <= cursor) {
+                    walkOk = false;
+                    walkError = ERROR_INVALID_DATA;
+                    break;
+                }
                 const uintptr_t segmentEnd = (regionBase + mbi.RegionSize < arenaEnd)
                     ? regionBase + mbi.RegionSize : arenaEnd;
                 if (mbi.State == MEM_FREE) {
@@ -539,26 +571,53 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
             const DWORD oversizedError = oversizedHole ? ERROR_SUCCESS : GetLastError();
             const bool oversizedRejected = oversizedHole == NULL;
             if (oversizedHole) fragLedger.OnReserve(2 * kFragmentBlock);
-            bool oversizedCleanup = ReleaseRegion(oversizedHole);
+            DWORD oversizedCleanupError = ERROR_SUCCESS;
+            bool oversizedCleanup = ReleaseRegion(oversizedHole, &oversizedCleanupError);
             if (oversizedHole && oversizedCleanup) fragLedger.OnRelease(2 * kFragmentBlock);
-            if (!oversizedCleanup) cleanupOk = false;
+            if (!oversizedCleanup) {
+                cleanupOk = false;
+                KeepFirstError(cleanupError, oversizedCleanupError);
+            }
 
             bool oddSlotsStillReserved = true;
+            DWORD oddSlotError = ERROR_SUCCESS;
             for (size_t i = 1; i < kFragmentBlocks; i += 2) {
-                if (!QueryState(blocks[i], MEM_RESERVE)) oddSlotsStillReserved = false;
+                DWORD queryError = ERROR_SUCCESS;
+                if (!QueryState(blocks[i], MEM_RESERVE, &queryError)) {
+                    oddSlotsStillReserved = false;
+                    KeepFirstError(oddSlotError, queryError);
+                }
             }
 
             for (size_t i = kFragmentBlocks; i > 0; --i) {
                 if (!blocks[i - 1]) continue;
-                if (ReleaseRegion(blocks[i - 1])) fragLedger.OnRelease(kFragmentBlock);
-                else cleanupOk = false;
+                DWORD slotReleaseError = ERROR_SUCCESS;
+                if (ReleaseRegion(blocks[i - 1], &slotReleaseError)) {
+                    fragLedger.OnRelease(kFragmentBlock);
+                    blocks[i - 1] = NULL;
+                } else {
+                    cleanupOk = false;
+                    KeepFirstError(cleanupError, slotReleaseError);
+                }
             }
+            DWORD arenaFreeError = ERROR_SUCCESS;
             const bool arenaFreeAfterCleanup = cleanupOk &&
-                QueryRangeState(reinterpret_cast<void*>(arenaBase), kFragmentArenaSize, MEM_FREE);
+                QueryRangeState(reinterpret_cast<void*>(arenaBase), kFragmentArenaSize,
+                                MEM_FREE, &arenaFreeError);
             const bool pass = cleanupOk && walkOk &&
                 releasedAlternating == (kFragmentBlocks / 2) &&
                 largestFreeRun == kFragmentBlock && oversizedRejected &&
-                oversizedCleanup && oddSlotsStillReserved && arenaFreeAfterCleanup;
+                oversizedCleanup && oddSlotsStillReserved && arenaFreeAfterCleanup &&
+                fragLedger.IsZero();
+            DWORD failureError = cleanupError;
+            if (!walkOk) KeepFirstError(failureError, walkError);
+            if (releasedAlternating != (kFragmentBlocks / 2) || largestFreeRun != kFragmentBlock ||
+                !oversizedRejected || !oversizedCleanup || !oddSlotsStillReserved ||
+                !arenaFreeAfterCleanup || !fragLedger.IsZero())
+                KeepFirstError(failureError, oddSlotError);
+            if (!arenaFreeAfterCleanup) KeepFirstError(failureError, arenaFreeError);
+            if (!oversizedCleanup) KeepFirstError(failureError, oversizedCleanupError);
+            if (!pass && failureError == ERROR_SUCCESS) failureError = ERROR_INVALID_DATA;
 
             TrackedOStringStream d;
             d << "arena_base=0x" << std::hex << arenaBase << std::dec
@@ -576,7 +635,7 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
               << "; cleanup=" << (cleanupOk ? "verified" : "FAILED");
             Record(results, "VM-03", "Contiguous-arena VA fragmentation",
                    pass ? TestStatus::Pass : TestStatus::Fail, d.str(),
-                   pass ? ERROR_SUCCESS : GetLastError());
+                   pass ? ERROR_SUCCESS : failureError);
             AttachLedger(results.back(), fragLedger);
         }
     }
