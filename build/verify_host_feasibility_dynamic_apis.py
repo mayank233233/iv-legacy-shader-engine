@@ -85,11 +85,54 @@ def strip_cpp_comments(source):
     return "".join(out)
 
 
+def mask_cpp_literals(source):
+    """Mask ordinary C++ string/character literal contents, preserving offsets."""
+    out = list(source)
+    state = "code"
+    i = 0
+    while i < len(source):
+        ch = source[i]
+        if state == "code":
+            if ch == '"':
+                out[i] = " "
+                state = "string"
+            elif ch == "'":
+                out[i] = " "
+                state = "character"
+            i += 1
+            continue
+
+        if ch == "\\":
+            out[i] = " "
+            if i + 1 < len(source):
+                if source[i + 1] not in "\r\n":
+                    out[i + 1] = " "
+                i += 2
+            else:
+                i += 1
+            continue
+        if (state == "string" and ch == '"') or (state == "character" and ch == "'"):
+            out[i] = " "
+            state = "code"
+        elif ch in "\r\n":
+            raise ValueError("unterminated C++ %s literal" % state)
+        else:
+            out[i] = " "
+        i += 1
+
+    if state != "code":
+        raise ValueError("unterminated C++ %s literal" % state)
+    return "".join(out)
+
+
 def parse_dynamic_calls(source, source_path):
     clean = strip_cpp_comments(source)
-    tokens = list(CALL_TOKEN.finditer(clean))
-    calls = list(CALL.finditer(clean))
-    if len(tokens) != len(calls):
+    code_mask = mask_cpp_literals(clean)
+    token_positions = {match.start() for match in CALL_TOKEN.finditer(code_mask)}
+    # Parse arguments from the original comment-stripped source so string
+    # literals remain available, but only accept matches that begin in code.
+    calls = [match for match in CALL.finditer(clean) if match.start() in token_positions]
+    if len(token_positions) != len(calls):
         raise ValueError(
             "%s: found %d GetProcAddress call(s), but only %d use a supported "
             "literal module/symbol form" % (source_path, len(tokens), len(calls))
@@ -195,6 +238,15 @@ def run_self_tests():
         raise AssertionError("literal lookup extraction produced an unexpected inventory")
     if compare(actual, expected):
         raise AssertionError("matching dynamic API inventory was rejected")
+
+    # Literal text that merely spells a GetProcAddress call is not executable
+    # code and must not enter the source inventory.
+    string_decoy = r'''
+        const char* decoy = "GetProcAddress(fake, \\"StringDecoy\\");";
+        const char character = 'x';
+    '''
+    if parse_dynamic_calls(string_decoy, "decoy.cpp"):
+        raise AssertionError("GetProcAddress text inside a string/character literal was counted")
 
     drift = actual + [
         {"source": "sample.cpp", "module": "KERNEL32.DLL", "symbol": "UnreviewedApi"}
