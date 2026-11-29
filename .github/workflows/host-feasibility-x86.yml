@@ -59,11 +59,16 @@ jobs:
           Write-Host ($vm.tests | ConvertTo-Json -Depth 8 -Compress)
           if ($vmExit -ne 0) { throw "Bounded VM test command failed with exit code $vmExit." }
           $vmIds = @($vm.tests | ForEach-Object { $_.id })
-          foreach ($id in @('VM-01A','VM-01B','VM-01C','VM-02','MEM-01','MEM-02','MEM-03','VM-03','VM-04','VM-05')) {
+          foreach ($id in @('VM-01A','VM-01B','VM-01C','VM-02','MEM-01','MEM-02','MEM-03','MEM-04','VM-03','VM-04','VM-05')) {
             if ($vmIds -notcontains $id) { throw "Missing VM test result: $id" }
           }
           $guard = @($vm.tests | Where-Object { $_.id -eq 'MEM-02' })[0]
           if ($guard.status -ne 'PASS') { throw 'Commit headroom guard decision tests must PASS.' }
+          $scalarTest = @($vm.tests | Where-Object { $_.id -eq 'MEM-04' })[0]
+          if ($scalarTest.status -ne 'PASS') { throw 'Throwing scalar operator new alignment/accounting test must PASS.' }
+          foreach ($proof in @('allocation_observed=yes','pointer_aligned_to_8_bytes=yes','cleanup_restored=yes','cumulative_totals_advanced_exactly=yes')) {
+            if (-not $scalarTest.detail.Contains($proof)) { throw "Scalar operator new test missing proof: $proof" }
+          }
           $metadataTest = @($vm.tests | Where-Object { $_.id -eq 'MEM-03' })[0]
           if ($metadataTest.status -ne 'PASS') { throw 'C++ heap allocation tracking self-test must PASS.' }
           foreach ($proof in @('array_allocation_observed=yes','array_cleanup_restored=yes','vector_allocation_observed=yes','vector_cleanup_restored=yes','string_allocation_observed=yes','string_cleanup_restored=yes','stream_allocation_observed=yes','stream_cleanup_restored=yes','cumulative_totals_advanced_exactly=yes')) {
