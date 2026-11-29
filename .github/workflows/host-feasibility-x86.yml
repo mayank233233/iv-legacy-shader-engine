@@ -52,8 +52,12 @@ jobs:
 
           New-Item -ItemType Directory -Force -Path build\vm-output | Out-Null
           & build\bin\HostFeasibility.exe --vm-test --output build\vm-output
-          if ($LASTEXITCODE -ne 0) { throw "Bounded VM test command failed with exit code $LASTEXITCODE." }
+          $vmExit = $LASTEXITCODE
+          if (-not (Test-Path build\vm-output\HostFeasibilityReport.json)) { throw "Bounded VM test command failed with exit code $vmExit and produced no JSON report." }
           $vm = Get-Content build\vm-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
+          Write-Host "VM test report (including any failures):"
+          Write-Host ($vm.tests | ConvertTo-Json -Depth 8 -Compress)
+          if ($vmExit -ne 0) { throw "Bounded VM test command failed with exit code $vmExit." }
           $vmIds = @($vm.tests | ForEach-Object { $_.id })
           foreach ($id in @('VM-01A','VM-01B','VM-01C','VM-02','MEM-01','MEM-02','MEM-03','VM-03','VM-04','VM-05')) {
             if ($vmIds -notcontains $id) { throw "Missing VM test result: $id" }
