@@ -1,7 +1,7 @@
 # GTA V x86 Compatibility Layer — Roadmap
 
 **Branch:** `iv-gta-v-x86-compat`  
-**Current milestone:** M0.1 specification and design review  
+**Current milestone:** M0.2 host-feasibility gate definition  
 **Implementation status:** No implementation committed
 
 ## Milestones
@@ -16,7 +16,7 @@
 | M0.1-F | Executable-memory coherence | Requirements specified; not implemented/tested |
 | M0.1-G | Memory access semantics | Structured fault contract and restricted atomic-operation profile documented; implementation/tests pending |
 | M0.1-H | Host address-space feasibility | Test plan specified; measurements pending |
-| M0.2 | Independent memory-manager prototype | Blocked on M0.1 decisions |
+| M0.2 | Host feasibility harness and go/no-go gate | Test plan documented; harness and measurements not implemented |\n| M1 | Minimal guest memory-manager prototype | Blocked on M0.2 host-feasibility pass |
 
 ## M0.1-D design direction
 
@@ -105,3 +105,19 @@ The candidate exclusive gate and safe-point protocol are recorded in [M0.1-D Exe
 **Selection:** Windows SRWLOCK in exclusive mode, supported by the Windows Vista+ API baseline and therefore available on Windows 8.1. The protocol accounts for non-recursion and no fairness/FIFO guarantee by using a serialized mutation coordinator, stop-request flag, quiescent/resume events, and bounded translated blocks.
 
 **Status:** API choice documented; actual x86 SDK/compiler and runtime stress verification pending. No implementation or tests.
+
+
+## M0.2 host-feasibility gate
+
+The staged feasibility plan is recorded in [M0.2 Host Feasibility Gate](M0.2-HOST-FEASIBILITY-GATE.md).
+
+The sequence is now:
+1. Measure the exact Windows 8.1 x86 process address-space envelope.
+2. Test bounded allocations under realistic fragmentation.
+3. Measure memory/commit costs for page backing and metadata.
+4. Stress the exclusive execution gate, event protocol, and x86 atomic lowering.
+5. Only after those gates pass, implement a minimal independent guest-memory prototype.
+
+**Stop/go rule:** Do not begin broad DBT, PE32+ loader, Win64 API, or graphics implementation if the host feasibility gate fails. A successful M0.2 result validates only the measured host prerequisites, not GTA V compatibility.
+
+**30-FPS target:** Retained as an aspiration. It requires repeatable full-game frame-time measurements; no current result exists. 640x400 output cannot by itself eliminate CPU, memory, API, or graphics bottlenecks.
