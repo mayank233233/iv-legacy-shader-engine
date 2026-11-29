@@ -44,7 +44,7 @@ jobs:
           if (($characteristics -band 0x20) -eq 0) { throw 'LARGE_ADDRESS_AWARE bit is not set.' }
           if ([BitConverter]::ToUInt16($b, $pe + 24) -ne 0x10b) { throw 'Output is not PE32.' }
           Write-Host 'Verified x86 PE32 LARGE_ADDRESS_AWARE harness.'
-      - name: Validate safe CLI and read-only probe
+      - name: Validate CLI, read-only probe, and bounded VM tests
         shell: pwsh
         run: |
           & build\bin\HostFeasibility.exe --help
@@ -62,4 +62,4 @@ jobs:
           if ($report.pe.valid_pe32_i386 -ne $true) { throw 'Runtime PE self-identification failed.' }
           if ($report.pe.large_address_aware -ne $true) { throw 'Runtime LAA self-identification failed.' }
           if ($report.address_space.complete -ne $true) { throw 'Runtime VirtualQuery walk was incomplete.' }
-          Write-Host 'CLI and read-only probe validation passed.'
+          Write-Host 'CLI, read-only probe, and bounded VM validation passed.'
