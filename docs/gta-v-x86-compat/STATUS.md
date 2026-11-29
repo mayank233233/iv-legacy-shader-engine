@@ -12,6 +12,7 @@
 - Base commit at branch creation: `107a010f2f305a664aad29451695df5938693ac5`.
 - Project changes are confined to the working branch; `main` has not been intentionally modified.
 - `docs/gta-v-x86-compat/M0.2-H-HOST-HARNESS-DESIGN.md` defines the standalone x86 host probe, bounded VM tests, accounting, concurrency/atomic tests, report schema, acceptance matrix, and implementation order.
+- `docs/gta-v-x86-compat/M0.2-H-TARGET-HOST-RUNBOOK.md` documents artifact download, safe target-host commands, report locations, and interpretation limits. It does not claim the target PC has been tested.
 
 ## Current engineering state
 
