@@ -211,6 +211,9 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                 const bool released = ReleaseRegion(region);
                 if (released) {
                     ledger.reservedBytes -= kMaxCommitted;
+                    ledger.committedBytes = 0;
+                    ledger.touchedBytes = 0;
+                    ledger.touchedPages = 0;
                     --ledger.outstandingAllocations;
                 }
                 memReleased = CaptureMemory();
@@ -398,7 +401,8 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         SYSTEM_INFO cycleInfo;
         GetSystemInfo(&cycleInfo);
         const SIZE_T cycleReserve = 64 * kKiB;
-        const SIZE_T cycleCommit = 16 * kKiB;
+        const SIZE_T cycleCommit = ((16 * kKiB + cycleInfo.dwPageSize - 1) /
+                                    cycleInfo.dwPageSize) * cycleInfo.dwPageSize;
         bool allCyclesPass = true;
         bool resourceSkip = false;
         std::ostringstream detail;
@@ -451,6 +455,9 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
             const bool released = ReleaseRegion(base);
             if (released) {
                 cycleLedger.reservedBytes = 0;
+                cycleLedger.committedBytes = 0;
+                cycleLedger.touchedBytes = 0;
+                cycleLedger.touchedPages = 0;
                 cycleLedger.outstandingAllocations = 0;
             }
             const bool freeAfter = released && QueryState(base, MEM_FREE);
