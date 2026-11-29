@@ -168,8 +168,10 @@ def make_test_pe(ordinal_import=False):
 
     # Import descriptor and null terminator.
     struct.pack_into("<IIIII", data, 0x200,
-                     0x1040, 0, 0, 0x1020, 0x1060)
-    data[0x220:0x22D] = b"KERNEL32.DLL\0"
+                     0x1040, 0, 0, 0x1100, 0x1060)
+    # Keep the DLL name outside both import descriptors; the second
+    # descriptor must remain an all-zero terminator.
+    data[0x300:0x30D] = b"KERNEL32.DLL\0"
     struct.pack_into("<I", data, 0x240,
                      0x80000001 if ordinal_import else 0x1080)
     struct.pack_into("<I", data, 0x244, 0)
