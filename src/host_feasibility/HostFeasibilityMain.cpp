@@ -3,16 +3,16 @@
 #include <vector>
 
 static void Usage() {
-    std::cout<<"HostFeasibility.exe [--probe] [--output <directory>] [--help]\n"
-             <<"Default: read-only process/OS/VA probe. Mutating tests are not enabled in this build.\n";
+    std::cout<<"HostFeasibility.exe [--probe] [--vm-test] [--output <directory>] [--help]\n"
+             <<"Default: read-only process/OS/VA probe. --vm-test enables bounded reserve/commit/decommit tests.\n";
 }
 int main(int argc,char** argv) {
     std::string output=".";
-    bool help=false, probe=true;
+    bool help=false, probe=true, vmTest=false;
     for(int i=1;i<argc;++i) {
         std::string a=argv[i];
         if(a=="--help" || a=="-h") help=true;
-        else if(a=="--probe") probe=true;
+        else if(a=="--probe") probe=true;\n        else if(a=="--vm-test") vmTest=true;
         else if(a=="--output") {
             if(i+1>=argc || argv[i+1][0]=='-') { std::cerr<<"ERROR: --output requires a directory.\n"; return 2; }
             output=argv[++i];
