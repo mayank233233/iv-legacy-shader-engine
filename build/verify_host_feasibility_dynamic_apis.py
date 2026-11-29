@@ -135,7 +135,7 @@ def parse_dynamic_calls(source, source_path):
     if len(token_positions) != len(calls):
         raise ValueError(
             "%s: found %d GetProcAddress call(s), but only %d use a supported "
-            "literal module/symbol form" % (source_path, len(tokens), len(calls))
+            "literal module/symbol form" % (source_path, len(token_positions), len(calls))
         )
 
     records = []
@@ -242,7 +242,7 @@ def run_self_tests():
     # Literal text that merely spells a GetProcAddress call is not executable
     # code and must not enter the source inventory.
     string_decoy = r'''
-        const char* decoy = "GetProcAddress(fake, \\"StringDecoy\\");";
+        const char* decoy = "GetProcAddress(fake, symbolName);";
         const char character = 'x';
     '''
     if parse_dynamic_calls(string_decoy, "decoy.cpp"):
