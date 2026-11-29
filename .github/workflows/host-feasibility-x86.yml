@@ -36,8 +36,10 @@ jobs:
       - name: Verify Windows 8.1-compatible API import surface
         shell: pwsh
         run: |
+          python build\\verify_host_feasibility_imports.py --self-test
+          if ($LASTEXITCODE -ne 0) { throw 'PE import parser self-tests failed.' }
           python build\\verify_host_feasibility_imports.py build\\bin\\HostFeasibility.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) { throw 'PE import manifest audit failed.' }
       - name: Verify x86 PE32 and LARGE_ADDRESS_AWARE
         shell: pwsh
         run: |
