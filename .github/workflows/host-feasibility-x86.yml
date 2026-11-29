@@ -62,7 +62,9 @@ jobs:
           if ($guard.status -ne 'PASS') { throw 'Commit headroom guard decision tests must PASS.' }
           $metadataTest = @($vm.tests | Where-Object { $_.id -eq 'MEM-03' })[0]
           if ($metadataTest.status -ne 'PASS') { throw 'C++ heap allocation tracking self-test must PASS.' }
-          if (-not $metadataTest.detail.Contains('allocation_observed=yes') -or -not $metadataTest.detail.Contains('cleanup_restored_current_bytes_and_count=yes') -or -not $metadataTest.detail.Contains('cumulative_totals_advanced_exactly=yes')) { throw 'C++ heap tracker self-test did not verify exact allocation and cleanup deltas.' }
+          foreach ($proof in @('array_allocation_observed=yes','array_cleanup_restored=yes','vector_allocation_observed=yes','vector_cleanup_restored=yes','cumulative_totals_advanced_exactly=yes')) {
+            if (-not $metadataTest.detail.Contains($proof)) { throw "C++ heap tracker self-test missing proof: $proof" }
+          }
           $heap = $vm.cpp_heap_metadata
           if ($null -eq $heap -or $heap.known -ne $true) { throw 'C++ heap metadata snapshot missing.' }
           if ($heap.peak_requested_bytes -lt $heap.current_requested_bytes -or $heap.total_requested_bytes -lt $heap.current_requested_bytes -or $heap.total_allocation_count -lt $heap.current_allocation_count) { throw 'C++ heap metadata counters are internally inconsistent.' }
