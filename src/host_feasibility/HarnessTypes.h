@@ -40,5 +40,6 @@ const char* StatusName(TestStatus status);
 std::string JsonEscape(const std::string& value);
 std::string UtcTimestamp();
 bool CollectProbe(ProbeData& out, std::vector<TestResult>& results);
+bool RunVirtualMemoryTests(std::vector<TestResult>& results);
 bool WriteReports(const std::string& directory, const ProbeData& probe,
                   const std::vector<TestResult>& results, std::string& error);
