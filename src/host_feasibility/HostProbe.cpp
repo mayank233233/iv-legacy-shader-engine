@@ -24,6 +24,7 @@ static void AddResult(std::vector<TestResult>& results, const char* id,
                       const char* name, TestStatus status, const std::string& detail,
                       DWORD error = ERROR_SUCCESS) {
     TestResult r; r.id=id; r.name=name; r.status=status; r.detail=detail; r.win32_error=error;
+    FinishTestTiming(r);
     results.push_back(r);
 }
 
@@ -122,6 +123,7 @@ bool CollectProbe(ProbeData& out, std::vector<TestResult>& results) {
     GetSystemInfo(&out.process_info);
     GetNativeSystemInfo(&out.native_info);
 
+    BeginTestTiming();
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
     RtlGetVersionFn rtl = ntdll ? reinterpret_cast<RtlGetVersionFn>(
         GetProcAddress(ntdll, "RtlGetVersion")) : NULL;
@@ -141,9 +143,6 @@ bool CollectProbe(ProbeData& out, std::vector<TestResult>& results) {
         GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "IsWow64Process"));
     if (wow && wow(GetCurrentProcess(), &out.wow64)) out.wow64_known=true;
 
-    out.memory.dwLength=sizeof(out.memory);
-    out.memory_known = GlobalMemoryStatusEx(&out.memory) != FALSE;
-
     wchar_t path[MAX_PATH];
     DWORD path_len=GetModuleFileNameW(NULL,path,MAX_PATH);
     if (path_len && path_len < MAX_PATH) {
@@ -151,18 +150,23 @@ bool CollectProbe(ProbeData& out, std::vector<TestResult>& results) {
         if(n>1) { std::vector<char> b(n); WideCharToMultiByte(CP_UTF8,0,path,-1,&b[0],n,NULL,NULL); out.executable_path=&b[0]; }
     }
 
+    BeginTestTiming();
     bool pe=ReadOwnPe(out);
     AddResult(results,"P-PE","Executable PE identity",pe?TestStatus::Pass:TestStatus::Fail,
         pe ? (out.large_address_aware ? "PE32 I386; LARGE_ADDRESS_AWARE=1" :
                                       "PE32 I386; LARGE_ADDRESS_AWARE=0") :
              "Own executable is not a valid PE32 I386 image");
 
+    BeginTestTiming();
     SnapshotAddressSpace(out);
     AddResult(results,"P-VA","VirtualQuery address-space walk",
         out.va_complete?TestStatus::Pass:TestStatus::Fail,
         out.va_complete?"Completed process application-address range":"VirtualQuery walk failed",
         out.va_error);
 
+    BeginTestTiming();
+    out.memory.dwLength=sizeof(out.memory);
+    out.memory_known = GlobalMemoryStatusEx(&out.memory) != FALSE;
     if (out.memory_known) AddResult(results,"P-MEM","System memory counters",TestStatus::Pass,
         "GlobalMemoryStatusEx");
     else AddResult(results,"P-MEM","System memory counters",TestStatus::Fail,
