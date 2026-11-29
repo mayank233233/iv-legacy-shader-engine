@@ -66,13 +66,14 @@ jobs:
           if ($guard.status -ne 'PASS') { throw 'Commit headroom guard decision tests must PASS.' }
           $metadataTest = @($vm.tests | Where-Object { $_.id -eq 'MEM-03' })[0]
           if ($metadataTest.status -ne 'PASS') { throw 'C++ heap allocation tracking self-test must PASS.' }
-          foreach ($proof in @('array_allocation_observed=yes','array_cleanup_restored=yes','vector_allocation_observed=yes','vector_cleanup_restored=yes','cumulative_totals_advanced_exactly=yes')) {
+          foreach ($proof in @('array_allocation_observed=yes','array_cleanup_restored=yes','vector_allocation_observed=yes','vector_cleanup_restored=yes','string_allocation_observed=yes','string_cleanup_restored=yes','stream_allocation_observed=yes','stream_cleanup_restored=yes','cumulative_totals_advanced_exactly=yes')) {
             if (-not $metadataTest.detail.Contains($proof)) { throw "C++ heap tracker self-test missing proof: $proof" }
           }
           $heap = $vm.cpp_heap_metadata
           if ($null -eq $heap -or $heap.known -ne $true) { throw 'C++ heap metadata snapshot missing.' }
           if ($heap.peak_requested_bytes -lt $heap.current_requested_bytes -or $heap.total_requested_bytes -lt $heap.current_requested_bytes -or $heap.total_allocation_count -lt $heap.current_allocation_count) { throw 'C++ heap metadata counters are internally inconsistent.' }
           if ($heap.measurement_boundary -ne 'after_tests_before_report_serialization') { throw 'C++ heap metadata measurement boundary missing.' }
+          if ($heap.tracking_scope -notlike '*CppTrackingAllocator*') { throw 'C++ heap metadata scope does not identify the instrumented STL allocator.' }
           $vm02 = @($vm.tests | Where-Object { $_.id -eq 'VM-02' })[0]
           if ($null -eq $vm02.allocation_ledger -or $vm02.allocation_ledger.known -ne $true) { throw 'VM-02 structured allocation ledger missing.' }
           if ($vm02.status -eq 'PASS' -and ($vm02.allocation_ledger.reserved_bytes -ne 0 -or $vm02.allocation_ledger.committed_bytes -ne 0 -or $vm02.allocation_ledger.touched_bytes -ne 0 -or $vm02.allocation_ledger.touched_pages -ne 0 -or $vm02.allocation_ledger.outstanding_allocations -ne 0)) { throw 'VM-02 allocation ledger did not return to zero.' }
