@@ -20,7 +20,7 @@ ProbeData::ProbeData() : os_major(0), os_minor(0), os_build(0), os_platform(0),
     memory.dwLength = sizeof(memory);
 }
 
-static void AddResult(std::vector<TestResult>& results, const char* id,
+static void AddResult(TrackedVector<TestResult>& results, const char* id,
                       const char* name, TestStatus status, const std::string& detail,
                       DWORD error = ERROR_SUCCESS) {
     TestResult r; r.id=id; r.name=name; r.status=status; r.detail=detail; r.win32_error=error;
@@ -119,7 +119,7 @@ static void SnapshotAddressSpace(ProbeData& out) {
     out.va_complete = true;
 }
 
-bool CollectProbe(ProbeData& out, std::vector<TestResult>& results) {
+bool CollectProbe(ProbeData& out, TrackedVector<TestResult>& results) {
     GetSystemInfo(&out.process_info);
     GetNativeSystemInfo(&out.native_info);
 
@@ -147,7 +147,7 @@ bool CollectProbe(ProbeData& out, std::vector<TestResult>& results) {
     DWORD path_len=GetModuleFileNameW(NULL,path,MAX_PATH);
     if (path_len && path_len < MAX_PATH) {
         int n=WideCharToMultiByte(CP_UTF8,0,path,-1,NULL,0,NULL,NULL);
-        if(n>1) { std::vector<char> b(n); WideCharToMultiByte(CP_UTF8,0,path,-1,&b[0],n,NULL,NULL); out.executable_path=&b[0]; }
+        if(n>1) { TrackedVector<char> b(n); WideCharToMultiByte(CP_UTF8,0,path,-1,&b[0],n,NULL,NULL); out.executable_path=&b[0]; }
     }
 
     BeginTestTiming();
