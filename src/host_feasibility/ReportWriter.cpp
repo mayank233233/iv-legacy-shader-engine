@@ -38,10 +38,10 @@ static bool WriteAll(const std::string& dir,const ProbeData& p,
      <<"  \"timestamp_utc\":\""<<UtcTimestamp()<<"\",\n"
      <<"  \"overall\":\""<<overall<<"\",\n"
      <<"  \"executable_path\":\""<<JsonEscape(p.executable_path)<<"\",\n"
-     <<"  \"os\":{\"major\":"<<p.os_major<<",\"minor\":"<<p.os_minor<<",\"build\":"<<p.os_build<<"},\n"
+     <<"  \"os\":{\"major\":"<<p.os_major<<",\"minor\":"<<p.os_minor<<",\"build\":"<<p.os_build<<",\"service_pack_major\":"<<p.os_service_pack_major<<",\"service_pack_minor\":"<<p.os_service_pack_minor<<"},\n"
      <<"  \"process\":{\"architecture\":\"x86\",\"wow64_known\":"<<(p.wow64_known?"true":"false")
      <<",\"wow64\":"<<(p.wow64?"true":"false")<<",\"page_size\":"<<p.process_info.dwPageSize
-     <<",\"allocation_granularity\":"<<p.process_info.dwAllocationGranularity
+     <<",\"allocation_granularity\":"<<p.process_info.dwAllocationGranularity<<",\"process_processor_architecture\":"<<p.process_info.wProcessorArchitecture<<",\"native_processor_architecture\":"<<p.native_info.wProcessorArchitecture
      <<",\"min_address\":"<<reinterpret_cast<uintptr_t>(p.process_info.lpMinimumApplicationAddress)
      <<",\"max_address\":"<<reinterpret_cast<uintptr_t>(p.process_info.lpMaximumApplicationAddress)<<"},\n"
      <<"  \"pe\":{\"valid_pe32_i386\":"<<(p.pe_valid?"true":"false")<<",\"machine\":"<<p.pe_machine
