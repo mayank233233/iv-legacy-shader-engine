@@ -125,58 +125,107 @@ bool CaptureCppHeapSnapshot(CppHeapSnapshot& snapshot) {
 
 bool RunCppMetadataAccountingTest(std::vector<TestResult>& results) {
     BeginTestTiming();
-    const size_t kTestAllocationBytes = 8192;
-    CppHeapSnapshot before, afterAllocate, afterFree;
+    const size_t kArrayBytes = 8192;
+    const size_t kVectorElements = 4096;
+    CppHeapSnapshot before, afterArrayAllocate, afterArrayFree;
+    CppHeapSnapshot beforeVector, afterVectorAllocate, afterVectorFree;
     const bool beforeKnown = CaptureCppHeapSnapshot(before);
 
-    BYTE* block = beforeKnown ? new (std::nothrow) BYTE[kTestAllocationBytes] : NULL;
+    BYTE* block = beforeKnown ? new (std::nothrow) BYTE[kArrayBytes] : NULL;
     if (block) {
         volatile BYTE* touch = block;
         touch[0] = 0x5a;
-        touch[kTestAllocationBytes - 1] = 0xa5;
+        touch[kArrayBytes - 1] = 0xa5;
     }
-    const bool allocationObserved = block != NULL &&
-        CaptureCppHeapSnapshot(afterAllocate) &&
-        afterAllocate.current_requested_bytes == before.current_requested_bytes + kTestAllocationBytes &&
-        afterAllocate.current_allocation_count == before.current_allocation_count + 1 &&
-        afterAllocate.total_requested_bytes == before.total_requested_bytes + kTestAllocationBytes &&
-        afterAllocate.total_allocation_count == before.total_allocation_count + 1 &&
-        afterAllocate.peak_requested_bytes >= afterAllocate.current_requested_bytes;
+    const bool arrayObserved = block != NULL &&
+        CaptureCppHeapSnapshot(afterArrayAllocate) &&
+        afterArrayAllocate.current_requested_bytes == before.current_requested_bytes + kArrayBytes &&
+        afterArrayAllocate.current_allocation_count == before.current_allocation_count + 1 &&
+        afterArrayAllocate.total_requested_bytes == before.total_requested_bytes + kArrayBytes &&
+        afterArrayAllocate.total_allocation_count == before.total_allocation_count + 1 &&
+        afterArrayAllocate.peak_requested_bytes >= afterArrayAllocate.current_requested_bytes;
 
     delete[] block;
-    const bool afterKnown = CaptureCppHeapSnapshot(afterFree);
-    const bool cleanupRestored = beforeKnown && afterKnown &&
-        afterFree.current_requested_bytes == before.current_requested_bytes &&
-        afterFree.current_allocation_count == before.current_allocation_count;
-    const bool totalsAdvanced = allocationObserved &&
-        afterFree.total_requested_bytes == before.total_requested_bytes + kTestAllocationBytes &&
-        afterFree.total_allocation_count == before.total_allocation_count + 1 &&
-        afterFree.allocation_failures == before.allocation_failures;
+    const bool arrayFreeKnown = CaptureCppHeapSnapshot(afterArrayFree);
+    const bool arrayCleanupRestored = beforeKnown && arrayFreeKnown &&
+        afterArrayFree.current_requested_bytes == before.current_requested_bytes &&
+        afterArrayFree.current_allocation_count == before.current_allocation_count;
+
+    const bool vectorBeforeKnown = CaptureCppHeapSnapshot(beforeVector);
+    uint64_t vectorCapacityBytes = 0;
+    bool vectorObserved = false;
+    bool vectorAttempted = false;
+    try {
+        std::vector<BYTE> storage;
+        if (vectorBeforeKnown) {
+            vectorAttempted = true;
+            storage.reserve(kVectorElements);
+            storage.resize(kVectorElements);
+            if (!storage.empty()) {
+                storage[0] = 0x3c;
+                storage[storage.size() - 1] = 0xc3;
+            }
+            vectorCapacityBytes = static_cast<uint64_t>(storage.capacity()) * sizeof(BYTE);
+            vectorObserved = CaptureCppHeapSnapshot(afterVectorAllocate) &&
+                vectorCapacityBytes >= kVectorElements &&
+                afterVectorAllocate.current_requested_bytes ==
+                    beforeVector.current_requested_bytes + vectorCapacityBytes &&
+                afterVectorAllocate.current_allocation_count ==
+                    beforeVector.current_allocation_count + 1 &&
+                afterVectorAllocate.total_requested_bytes ==
+                    beforeVector.total_requested_bytes + vectorCapacityBytes &&
+                afterVectorAllocate.total_allocation_count ==
+                    beforeVector.total_allocation_count + 1 &&
+                afterVectorAllocate.peak_requested_bytes >= afterVectorAllocate.current_requested_bytes;
+        }
+    } catch (const std::bad_alloc&) {
+        vectorAttempted = true;
+    }
+    const bool vectorFreeKnown = CaptureCppHeapSnapshot(afterVectorFree);
+    const bool vectorCleanupRestored = vectorBeforeKnown && vectorFreeKnown &&
+        afterVectorFree.current_requested_bytes == beforeVector.current_requested_bytes &&
+        afterVectorFree.current_allocation_count == beforeVector.current_allocation_count;
+
+    const bool cumulativeTotalsExact = arrayObserved && vectorObserved &&
+        afterVectorFree.total_requested_bytes ==
+            before.total_requested_bytes + kArrayBytes + vectorCapacityBytes &&
+        afterVectorFree.total_allocation_count == before.total_allocation_count + 2 &&
+        afterVectorFree.allocation_failures == before.allocation_failures;
 
     TestResult result;
     result.id = "MEM-03";
     result.name = "C++ heap allocation tracking self-test";
-    if (!beforeKnown || !afterKnown) {
+    const bool snapshotsKnown = beforeKnown && arrayFreeKnown && vectorBeforeKnown && vectorFreeKnown;
+    const bool resourceAllocationFailed =
+        afterVectorFree.allocation_failures > before.allocation_failures;
+    if (!snapshotsKnown) {
         result.status = TestStatus::Fail;
-    } else if (!block && afterFree.allocation_failures > before.allocation_failures) {
+    } else if (resourceAllocationFailed && (!block || !vectorObserved)) {
         result.status = TestStatus::Skip;
     } else {
-        result.status = allocationObserved && cleanupRestored && totalsAdvanced
+        result.status = arrayObserved && arrayCleanupRestored && vectorObserved &&
+                        vectorCleanupRestored && cumulativeTotalsExact
             ? TestStatus::Pass : TestStatus::Fail;
     }
 
     std::ostringstream detail;
-    detail << "requested_test_bytes=" << kTestAllocationBytes
-           << "; allocation_observed=" << (allocationObserved ? "yes" : "no")
-           << "; cleanup_restored_current_bytes_and_count=" << (cleanupRestored ? "yes" : "no")
-           << "; cumulative_totals_advanced_exactly=" << (totalsAdvanced ? "yes" : "no")
+    detail << "array_new_bytes=" << kArrayBytes
+           << "; array_allocation_observed=" << (arrayObserved ? "yes" : "no")
+           << "; array_cleanup_restored=" << (arrayCleanupRestored ? "yes" : "no")
+           << "; vector_elements=" << kVectorElements
+           << "; vector_allocation_attempted=" << (vectorAttempted ? "yes" : "no")
+           << "; vector_capacity_bytes=" << vectorCapacityBytes
+           << "; vector_allocation_observed=" << (vectorObserved ? "yes" : "no")
+           << "; vector_cleanup_restored=" << (vectorCleanupRestored ? "yes" : "no")
+           << "; cumulative_totals_advanced_exactly=" << (cumulativeTotalsExact ? "yes" : "no")
            << "; before_current_bytes=" << before.current_requested_bytes
-           << "; after_allocate_current_bytes=" << afterAllocate.current_requested_bytes
-           << "; after_free_current_bytes=" << afterFree.current_requested_bytes
+           << "; after_array_allocate_current_bytes=" << afterArrayAllocate.current_requested_bytes
+           << "; after_array_free_current_bytes=" << afterArrayFree.current_requested_bytes
+           << "; after_vector_free_current_bytes=" << afterVectorFree.current_requested_bytes
            << "; before_current_allocations=" << before.current_allocation_count
-           << "; after_free_current_allocations=" << afterFree.current_allocation_count
-           << "; allocation_failures=" << afterFree.allocation_failures
-           << "; tracking_scope=global C++ new/new[] requested bytes; excludes malloc, HeapAlloc, VirtualAlloc, and report allocations made after the final snapshot";
+           << "; after_vector_free_current_allocations=" << afterVectorFree.current_allocation_count
+           << "; allocation_failures=" << afterVectorFree.allocation_failures
+           << "; tracking_scope=global C++ new/new[] requested bytes; covers STL vector allocations; excludes malloc, HeapAlloc, VirtualAlloc, and report allocations made after the final snapshot";
     result.detail = detail.str();
     result.win32_error = result.status == TestStatus::Fail ? ERROR_INVALID_DATA : ERROR_SUCCESS;
     FinishTestTiming(result);
