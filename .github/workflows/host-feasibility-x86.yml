@@ -77,7 +77,7 @@ jobs:
           }
           $apiErrorTest = @($vm.tests | Where-Object { $_.id -eq 'MEM-05' })[0]
           if ($apiErrorTest.status -ne 'PASS') { throw 'VM API error capture/recovery self-test must PASS.' }
-          foreach ($proof in @('invalid_release_error=87','expected_invalid_parameter_error=87','reservation_preserved_after_failed_release=yes','state_mismatch_mapped_to_invalid_data=yes','cleanup_release=success','free_after_cleanup=yes','ledger_zero=yes')) {
+          foreach ($proof in @('zero_size_virtualalloc_error=87','expected_zero_size_virtualalloc_error=87','zero_size_error_correct=yes','invalid_release_error=87','expected_invalid_parameter_error=87','reservation_preserved_after_failed_release=yes','state_mismatch_mapped_to_invalid_data=yes','cleanup_release=success','free_after_cleanup=yes','ledger_zero=yes')) {
             if (-not $apiErrorTest.detail.Contains($proof)) { throw "VM API error self-test missing proof: $proof" }
           }
           if ($apiErrorTest.allocation_ledger.known -ne $true -or $apiErrorTest.allocation_ledger.reserved_bytes -ne 0 -or $apiErrorTest.allocation_ledger.outstanding_allocations -ne 0) { throw 'VM API error test allocation ledger did not return to zero.' }
