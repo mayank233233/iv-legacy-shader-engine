@@ -4,7 +4,7 @@
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.1 architecture specification and design review
+**Current phase:** M0.2 host-feasibility gate definition; implementation and measurements pending
 
 ## Verified repository actions
 
@@ -102,3 +102,13 @@
 - Specified a manual-reset worker-quiescent event (reset before each stop request) and an auto-reset resume event (never manually reset between cycles).
 - This prevents a subsequent mutation from clearing a resume signal before the worker consumes it.
 - Updated the execution-gate and concurrency-review documents. This is a documentation-level correctness refinement; no event implementation or stress test has run.
+
+
+## M0.2 host-feasibility gate — 2026-11-29
+
+- Added `M0.2-HOST-FEASIBILITY-GATE.md` as the next engineering gate before a general memory-manager implementation.
+- Defined staged checks for the exact x86 process VA envelope, fragmentation, backing-memory accounting, SRWLOCK/event stress, Interlocked code generation, and a minimal end-to-end guest-memory prototype.
+- Added explicit stop/go criteria. M1 implementation is authorized by the engineering plan only after the host feasibility gates pass; a failed gate is a valid stop decision.
+- Defined a 30-FPS measurement contract: sustained frame-time and percentile reporting in repeatable gameplay. Low resolution alone is not treated as a solution to CPU, API, memory, or graphics bottlenecks.
+- Current host VA measurements, harness, stress tests, memory measurements, DBT, loader, API layer, graphics path, GTA V launch, and 30-FPS result remain absent.
+- This change is documentation only. No code was implemented and no tests were run.
