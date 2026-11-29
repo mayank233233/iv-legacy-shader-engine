@@ -4,7 +4,7 @@
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.2-H read-only probe plus bounded VM-01–VM-05 slices implemented; CI-validated on GitHub Windows runners; target-host execution pending
+**Current phase:** M0.2-H read-only probe plus bounded VM-01–VM-05 slices implemented; JSON/text report parity CI-validated; target-host execution pending
 
 ## Verified repository actions
 
@@ -26,6 +26,7 @@
 - VM-01A/B/C, VM-02, VM-03, VM-04, and VM-05 expose structured logical allocation ledgers in JSON; successful/skipped tests require all ledger counters to return to zero. VM-02 and VM-05 track commit/touch details; VM-03 tracks each of its 256 reservations.
 - The current maximum test-owned VA remains below the 32-MiB design cap; maximum committed/touched memory remains 4 MiB. Tests are opt-in; default invocation is read-only.
 - The current ledger covers all VM-01 through VM-05 virtual-memory reservations and commit/touch counters, but not harness metadata allocations. Synchronization/event/shutdown and Interlocked/CPU tests remain unimplemented.
+- The text report now preserves the JSON report's run metadata, OS/process/PE identity, system-memory counters, address-space aggregates, per-test details/errors, and structured allocation ledgers.
 - GitHub Actions run `46248716998` completed successfully on 2026-11-29 for the guarded VM-02 commit/touch lifecycle, structured zeroed allocation ledger, three VM-04 repeatability cycles, and existing probe/VM checks.
 - GitHub Actions run `46248804705` completed successfully for VM-05 small-block page backing: four separated 4-KiB pages committed by one-byte requests, reserved gaps verified, and all VM-05 ledger counters returned to zero.
 - Final combined harness CI run `46248886328` passed on commit `d21256a2043f881cfbead7a0b327e3502481fb98`. It validated VM-02 through VM-05, including full-arena cleanup, the 68-MiB threshold, the zeroed VM-02/VM-05 ledgers, three repeatability cycles, and the VM-05 page-backing check.
@@ -48,7 +49,7 @@
 - Target-host process/VA measurements: NOT COLLECTED.
 - Available-commit stop threshold: IMPLEMENTED for VM-02 (64-MiB headroom plus 4-MiB request); MEM-02 decision logic PASS in CI (`46249127514`).
 - Structured logical allocation ledger: IMPLEMENTED for all VM-01–VM-05 allocations; CI PASS; harness metadata accounting remains pending.
-- Run-level report timing: IMPLEMENTED for UTC start/end and elapsed milliseconds; JSON/text output and CI validation PASS (`46249646240`). Per-test timing and full JSON/text semantic parity remain pending.
+- Run-level report timing: IMPLEMENTED for UTC start/end and elapsed milliseconds; CI PASS (`46249646240`). Full JSON/text semantic parity: IMPLEMENTED; both `--vm-test` and `--probe` reports passed field-by-field parity checks in run `46250195448` on commit `4c3ecaf38a40a8729c0864b8697765f009679ed1`. Per-test timing remains pending.
 - Commit-budget decision logic: IMPLEMENTED and unit-tested for unknown, below-threshold, exact-threshold, and above-threshold inputs; CI PASS.
 - VM small-block backing and three repeatability cycles: IMPLEMENTED; CI PASS.
 - SRWLOCK/event/shutdown tests: NOT IMPLEMENTED.
@@ -58,9 +59,9 @@
 
 ## Next engineering actions
 
-1. Add accounting for harness metadata allocations and strengthen rollback/error-code reporting.
-2. Harden report integrity: per-test timing, structured measurements beyond the ledger, and consistent JSON/text rendering.
-3. Implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests only after the memory slice is stable.
+1. Add per-test timing (UTC start/end and monotonic elapsed milliseconds) without misrepresenting time spent in report serialization.
+2. Add explicit accounting for C++ metadata/container allocations, clearly separated from VirtualAlloc-owned VA/commit ledgers.
+3. Strengthen rollback/error-code reporting and then implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests.
 4. Run the harness on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
 
 ## Integrity rules
