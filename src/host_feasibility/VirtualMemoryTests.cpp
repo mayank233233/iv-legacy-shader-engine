@@ -475,6 +475,7 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
         DWORD cleanupError = ERROR_SUCCESS;
         for (size_t i = 0; i < kFragmentBlocks; ++i) {
             void* expected = reinterpret_cast<void*>(arenaBase + i * kFragmentBlock);
+            SetLastError(ERROR_SUCCESS);
             blocks[i] = VirtualAlloc(expected, kFragmentBlock, MEM_RESERVE, PAGE_NOACCESS);
             if (blocks[i] != expected) {
                 reserveError = blocks[i] ? ERROR_INVALID_ADDRESS : CaptureApiError();
@@ -517,12 +518,14 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
         } else {
             size_t releasedAlternating = 0;
             for (size_t i = 0; i < kFragmentBlocks; i += 2) {
-                if (ReleaseRegion(blocks[i])) {
+                DWORD alternatingReleaseError = ERROR_SUCCESS;
+                if (ReleaseRegion(blocks[i], &alternatingReleaseError)) {
                     blocks[i] = NULL;
                     fragLedger.OnRelease(kFragmentBlock);
                     ++releasedAlternating;
                 } else {
                     cleanupOk = false;
+                    KeepFirstError(cleanupError, alternatingReleaseError);
                 }
             }
 
