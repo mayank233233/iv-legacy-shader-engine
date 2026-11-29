@@ -64,7 +64,7 @@ jobs:
           $driftOutput = & python $checker $binary 2>&1
           $driftExit = $LASTEXITCODE
           if ($driftExit -eq 0) { throw 'Import auditor accepted a deliberately unreviewed API.' }
-          if (($driftOutput -join "`n") -notmatch 'missing KERNEL32\.DLL imports: UnreviewedSentinelApi') {
+          if (($driftOutput -join "`n").Contains('missing KERNEL32.DLL imports: UnreviewedSentinelApi') -ne $true) {
             throw "Import auditor failed for the wrong reason: `n$($driftOutput -join "`n")"
           }
 
