@@ -4,7 +4,7 @@
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.2-H read-only probe vertical slice implemented; build/CI and target-host execution pending
+**Current phase:** M0.2-H read-only probe vertical slice implemented and CI-validated; target-host execution pending
 
 ## Verified repository actions
 
@@ -19,7 +19,7 @@
 - M0.2 host-feasibility stop/go criteria are documented in `M0.2-HOST-FEASIBILITY-GATE.md`.
 - M0.2-H design is documented. A first read-only source slice now exists under `src/host_feasibility/`, with dedicated build/run scripts under `build/`.
 - Implemented in this slice: shared result structures, CLI validation, RtlGetVersion OS identity, process/native `SYSTEM_INFO`, WOW64 query, PE32/I386 and actual LAA-bit inspection, `VirtualQuery` range aggregation, and JSON/text report output.
-- Added an isolated Windows x86 CI workflow that compiles the harness, checks PE32/I386/LAA, and validates safe CLI behavior. CI has not yet run for this change.
+- Added an isolated Windows x86 CI workflow. Run `46243578001` completed successfully on 2026-11-29: x86 compilation, PE32/I386/LAA verification, help/unknown-option exit behavior, actual read-only probe execution, and JSON schema/runtime self-checks all passed on the GitHub Windows runner.
 - The harness is specified as an independent Win32/x86 executable, built with `/LARGEADDRESSAWARE` and independently checking its own PE header.
 - Default invocation is read-only. Allocation, memory-touch, fragmentation, and synchronization tests are opt-in and bounded.
 - The design distinguishes process VA, reserved VA, committed/private bytes, working set, system commit, and harness-owned logical allocation counts.
@@ -36,9 +36,9 @@
 
 ## Evidence state
 
-- Read-only probe source: IMPLEMENTED (not yet compiled or executed).
+- Read-only probe source: IMPLEMENTED; x86 CI compile and synthetic runtime validation: PASS (GitHub Windows runner, run `46243578001`).
 - Bounded VM, fragmentation, memory-accounting, concurrency, and atomic test modules: NOT IMPLEMENTED.
-- Harness build: NOT BUILT.
+- Harness build: CI BUILD PASS (GitHub Windows runner); not yet built on target Windows 8.1 x86 PC.
 - Target-host process/VA measurements: NOT COLLECTED.
 - Allocation/fragmentation tests: NOT RUN.
 - Memory-accounting tests: NOT RUN.
@@ -49,11 +49,11 @@
 
 ## Next engineering actions
 
-1. Compile the current read-only probe in the new x86 CI workflow and fix all compiler/PE/report issues.
+1. Review the CI-generated JSON/text report behavior and harden error handling/edge cases.
 2. Add bounded reserve/commit/decommit/release and fragmentation tests with verified cleanup.
 3. Add process/system memory accounting and conservative page-touch tests.
 4. Add SRWLOCK/event/shutdown/failure-injection and atomic tests.
-5. Add synthetic report validation; do not mislabel CI as target-host evidence.
+5. Extend synthetic validation for each new test module; CI results remain distinct from target-host evidence.
 6. Run the executable on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
 
 ## Integrity rules
