@@ -96,3 +96,12 @@ The profile uses 48-bit canonical addressing and the lower canonical half as the
 Microsoft's documented one-shot guard-page behavior is now recorded in [M0.1-G Guest Memory Fault Contract](M0.1-G-GUEST-MEMORY-FAULT-CONTRACT.md): the first qualifying access raises `STATUS_GUARD_PAGE_VIOLATION` and clears `PAGE_GUARD`; subsequent access follows the underlying protection unless the guest re-establishes the guard bit.
 
 **Status:** Semantics documented; implementation and guest exception tests pending.
+
+
+## M0.1-D Windows execution gate
+
+The candidate exclusive gate and safe-point protocol are recorded in [M0.1-D Execution Gate and Safe-Point Protocol](M0.1-D-EXECUTION-GATE-AND-SAFEPOINT.md).
+
+**Selection:** Windows SRWLOCK in exclusive mode, supported by the Windows Vista+ API baseline and therefore available on Windows 8.1. The protocol accounts for non-recursion and no fairness/FIFO guarantee by using a serialized mutation coordinator, stop-request flag, quiescent/resume events, and bounded translated blocks.
+
+**Status:** API choice documented; actual x86 SDK/compiler and runtime stress verification pending. No implementation or tests.
