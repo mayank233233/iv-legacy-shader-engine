@@ -160,7 +160,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path build\full-output | Out-Null
-          & build\bin\HostFeasibility.exe --vm-test --sync-test --output build\full-output
+          & build\bin\HostFeasibility.exe --all --output build\full-output
           $fullExit = $LASTEXITCODE
           if (-not (Test-Path build\full-output\HostFeasibilityReport.json)) { throw "Complete suite failed with exit code $fullExit and produced no JSON report." }
           $full = Get-Content build\full-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
