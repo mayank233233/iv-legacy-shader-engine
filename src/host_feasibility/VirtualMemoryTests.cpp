@@ -911,6 +911,21 @@ bool RunVmApiErrorSelfTest(TrackedVector<TestResult>& results) {
     const bool zeroSizeErrorCorrect = !zeroSizeUnexpectedlySucceeded &&
         zeroSizeAllocError == ERROR_INVALID_PARAMETER && zeroSizeCleanup;
 
+    if (!zeroSizeErrorCorrect) {
+        TrackedOStringStream detail;
+        detail << "zero_size_virtualalloc_error=" << zeroSizeAllocError
+               << "; expected_zero_size_virtualalloc_error=" << ERROR_INVALID_PARAMETER
+               << "; zero_size_error_correct=no"
+               << "; zero_size_unexpectedly_succeeded=" << (zeroSizeUnexpectedlySucceeded ? "yes" : "no")
+               << "; zero_size_cleanup=" << (zeroSizeCleanup ? "success" : "failed")
+               << "; ledger_zero=" << (ledger.IsZero() ? "yes" : "no");
+        Record(results, "MEM-05", "VM API error capture and recovery self-test",
+               TestStatus::Fail, detail.str(),
+               zeroSizeAllocError == ERROR_SUCCESS ? ERROR_INVALID_DATA : zeroSizeAllocError);
+        AttachLedger(results.back(), ledger);
+        return false;
+    }
+
     SetLastError(ERROR_SUCCESS);
     void* base = VirtualAlloc(NULL, reserveBytes, MEM_RESERVE, PAGE_NOACCESS);
     if (!base) {
