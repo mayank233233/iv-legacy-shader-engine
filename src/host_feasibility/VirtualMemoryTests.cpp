@@ -489,5 +489,128 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
                cycleStatus == TestStatus::Fail ? GetLastError() : ERROR_SUCCESS);
     }
 
+    // VM-05: commit one byte in four separated pages to verify page-granular backing
+    // and that intervening pages remain reserved. Total committed memory is <= 4 pages.
+    {
+        SYSTEM_INFO smallInfo;
+        GetSystemInfo(&smallInfo);
+        const SIZE_T smallReserve = 64 * kKiB;
+        const SIZE_T page = smallInfo.dwPageSize;
+        const size_t slots = 4;
+        const SIZE_T lastPageEnd = (2 * (slots - 1) + 1) * page;
+        LogicalLedger smallLedger;
+        bool resourceSkip = false;
+        bool smallPass = false;
+        bool cleanup = true;
+        std::ostringstream detail;
+        detail << "reservation_bytes=" << smallReserve << "; requested_commit_bytes_per_slot=1"
+               << "; slots=" << slots << "; page_size=" << page;
+        if (page == 0 || lastPageEnd > smallReserve) {
+            resourceSkip = true;
+            detail << "; result=SKIP(page geometry exceeds 64-KiB reservation)";
+        } else {
+            void* base = VirtualAlloc(NULL, smallReserve, MEM_RESERVE, PAGE_NOACCESS);
+            if (!base) {
+                resourceSkip = true;
+                detail << "; result=SKIP(reserve_error:" << GetLastError() << ")";
+            } else {
+                smallLedger.reservedBytes = smallReserve;
+                smallLedger.outstandingAllocations = 1;
+                MEMORYSTATUSEX budget;
+                ZeroMemory(&budget, sizeof(budget));
+                budget.dwLength = sizeof(budget);
+                const ULONGLONG minimum = 64ull * 1024ull * 1024ull + slots * page;
+                const bool budgetKnown = GlobalMemoryStatusEx(&budget) != FALSE;
+                const bool enoughBudget = budgetKnown && budget.ullAvailPageFile >= minimum;
+                bool committedSlots[4] = { false, false, false, false };
+                if (!enoughBudget) {
+                    resourceSkip = true;
+                    detail << "; result=SKIP(commit budget unavailable)"
+                           << "; available_pagefile_bytes=" << (budgetKnown ? budget.ullAvailPageFile : 0)
+                           << "; required_minimum_bytes=" << minimum;
+                } else {
+                    for (size_t i = 0; i < slots; ++i) {
+                        const SIZE_T offset = (2 * i) * page;
+                        void* address = static_cast<BYTE*>(base) + offset;
+                        void* committed = VirtualAlloc(address, 1, MEM_COMMIT, PAGE_READWRITE);
+                        if (committed != address) {
+                            detail << "; slot" << i << "=COMMIT_FAILED(error:" << GetLastError() << ")";
+                            if (committed) ReleaseRegion(committed);
+                            resourceSkip = true;
+                            break;
+                        }
+                        committedSlots[i] = true;
+                        smallLedger.committedBytes += page;
+                        volatile BYTE* touch = static_cast<volatile BYTE*>(committed);
+                        *touch = static_cast<BYTE>(i + 1);
+                        smallLedger.touchedBytes += page;
+                        ++smallLedger.touchedPages;
+                    }
+                    if (!resourceSkip) {
+                        bool committedVerified = true;
+                        bool gapsReserved = true;
+                        for (size_t i = 0; i < slots; ++i) {
+                            const SIZE_T offset = (2 * i) * page;
+                            MEMORY_BASIC_INFORMATION mbi;
+                            if (VirtualQuery(static_cast<BYTE*>(base) + offset, &mbi, sizeof(mbi)) != sizeof(mbi) ||
+                                mbi.State != MEM_COMMIT || mbi.RegionSize != page) committedVerified = false;
+                            if (i + 1 < slots &&
+                                !QueryState(static_cast<BYTE*>(base) + (2 * i + 1) * page, MEM_RESERVE))
+                                gapsReserved = false;
+                        }
+                        smallPass = committedVerified && gapsReserved;
+                        detail << "; committed_pages_verified=" << (committedVerified ? "yes" : "no")
+                               << "; intervening_pages_reserved=" << (gapsReserved ? "yes" : "no");
+                    }
+                }
+
+                for (size_t i = 0; i < slots; ++i) {
+                    if (!committedSlots[i]) continue;
+                    const SIZE_T offset = (2 * i) * page;
+                    if (VirtualFree(static_cast<BYTE*>(base) + offset, page, MEM_DECOMMIT)) {
+                        smallLedger.committedBytes -= page;
+                        smallLedger.touchedBytes -= page;
+                        --smallLedger.touchedPages;
+                    } else {
+                        cleanup = false;
+                    }
+                }
+                const bool released = ReleaseRegion(base);
+                if (released) {
+                    smallLedger.reservedBytes = 0;
+                    smallLedger.committedBytes = 0;
+                    smallLedger.touchedBytes = 0;
+                    smallLedger.touchedPages = 0;
+                    smallLedger.outstandingAllocations = 0;
+                } else {
+                    cleanup = false;
+                }
+                const bool freeAfter = released && QueryState(base, MEM_FREE);
+                const bool ledgerZero = smallLedger.IsZero();
+                cleanup = cleanup && freeAfter && ledgerZero;
+                smallPass = smallPass && cleanup;
+                detail << "; release=" << (released ? "success" : "failed")
+                       << "; free_after_release=" << (freeAfter ? "yes" : "no")
+                       << "; ledger_zero=" << (ledgerZero ? "yes" : "no")
+                       << "; ledger_reserved_bytes=" << smallLedger.reservedBytes
+                       << "; ledger_committed_bytes=" << smallLedger.committedBytes
+                       << "; ledger_touched_bytes=" << smallLedger.touchedBytes
+                       << "; ledger_touched_pages=" << smallLedger.touchedPages
+                       << "; ledger_outstanding_allocations=" << smallLedger.outstandingAllocations;
+            }
+        }
+        const TestStatus status = smallPass ? TestStatus::Pass :
+            (resourceSkip && cleanup ? TestStatus::Skip : TestStatus::Fail);
+        Record(results, "VM-05", "Small-block page-granularity backing",
+               status, detail.str(), status == TestStatus::Fail ? GetLastError() : ERROR_SUCCESS);
+        TestResult& smallResult = results.back();
+        smallResult.ledger_known = true;
+        smallResult.ledger_reserved_bytes = smallLedger.reservedBytes;
+        smallResult.ledger_committed_bytes = smallLedger.committedBytes;
+        smallResult.ledger_touched_bytes = smallLedger.touchedBytes;
+        smallResult.ledger_touched_pages = smallLedger.touchedPages;
+        smallResult.ledger_outstanding_allocations = smallLedger.outstandingAllocations;
+    }
+
     return cleanupOk;
 }
