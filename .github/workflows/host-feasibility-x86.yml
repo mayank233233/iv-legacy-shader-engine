@@ -142,7 +142,7 @@ jobs:
           }
           $atomic = @($sync.tests | Where-Object { $_.id -eq 'ATOM-01' })[0]
           if ($atomic.status -ne 'PASS' -and $atomic.status -ne 'SKIP') { throw 'ATOM-01 must PASS or safely SKIP when CMPXCHG8B is unavailable.' }
-          foreach ($proof in @('cas32_pass=yes','workers_completed=2','all_threads_joined=yes','explicit_x86_cas64_intrinsic_used=yes')) {
+          foreach ($proof in @('cas32_pass=yes','workers_completed=2','all_threads_joined=yes','explicit_x86_cas64_intrinsic_used=yes','emitted_x86_cas64_instruction=verified_by_CI_dumpbin')) {
             if (-not $atomic.detail.Contains($proof)) { throw "ATOM-01 missing proof: $proof" }
           }
           if ($atomic.status -eq 'PASS' -and (-not $atomic.detail.Contains('cmpxchg8b_supported=yes') -or -not $atomic.detail.Contains('cas64_pass=yes'))) { throw '64-bit atomic test passed without CMPXCHG8B and CAS evidence.' }
