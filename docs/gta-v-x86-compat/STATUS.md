@@ -49,7 +49,7 @@
 - Target-host process/VA measurements: NOT COLLECTED.
 - Available-commit stop threshold: IMPLEMENTED for VM-02 (64-MiB headroom plus 4-MiB request); MEM-02 decision logic PASS in CI (`46249127514`).
 - Structured logical allocation ledger: IMPLEMENTED for all VM-01–VM-05 allocations; CI PASS; harness metadata accounting remains pending.
-- Run-level report timing: IMPLEMENTED for UTC start/end and elapsed milliseconds; CI PASS (`46249646240`). Full JSON/text semantic parity: IMPLEMENTED; both `--vm-test` and `--probe` reports passed field-by-field parity checks in run `46250195448` on commit `4c3ecaf38a40a8729c0864b8697765f009679ed1`. Per-test timing remains pending.
+- Run-level report timing: IMPLEMENTED for UTC start/end and elapsed milliseconds; CI PASS (`46249646240`). Per-test UTC start/end and monotonic QPC elapsed milliseconds: IMPLEMENTED for probe and VM test records. Full JSON/text semantic parity, including timing and allocation ledgers, passed for both `--vm-test` and `--probe` in run `46250502344` on commit `65921c44ebb49337feda5dc2a4e94b342f46097b`.
 - Commit-budget decision logic: IMPLEMENTED and unit-tested for unknown, below-threshold, exact-threshold, and above-threshold inputs; CI PASS.
 - VM small-block backing and three repeatability cycles: IMPLEMENTED; CI PASS.
 - SRWLOCK/event/shutdown tests: NOT IMPLEMENTED.
@@ -59,9 +59,9 @@
 
 ## Next engineering actions
 
-1. Add per-test timing (UTC start/end and monotonic elapsed milliseconds) without misrepresenting time spent in report serialization.
-2. Add explicit accounting for C++ metadata/container allocations, clearly separated from VirtualAlloc-owned VA/commit ledgers.
-3. Strengthen rollback/error-code reporting and then implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests.
+1. Add explicit accounting for C++ metadata/container allocations, clearly separated from VirtualAlloc-owned VA/commit ledgers.
+2. Strengthen rollback/error-code reporting and audit the timer boundaries for summary-only result rows.
+3. Implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests.
 4. Run the harness on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
 
 ## Integrity rules
