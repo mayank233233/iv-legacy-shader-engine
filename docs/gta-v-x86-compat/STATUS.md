@@ -4,7 +4,7 @@
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.2-H host probe, bounded VM-01–VM-05 tests, scoped C++ heap metadata, VM API error-injection, SRWLOCK/event/shutdown tests, Interlocked/CPUID/disassembly validation, report parity and rollback-protected pair publication, static PE import audit, dynamic `GetProcAddress` source inventory, and runtime deployment checks implemented and CI-validated; target-host execution pending
+**Current phase:** M0.2-H host probe, bounded VM-01–VM-05 tests, scoped C++ heap metadata, VM API error-injection, SRWLOCK/event/shutdown tests, Interlocked/CPUID/disassembly validation, report parity and rollback-protected pair publication, static PE import audit, dynamic `GetProcAddress` source inventory, and runtime deployment checks implemented and CI-validated; target-host execution pending. M0.3 30-FPS feasibility research documented; research-only, no implementation authorised
 
 ## Verified repository actions
 
@@ -62,6 +62,14 @@
 - Intel GMA 3100 integrated graphics.
 - These constraints make a complete GTA V compatibility solution highly speculative; passing host memory tests would establish only a limited prerequisite.
 
+## M0.3 feasibility research
+
+- Research document: [M0.3 — 30 FPS Feasibility Research](M0.3-30FPS-FEASIBILITY-RESEARCH.md). This is a research-only milestone; no runtime, renderer, game files, or shared implementation code were changed.
+- Rockstar's published GTA V Legacy minimum is Windows 10 64-bit, Intel Core 2 Quad Q6600 (4 CPUs), 4 GB RAM, and a GeForce 9800 GT / Radeon HD 4870 class GPU (DirectX 10/10.1/11). This target PC is below those published minimums in OS, CPU core count, memory, and graphics capability ([Rockstar requirements](https://support.rockstargames.com/articles/lMQXeP2Z1mN3g9oZiBZFR/grand-theft-auto-v-pc-system-requirements)).
+- Intel documents GMA 3100 as DirectX 9.0c / Shader Model 2.0-class graphics; it does not meet the published DX10/10.1/11 GPU class ([Intel G31 specifications](https://www.intel.com/Assets/PDF/prodspec/DG31PR-tps.pdf), [Microsoft feature-level table](https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-downlevel-intro)).
+- No defensible local FPS estimate exists because there is no x64 execution path, Win64 API coverage, graphics path, game launch, or target gameplay benchmark. 30 FPS at 640×400 remains an aspiration, not a forecast. Remote rendering is a separate mode and must not be reported as local performance.
+- M0.3 authorises no renderer, optimisation layer, broad x64 translation, or M1 work. The actual Windows 8.1 x86 M0.2 target-host report remains the immediate stop/go dependency.
+
 ## Evidence state
 
 - Read-only process/OS/PE/VA probe: IMPLEMENTED; latest hosted x86 CI PASS (run 46260589926, #152); target Windows 8.1 x86 measurements NOT COLLECTED.
@@ -81,7 +89,7 @@
 
 ## Next engineering actions
 
-1. On the actual Windows 8.1 x86 PC, download artifact 15310420048 from [Actions run 46260589926](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/46260310961), then follow docs/gta-v-x86-compat/M0.2-H-TARGET-HOST-RUNBOOK.md: run --probe first and --all second. Preserve the original JSON and text reports.
+1. On the actual Windows 8.1 x86 PC, download artifact 15310420048 from [Actions run 46260589926](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/46260589926), then follow docs/gta-v-x86-compat/M0.2-H-TARGET-HOST-RUNBOOK.md: run --probe first and --all second. Preserve the original JSON and text reports.
 2. Review target-host VA range/largest-free-region data, VM-02 commit guard outcome, memory snapshots, C++ requested-payload counters, E5200 CMPXCHG8B support, synchronization outcomes, complete-suite coverage, and zeroed cleanup ledgers.
 3. Do not start the M1 guest-memory prototype until the actual target-host report satisfies the M0.2 stop/go gate. Keep hosted CI and target-host evidence separate.
 
