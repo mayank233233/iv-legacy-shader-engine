@@ -3,8 +3,8 @@
 #include <vector>
 
 static void Usage() {
-    std::cout << "HostFeasibility.exe [--probe] [--vm-test] [--sync-test] [--all] [--output <directory>] [--help]\n"
-              << "Default: read-only process/OS/VA probe. --vm-test enables bounded VM tests; --sync-test enables bounded thread/atomic tests; --all runs both test suites.\n";
+    std::cout << "HostFeasibility.exe [--probe] [--vm-test] [--sync-test] [--all] [--report-self-test] [--output <directory>] [--help]\n"
+              << "Default: read-only process/OS/VA probe. --vm-test enables bounded VM tests; --sync-test enables bounded thread/atomic tests; --all runs both test suites. --report-self-test verifies staged report publication and rollback.\n";
 }
 
 int main(int argc, char** argv) {
@@ -13,6 +13,7 @@ int main(int argc, char** argv) {
     bool vmTest = false;
     bool syncTest = false;
     bool allTests = false;
+    bool reportSelfTest = false;
 
     for (int i = 1; i < argc; ++i) {
         const TrackedString arg = argv[i];
@@ -26,6 +27,8 @@ int main(int argc, char** argv) {
             syncTest = true;
         } else if (arg == "--all") {
             allTests = true;
+        } else if (arg == "--report-self-test") {
+            reportSelfTest = true;
         } else if (arg == "--output") {
             if (i + 1 >= argc || argv[i + 1][0] == '-') {
                 std::cerr << "ERROR: --output requires a directory.\n";
@@ -41,6 +44,21 @@ int main(int argc, char** argv) {
 
     if (help) {
         Usage();
+        return 0;
+    }
+
+    if (reportSelfTest) {
+        if (vmTest || syncTest || allTests || output != ".") {
+            std::cerr << "ERROR: --report-self-test must run by itself.\\n";
+            return 2;
+        }
+        TrackedString reportError;
+        if (!RunReportPublicationSelfTest(reportError)) {
+            std::cerr << "FAIL: report-pair publication/rollback self-test: "
+                      << reportError << "\\n";
+            return 1;
+        }
+        std::cout << "PASS: staged report-pair publication, rollback after injected second-file failure, and replacement commit.\\n";
         return 0;
     }
 
