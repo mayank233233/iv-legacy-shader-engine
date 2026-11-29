@@ -220,11 +220,17 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
         }
         probeLedger.OnReserve(requested);
         const bool aligned = (reinterpret_cast<uintptr_t>(base) % 65536u) == 0;
-        const bool reserved = QueryState(base, MEM_RESERVE);
-        const bool released = ReleaseRegion(base);
+        DWORD reservedError = ERROR_SUCCESS, releaseError = ERROR_SUCCESS;
+        DWORD freeQueryError = ERROR_SUCCESS;
+        const bool reserved = QueryState(base, MEM_RESERVE, &reservedError);
+        const bool released = ReleaseRegion(base, &releaseError);
         if (released) probeLedger.OnRelease(requested);
-        const bool freeAfter = released && QueryState(base, MEM_FREE);
+        const bool freeAfter = released && QueryState(base, MEM_FREE, &freeQueryError);
         const bool pass = aligned && reserved && released && freeAfter;
+        DWORD failureError = aligned ? ERROR_SUCCESS : ERROR_INVALID_ADDRESS;
+        if (!reserved) KeepFirstError(failureError, reservedError);
+        if (!released) KeepFirstError(failureError, releaseError);
+        if (!freeAfter) KeepFirstError(failureError, freeQueryError);
         TrackedOStringStream d;
         d << "requested=" << requested << "; returned_base=0x" << std::hex
           << reinterpret_cast<uintptr_t>(base) << std::dec
@@ -234,7 +240,8 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
           << "; state_free_after_release=" << (freeAfter ? "yes" : "no");
         Record(results, i == 0 ? "VM-01A" : (i == 1 ? "VM-01B" : "VM-01C"),
                "Reserve/release size probe", pass ? TestStatus::Pass : TestStatus::Fail,
-               d.str(), pass ? ERROR_SUCCESS : GetLastError());
+               d.str(), pass ? ERROR_SUCCESS :
+                   (failureError == ERROR_SUCCESS ? ERROR_INVALID_DATA : failureError));
         AttachLedger(results.back(), probeLedger);
         if (!released) cleanupOk = false;
     }
@@ -269,10 +276,12 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
     MemorySnapshot memReserved, memBeforeCommit, memTouched, memDecommitted, memReleased;
     LogicalLedger ledger;
 
+    SetLastError(ERROR_SUCCESS);
     void* region = VirtualAlloc(NULL, kMaxCommitted, MEM_RESERVE, PAGE_NOACCESS);
     if (!region) {
+        const DWORD reserveError = CaptureApiError();
         Record(results, "VM-02", "Commit/touch/decommit lifecycle", TestStatus::Skip,
-               "Could not reserve 4-MiB test region; phase safely skipped.", GetLastError());
+               "Could not reserve 4-MiB test region; phase safely skipped.", reserveError);
     } else {
         ledger.OnReserve(kMaxCommitted);
         memReserved = CaptureMemory();
@@ -282,7 +291,8 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
         const ULONGLONG available = budgetKnown ? memBeforeCommit.availablePageFile : 0;
         if (!HasCommitHeadroom(budgetKnown, available, kMaxCommitted, kCommitHeadroomBytes)) {
             const DWORD budgetError = budgetKnown ? ERROR_NOT_ENOUGH_MEMORY : ERROR_NOT_SUPPORTED;
-            const bool released = ReleaseRegion(region);
+            DWORD releaseError = ERROR_SUCCESS;
+            const bool released = ReleaseRegion(region, &releaseError);
             if (released) {
                 ledger.OnRelease(kMaxCommitted);
             } else {
@@ -299,12 +309,14 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
               << "; ledger_zero=" << (ledger.IsZero() ? "yes" : "no");
             Record(results, "VM-02", "Commit/touch/decommit lifecycle",
                    released ? TestStatus::Skip : TestStatus::Fail, d.str(),
-                   released ? budgetError : GetLastError());
+                   released ? budgetError : releaseError);
         } else {
+            SetLastError(ERROR_SUCCESS);
             void* committed = VirtualAlloc(region, kMaxCommitted, MEM_COMMIT, PAGE_READWRITE);
             if (!committed) {
-                const DWORD e = GetLastError();
-                const bool released = ReleaseRegion(region);
+                const DWORD commitError = CaptureApiError();
+                DWORD releaseError = ERROR_SUCCESS;
+                const bool released = ReleaseRegion(region, &releaseError);
                 if (released) {
                     ledger.reservedBytes -= kMaxCommitted;
                     --ledger.outstandingAllocations;
@@ -316,7 +328,8 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
                        released ? TestStatus::Skip : TestStatus::Fail,
                        TrackedString("Commit unavailable after headroom check; reservation cleanup=") +
                        (released ? "verified" : "FAILED") +
-                       "; ledger_zero=" + (ledger.IsZero() ? "yes" : "no"), e);
+                       "; ledger_zero=" + (ledger.IsZero() ? "yes" : "no"),
+                       released ? commitError : releaseError);
             } else {
                 ledger.OnCommit(kMaxCommitted);
                 volatile BYTE* bytes = static_cast<volatile BYTE*>(committed);
@@ -327,22 +340,38 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
                     ledger.OnTouch(page);
                 }
                 memTouched = CaptureMemory();
-                const bool committedState = QueryState(region, MEM_COMMIT);
+                DWORD committedStateError = ERROR_SUCCESS;
+                const bool committedState = QueryState(region, MEM_COMMIT, &committedStateError);
+                SetLastError(ERROR_SUCCESS);
                 const bool decommitted = VirtualFree(region, kMaxCommitted, MEM_DECOMMIT) != FALSE;
+                const DWORD decommitError = decommitted ? ERROR_SUCCESS : CaptureApiError();
                 if (decommitted) {
                     ledger.OnDecommit(kMaxCommitted);
                 }
-                const bool reservedAfter = decommitted && QueryState(region, MEM_RESERVE);
+                DWORD reservedStateError = ERROR_SUCCESS;
+                const bool reservedAfter = decommitted &&
+                    QueryState(region, MEM_RESERVE, &reservedStateError);
                 memDecommitted = CaptureMemory();
-                const bool released = ReleaseRegion(region);
+                DWORD releaseError = ERROR_SUCCESS;
+                const bool released = ReleaseRegion(region, &releaseError);
                 if (released) {
                     ledger.OnRelease(kMaxCommitted);
                 }
                 memReleased = CaptureMemory();
+                DWORD freeStateError = ERROR_SUCCESS;
+                const bool freeAfter = released &&
+                    QueryState(region, MEM_FREE, &freeStateError);
                 if (!released || !decommitted) cleanupOk = false;
                 const bool ledgerZero = ledger.IsZero();
                 const bool pass = committedState && decommitted && reservedAfter &&
-                                  released && QueryState(region, MEM_FREE) && ledgerZero;
+                                  released && freeAfter && ledgerZero;
+                DWORD failureError = ERROR_SUCCESS;
+                if (!committedState) KeepFirstError(failureError, committedStateError);
+                if (!decommitted) KeepFirstError(failureError, decommitError);
+                if (!reservedAfter) KeepFirstError(failureError, reservedStateError);
+                if (!released) KeepFirstError(failureError, releaseError);
+                if (!freeAfter) KeepFirstError(failureError, freeStateError);
+                if (!ledgerZero) KeepFirstError(failureError, ERROR_INVALID_DATA);
                 TrackedOStringStream d;
                 d << "reserved=" << kMaxCommitted << "; committed_and_touched=" << kMaxCommitted
                   << "; page_size=" << page << "; pages_touched=" << touched
@@ -352,7 +381,7 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
                   << "; decommit=" << (decommitted ? "success" : "failed")
                   << "; reserved_after_decommit=" << (reservedAfter ? "yes" : "no")
                   << "; release=" << (released ? "success" : "failed")
-                  << "; free_after_release=" << (released && QueryState(region, MEM_FREE) ? "yes" : "no")
+                  << "; free_after_release=" << (freeAfter ? "yes" : "no")
                   << "; ledger_reserved_bytes=" << ledger.reservedBytes
                   << "; ledger_committed_bytes=" << ledger.committedBytes
                   << "; ledger_touched_bytes=" << ledger.touchedBytes
@@ -367,7 +396,8 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
                 AppendMemory(d, "after_release", memReleased);
                 Record(results, "VM-02", "Commit/touch/decommit lifecycle",
                        pass ? TestStatus::Pass : TestStatus::Fail, d.str(),
-                       pass ? ERROR_SUCCESS : GetLastError());
+                       pass ? ERROR_SUCCESS :
+                           (failureError == ERROR_SUCCESS ? ERROR_INVALID_DATA : failureError));
             }
         }
     }
