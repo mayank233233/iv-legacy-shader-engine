@@ -889,3 +889,86 @@ bool RunVirtualMemoryTests(TrackedVector<TestResult>& results) {
 
     return cleanupOk;
 }
+
+bool RunVmApiErrorSelfTest(TrackedVector<TestResult>& results) {
+    BeginTestTiming();
+    const SIZE_T reserveBytes = 64 * kKiB;
+    LogicalLedger ledger;
+    SetLastError(ERROR_SUCCESS);
+    void* base = VirtualAlloc(NULL, reserveBytes, MEM_RESERVE, PAGE_NOACCESS);
+    if (!base) {
+        const DWORD reserveError = CaptureApiError();
+        TrackedOStringStream detail;
+        detail << "could_not_reserve=" << reserveBytes
+               << "; reservation_error=" << reserveError;
+        Record(results, "MEM-05", "VM API error capture and recovery self-test",
+               TestStatus::Skip, detail.str(), reserveError);
+        AttachLedger(results.back(), ledger);
+        return true;
+    }
+
+    ledger.OnReserve(reserveBytes);
+    SetLastError(ERROR_SUCCESS);
+    const bool invalidReleaseUnexpectedlySucceeded =
+        VirtualFree(base, 1, MEM_RELEASE) != FALSE;
+    const DWORD invalidReleaseError = invalidReleaseUnexpectedlySucceeded
+        ? ERROR_SUCCESS : CaptureApiError();
+
+    bool reservationPreserved = false;
+    DWORD preserveError = ERROR_SUCCESS;
+    if (!invalidReleaseUnexpectedlySucceeded)
+        reservationPreserved = QueryState(base, MEM_RESERVE, &preserveError);
+    else
+        ledger.OnRelease(reserveBytes);
+
+    DWORD invariantError = ERROR_SUCCESS;
+    const bool freeStateUnexpectedlyMatched = QueryState(base, MEM_FREE, &invariantError);
+    const bool stateMismatchMappedToInvalidData =
+        !freeStateUnexpectedlyMatched && invariantError == ERROR_INVALID_DATA;
+
+    DWORD cleanupError = ERROR_SUCCESS;
+    bool released = true;
+    if (!invalidReleaseUnexpectedlySucceeded) {
+        released = ReleaseRegion(base, &cleanupError);
+        if (released) ledger.OnRelease(reserveBytes);
+    }
+    DWORD freeAfterError = ERROR_SUCCESS;
+    const bool freeAfter = released && QueryState(base, MEM_FREE, &freeAfterError);
+    const bool ledgerZero = ledger.IsZero();
+
+    const bool pass = !invalidReleaseUnexpectedlySucceeded &&
+        invalidReleaseError == ERROR_INVALID_PARAMETER &&
+        reservationPreserved && stateMismatchMappedToInvalidData &&
+        released && freeAfter && ledgerZero;
+    DWORD failureError = ERROR_SUCCESS;
+    if (invalidReleaseUnexpectedlySucceeded)
+        KeepFirstError(failureError, ERROR_INVALID_DATA);
+    else if (invalidReleaseError != ERROR_INVALID_PARAMETER)
+        KeepFirstError(failureError, invalidReleaseError);
+    if (!reservationPreserved) KeepFirstError(failureError, preserveError);
+    if (!stateMismatchMappedToInvalidData) KeepFirstError(failureError, invariantError);
+    if (!released) KeepFirstError(failureError, cleanupError);
+    if (!freeAfter) KeepFirstError(failureError, freeAfterError);
+    if (!ledgerZero) KeepFirstError(failureError, ERROR_INVALID_DATA);
+
+    TrackedOStringStream detail;
+    detail << "reservation_bytes=" << reserveBytes
+           << "; invalid_mem_release_size=1"
+           << "; invalid_release_unexpectedly_succeeded="
+           << (invalidReleaseUnexpectedlySucceeded ? "yes" : "no")
+           << "; invalid_release_error=" << invalidReleaseError
+           << "; expected_invalid_parameter_error=" << ERROR_INVALID_PARAMETER
+           << "; reservation_preserved_after_failed_release=" << (reservationPreserved ? "yes" : "no")
+           << "; state_invariant_error=" << invariantError
+           << "; state_mismatch_mapped_to_invalid_data=" << (stateMismatchMappedToInvalidData ? "yes" : "no")
+           << "; cleanup_release=" << (released ? "success" : "failed")
+           << "; free_after_cleanup=" << (freeAfter ? "yes" : "no")
+           << "; ledger_zero=" << (ledgerZero ? "yes" : "no")
+           << "; ledger_reserved_bytes=" << ledger.reservedBytes
+           << "; ledger_outstanding_allocations=" << ledger.outstandingAllocations;
+    Record(results, "MEM-05", "VM API error capture and recovery self-test",
+           pass ? TestStatus::Pass : TestStatus::Fail, detail.str(),
+           pass ? ERROR_SUCCESS : (failureError == ERROR_SUCCESS ? ERROR_INVALID_DATA : failureError));
+    AttachLedger(results.back(), ledger);
+    return pass;
+}
