@@ -4,7 +4,7 @@
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.2-H initial read-only, bounded virtual-memory, and process/system accounting slices implemented and CI-validated; target-host execution pending
+**Current phase:** M0.2-H read-only probe plus bounded VM-01–VM-05 slices implemented; CI-validated on GitHub Windows runners; target-host execution pending
 
 ## Verified repository actions
 
@@ -19,11 +19,16 @@
 - M0.2 host-feasibility stop/go criteria are documented in `M0.2-HOST-FEASIBILITY-GATE.md`.
 - The standalone Win32/x86 harness is under `src/host_feasibility/`; build and run scripts are under `build/`.
 - Implemented read-only probe: OS identity via `RtlGetVersion`, process/native `SYSTEM_INFO`, WOW64 query, PE32/I386 and actual LAA-bit inspection, `VirtualQuery` range aggregation, and JSON/text report output.
-- Implemented opt-in `--vm-test`: 1/4/16-MiB reserve/release probes; a 4-MiB commit, page-touch, decommit, and release lifecycle; and process/system memory snapshots at five lifecycle points.
-- VM-03 now creates a contiguous 16-MiB arena using 256 exact-address 64-KiB reservations, releases alternating slots, verifies the largest free run is 64 KiB, and verifies a 128-KiB exact-address allocation cannot bridge a hole and a still-reserved slot.
+- Implemented opt-in `--vm-test`: 1/4/16-MiB reserve/release probes; a 4-MiB commit, page-touch, decommit, and release lifecycle guarded by a 68-MiB available-pagefile threshold; and process/system memory snapshots at VM lifecycle checkpoints.
+- VM-03 creates a contiguous 16-MiB arena using 256 exact-address 64-KiB reservations, releases alternating slots, verifies the largest free run is 64 KiB, rejects a 128-KiB exact-address allocation across a reserved boundary, and now verifies the entire arena is free after cleanup.
+- VM-04 performs three reserve/commit/touch/decommit/release repeatability cycles (64-KiB reservation, 16-KiB commit per cycle).
+- VM-05 requests one byte of commit in four separated pages, verifies one committed page per request and reserved gaps, then verifies cleanup.
+- VM-02 and VM-05 expose structured logical allocation ledgers in JSON; successful cleanup requires all ledger counters to return to zero.
 - The current maximum test-owned VA remains below the 32-MiB design cap; maximum committed/touched memory remains 4 MiB. Tests are opt-in; default invocation is read-only.
-- The current VM slice does not yet implement the available-commit stop threshold, a structured logical allocation ledger, repeatability cycles, small-block page-backing tests, or synchronization/atomic tests.
-- GitHub Actions run `46246899332` completed successfully on 2026-11-29 for the harness build, PE32/I386/LAA checks, CLI checks, read-only probe, bounded VM tests, and JSON report validation. Its VM-03 output reported a 65,536-byte largest free run, rejection of the 128-KiB cross-hole reservation (Win32 error 487), and verified cleanup.
+- The current ledger covers VM-02 and VM-05 allocations, not every VM-01/VM-03 allocation or harness metadata. Synchronization/event/shutdown and Interlocked/CPU tests remain unimplemented.
+- GitHub Actions run `46248716998` completed successfully on 2026-11-29 for the guarded VM-02 commit/touch lifecycle, structured zeroed allocation ledger, three VM-04 repeatability cycles, and existing probe/VM checks.
+- GitHub Actions run `46248804705` completed successfully for VM-05 small-block page backing: four separated 4-KiB pages committed by one-byte requests, reserved gaps verified, and all VM-05 ledger counters returned to zero.
+- Latest code hardens VM-03 to verify the full 16-MiB arena is free after cleanup. Latest workflow also requires VM-05 and its zeroed ledger; validation of these final changes is pending.
 - These CI results are hosted-runner validation only. They are not measurements from the target Windows 8.1 x86 PC.
 
 ## Known target-host constraints
@@ -37,12 +42,13 @@
 ## Evidence state
 
 - Read-only process/OS/PE/VA probe: IMPLEMENTED; GitHub x86 CI PASS.
-- Bounded reserve/release, commit/touch/decommit/release, and contiguous-arena fragmentation tests: IMPLEMENTED; GitHub Windows runner CI PASS (`46246899332`).
+- Bounded reserve/release, guarded commit/touch/decommit/release, full-arena fragmentation cleanup, three-cycle repeatability, and small-block page backing: IMPLEMENTED; GitHub Windows runner CI PASS for earlier code revisions (`46248716998`, `46248804705`); final combined revision CI pending.
 - Process/system lifecycle memory snapshots: IMPLEMENTED; GitHub Windows runner CI PASS (`46246899332`); target-host accounting NOT RUN.
 - Harness build: CI BUILD PASS; target Windows 8.1 x86 build/run NOT VERIFIED.
 - Target-host process/VA measurements: NOT COLLECTED.
-- Available-commit stop threshold and logical allocation ledger: NOT IMPLEMENTED.
-- VM small-block backing and repeatability tests: NOT IMPLEMENTED.
+- Available-commit stop threshold: IMPLEMENTED for VM-02 (64-MiB headroom plus 4-MiB request); CI PASS.
+- Structured logical allocation ledger: IMPLEMENTED for VM-02 and VM-05; CI PASS; not yet harness-wide.
+- VM small-block backing and three repeatability cycles: IMPLEMENTED; CI PASS.
 - SRWLOCK/event/shutdown tests: NOT IMPLEMENTED.
 - Interlocked code-generation and CPU-path verification: NOT IMPLEMENTED.
 - M0.2 feasibility gate: NOT PASSED.
