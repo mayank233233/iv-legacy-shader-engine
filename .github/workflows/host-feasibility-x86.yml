@@ -138,3 +138,11 @@ jobs:
 
           Assert-ReportParity 'build\vm-output'
           Assert-ReportParity 'build\probe-output'
+
+      - name: Upload standalone x86 harness for target-host measurement
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-feasibility-x86
+          path: build/bin/HostFeasibility.exe
+          if-no-files-found: error
+          retention-days: 14
