@@ -6,12 +6,16 @@ on:
       - 'src/host_feasibility/**'
       - 'build/build_host_feasibility.bat'
       - 'build/run_host_feasibility.bat'
+      - 'build/verify_host_feasibility_imports.py'
+      - 'build/host_feasibility_win81_imports.json'
       - '.github/workflows/host-feasibility-x86.yml'
   pull_request:
     paths:
       - 'src/host_feasibility/**'
       - 'build/build_host_feasibility.bat'
       - 'build/run_host_feasibility.bat'
+      - 'build/verify_host_feasibility_imports.py'
+      - 'build/host_feasibility_win81_imports.json'
       - '.github/workflows/host-feasibility-x86.yml'
   workflow_dispatch:
 
@@ -28,6 +32,11 @@ jobs:
         shell: pwsh
         run: |
           cmd.exe /d /c build\build_host_feasibility.bat
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify Windows 8.1-compatible API import surface
+        shell: pwsh
+        run: |
+          python build\\verify_host_feasibility_imports.py build\\bin\\HostFeasibility.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify x86 PE32 and LARGE_ADDRESS_AWARE
         shell: pwsh
