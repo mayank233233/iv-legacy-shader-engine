@@ -15,11 +15,14 @@ struct TestResult {
     TestStatus status;
     std::string detail;
     DWORD win32_error;
+    std::string started_utc, ended_utc;
+    uint64_t elapsed_ms;
+    bool timing_known;
     bool ledger_known;
     uint64_t ledger_reserved_bytes, ledger_committed_bytes, ledger_touched_bytes;
     uint64_t ledger_touched_pages, ledger_outstanding_allocations;
     TestResult() : status(TestStatus::NotRun), win32_error(ERROR_SUCCESS),
-        ledger_known(false), ledger_reserved_bytes(0), ledger_committed_bytes(0),
+        elapsed_ms(0), timing_known(false), ledger_known(false), ledger_reserved_bytes(0), ledger_committed_bytes(0),
         ledger_touched_bytes(0), ledger_touched_pages(0),
         ledger_outstanding_allocations(0) {}
 };
@@ -51,6 +54,8 @@ struct ProbeData {
 };
 
 const char* StatusName(TestStatus status);
+void BeginTestTiming();
+void FinishTestTiming(TestResult& result);
 std::string JsonEscape(const std::string& value);
 std::string UtcTimestamp();
 bool CollectProbe(ProbeData& out, std::vector<TestResult>& results);
