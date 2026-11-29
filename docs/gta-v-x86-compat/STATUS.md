@@ -85,3 +85,12 @@
 - Later accesses are governed by the underlying page protection unless the guard bit is re-established; a guard exception during a system service typically causes that service to fail.
 - Updated the fault contract and M0.1 specification with the state-transition rule.
 - Implementation, exact guest exception-context behavior, and all tests remain pending.
+
+
+## M0.1-D execution-gate research update — 2026-11-29
+
+- Added `M0.1-D-EXECUTION-GATE-AND-SAFEPOINT.md`.
+- Selected Windows `SRWLOCK` exclusive mode as the initial gate candidate. Microsoft documents SRW APIs as supported from Windows Vista, covering the Windows 8.1 host.
+- Accounted for non-recursive ownership and lack of FIFO/fairness: one mutation coordinator, an interlocked stop request, worker-quiescent/resume events, and bounded translated-block safe points.
+- Updated the concurrency review and M0.1 specification.
+- No source implementation, x86 code-generation inspection, stress test, or benchmark has been completed.
