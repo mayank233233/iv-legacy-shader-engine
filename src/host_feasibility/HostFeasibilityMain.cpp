@@ -58,7 +58,7 @@ int main(int argc, char** argv) {
                       << reportError << "\n";
             return 1;
         }
-        std::cout << "PASS: staged report-pair publication, rollback after injected second-file failure, and replacement commit.\n";
+        std::cout << "PASS: staged report-pair publication; rollback after injected second-file failure; replacement commit; directory-target rejection without partial replacement.\n";
         return 0;
     }
 
