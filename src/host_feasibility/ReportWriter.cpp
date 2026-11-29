@@ -578,8 +578,9 @@ bool RunReportPublicationSelfTest(TrackedString& error) {
         }
     }
 
-    cleanupError = DeleteFileIfPresent(
+    const DWORD jsonCleanupError = DeleteFileIfPresent(
         directory + "\\HostFeasibilityReport.json");
+    if (cleanupError == ERROR_SUCCESS) cleanupError = jsonCleanupError;
     const DWORD textCleanupError = DeleteFileIfPresent(
         directory + "\\HostFeasibilityReport.txt");
     if (cleanupError == ERROR_SUCCESS) cleanupError = textCleanupError;
