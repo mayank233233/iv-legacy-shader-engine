@@ -67,3 +67,13 @@
 - Clarified that valid but unsupported guest instructions are runtime coverage gaps, not guest #UD or memory faults.
 - Updated the M0.1-G fault contract with this distinction.
 - No implementation, generated-code inspection, benchmark, or tests have been completed.
+
+
+## M0.1-A address-range policy update — 2026-11-29
+
+- Added `M0.1-WINDOWS-X64-ADDRESS-RANGE-POLICY.md`.
+- Microsoft documents up to 128 TB of user-mode virtual address space for an x64 process on Windows 8.1; Windows 8 and earlier are listed at 8 TB.
+- Selected 48-bit canonical addressing and the lower canonical half as the initial Windows 8.1 x64 user-mode candidate range.
+- Kept exact Windows application minimum/maximum endpoints and boundary reservations open pending version-specific verification. Canonicality does not mean every address is allocatable.
+- Required guest `GetSystemInfo` to expose guest-profile application bounds, never the 32-bit host bounds.
+- No implementation or tests were run; host VA feasibility remains a separate unresolved milestone.
