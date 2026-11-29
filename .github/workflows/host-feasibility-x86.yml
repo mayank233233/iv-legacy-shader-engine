@@ -37,7 +37,7 @@ jobs:
           $b = [IO.File]::ReadAllBytes((Resolve-Path $path))
           if ($b.Length -lt 0x100 -or $b[0] -ne 0x4D -or $b[1] -ne 0x5A) { throw 'Invalid or truncated DOS image.' }
           $pe = [BitConverter]::ToInt32($b, 0x3C)
-          if ($pe -lt 0x40 -or $pe + 24 -gt $b.Length) { throw 'Invalid PE header offset.' }
+          if ($pe -lt 0x40 -or $pe + 26 -gt $b.Length) { throw 'Invalid PE header offset.' }
           if ([BitConverter]::ToUInt32($b, $pe) -ne 0x00004550) { throw 'Invalid PE signature.' }
           if ([BitConverter]::ToUInt16($b, $pe + 4) -ne 0x014c) { throw 'Output is not x86/I386.' }
           $characteristics = [BitConverter]::ToUInt16($b, $pe + 22)
