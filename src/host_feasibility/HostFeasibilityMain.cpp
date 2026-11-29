@@ -3,8 +3,8 @@
 #include <vector>
 
 static void Usage() {
-    std::cout << "HostFeasibility.exe [--probe] [--vm-test] [--output <directory>] [--help]\\n"
-              << "Default: read-only process/OS/VA probe. --vm-test enables bounded VM tests.\\n";
+    std::cout << "HostFeasibility.exe [--probe] [--vm-test] [--output <directory>] [--help]\n"
+              << "Default: read-only process/OS/VA probe. --vm-test enables bounded VM tests.\n";
 }
 
 int main(int argc, char** argv) {
@@ -22,12 +22,12 @@ int main(int argc, char** argv) {
             vmTest = true;
         } else if (arg == "--output") {
             if (i + 1 >= argc || argv[i + 1][0] == '-') {
-                std::cerr << "ERROR: --output requires a directory.\\n";
+                std::cerr << "ERROR: --output requires a directory.\n";
                 return 2;
             }
             output = argv[++i];
         } else {
-            std::cerr << "ERROR: unknown or not-yet-implemented option: " << arg << "\\n";
+            std::cerr << "ERROR: unknown or not-yet-implemented option: " << arg << "\n";
             Usage();
             return 2;
         }
@@ -54,11 +54,11 @@ int main(int argc, char** argv) {
 
     std::string error;
     if (!WriteReports(output, data, results, error)) {
-        std::cerr << "ERROR: " << error << "\\n";
+        std::cerr << "ERROR: " << error << "\n";
         return 3;
     }
 
     std::cout << "Probe " << (ok ? "completed" : "completed with failures")
-              << ". Reports: " << output << "\\\\HostFeasibilityReport.{json,txt}\\n";
+              << ". Reports: " << output << "\\HostFeasibilityReport.{json,txt}\n";
     return ok ? 0 : 1;
 }
