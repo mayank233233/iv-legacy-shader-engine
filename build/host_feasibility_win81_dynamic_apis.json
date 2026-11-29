@@ -1,0 +1,20 @@
+{
+  "target": "Windows 8.1 x86",
+  "review_policy": "Exact source inventory of literal GetProcAddress lookups in the host-feasibility harness. Any added, removed, or changed lookup requires review and an explicit manifest update. This manifest does not prove that an export exists on the target OS or that the function succeeds at runtime.",
+  "apis": [
+    {
+      "source": "src/host_feasibility/HostProbe.cpp",
+      "module": "NTDLL.DLL",
+      "symbol": "RtlGetVersion",
+      "resolution": "optional",
+      "purpose": "Best-effort OS version query. The probe records P-OS as SKIP if the module/export is unavailable or the call fails."
+    },
+    {
+      "source": "src/host_feasibility/HostProbe.cpp",
+      "module": "KERNEL32.DLL",
+      "symbol": "IsWow64Process",
+      "resolution": "optional",
+      "purpose": "Best-effort WOW64 status query. If lookup/call is unavailable, wow64_known remains false; no unsupported newer IsWow64Process2 fallback is used."
+    }
+  ]
+}
