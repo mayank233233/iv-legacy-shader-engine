@@ -61,6 +61,8 @@ struct EventWorkerState {
     volatile LONG resumeAcks;
     volatile LONG workerError;
     volatile LONG workerExitCode;
+    volatile LONG cyclesStarted;
+    volatile LONG schedulingDelaysInjected;
     bool pauseAtBoundary;
     HANDLE quiescentEvent;
     HANDLE resumeEvent;
@@ -72,12 +74,20 @@ struct EventWorkerState {
 
     EventWorkerState() : stopRequested(0), shutdownRequested(0),
         earlyExitRequested(0), parked(0), workUnits(0), resumeAcks(0),
-        workerError(ERROR_SUCCESS), workerExitCode(-1), pauseAtBoundary(false),
-        quiescentEvent(NULL), resumeEvent(NULL), resumedEvent(NULL),
+        workerError(ERROR_SUCCESS), workerExitCode(-1), cyclesStarted(0),
+        schedulingDelaysInjected(0), pauseAtBoundary(false), quiescentEvent(NULL), resumeEvent(NULL), resumedEvent(NULL),
         doneEvent(NULL), workEvent(NULL), boundaryEvent(NULL), continueEvent(NULL) {}
 };
 
 EventWorkerState g_eventState;
+
+void InjectSchedulingDelay(EventWorkerState& state, LONG phase) {
+    const LONG cycle = InterlockedCompareExchange(&state.cyclesStarted, 0, 0);
+    InterlockedIncrement(&state.schedulingDelaysInjected);
+    const DWORD delayMs = static_cast<DWORD>((cycle + phase) % 3);
+    if (delayMs != 0) Sleep(delayMs);
+    else SwitchToThread();
+}
 
 DWORD WINAPI EventProtocolWorker(void* parameter) {
     EventWorkerState* state = static_cast<EventWorkerState*>(parameter);
@@ -92,6 +102,7 @@ DWORD WINAPI EventProtocolWorker(void* parameter) {
         }
 
         if (InterlockedCompareExchange(&state->stopRequested, 0, 0) != 0) {
+            InjectSchedulingDelay(*state, 2);
             InterlockedExchange(&state->parked, 1);
             if (!SetEvent(state->quiescentEvent)) {
                 exitCode = GetLastError();
@@ -99,6 +110,7 @@ DWORD WINAPI EventProtocolWorker(void* parameter) {
                 InterlockedExchange(&state->workerError, static_cast<LONG>(exitCode));
                 break;
             }
+            InjectSchedulingDelay(*state, 3);
 
             const DWORD wait = WaitForSingleObject(state->resumeEvent, kWaitTimeoutMs);
             if (wait != WAIT_OBJECT_0) {
@@ -107,6 +119,7 @@ DWORD WINAPI EventProtocolWorker(void* parameter) {
                 InterlockedExchange(&state->workerError, static_cast<LONG>(exitCode));
                 break;
             }
+            InjectSchedulingDelay(*state, 5);
             if (InterlockedCompareExchange(&state->shutdownRequested, 0, 0) != 0)
                 break;
 
@@ -164,6 +177,8 @@ bool CreateEventWorkerHandles(EventWorkerState& state, bool pauseAtBoundary) {
     state.resumeAcks = 0;
     state.workerError = ERROR_SUCCESS;
     state.workerExitCode = -1;
+    state.cyclesStarted = 0;
+    state.schedulingDelaysInjected = 0;
     state.pauseAtBoundary = pauseAtBoundary;
 
     state.quiescentEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
@@ -341,11 +356,14 @@ bool RunEventProtocolTest(TrackedVector<TestResult>& results) {
         }
 
         for (LONG cycle = 0; cycle < kEventCycles && failureError == ERROR_SUCCESS; ++cycle) {
+            InterlockedIncrement(&state.cyclesStarted);
+            InjectSchedulingDelay(state, 0);
             if (!ResetEvent(state.quiescentEvent)) {
                 failureError = GetLastError();
                 if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
                 break;
             }
+            InjectSchedulingDelay(state, 1);
             InterlockedExchange(&state.stopRequested, 1);
             wait = WaitForSingleObject(state.quiescentEvent, kWaitTimeoutMs);
             if (wait != WAIT_OBJECT_0) {
@@ -363,6 +381,7 @@ bool RunEventProtocolTest(TrackedVector<TestResult>& results) {
             mutationValue += cycle + 1;
             ++mutationCount;
             InterlockedExchange(&state.stopRequested, 0);
+            InjectSchedulingDelay(state, 4);
             if (!SetEvent(state.resumeEvent)) {
                 failureError = GetLastError();
                 if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
@@ -398,8 +417,12 @@ bool RunEventProtocolTest(TrackedVector<TestResult>& results) {
     const LONG resumeAcks = InterlockedCompareExchange(&state.resumeAcks, 0, 0);
     const LONG workerError = InterlockedCompareExchange(&state.workerError, 0, 0);
     const LONG workerExit = InterlockedCompareExchange(&state.workerExitCode, 0, 0);
+    const LONG schedulingDelays = InterlockedCompareExchange(
+        &state.schedulingDelaysInjected, 0, 0);
+    const LONG expectedSchedulingDelays = kEventCycles * 6;
     const bool passed = handlesCreated && thread && joined && failureError == ERROR_SUCCESS &&
         mutationCount == kEventCycles && resumeAcks == kEventCycles &&
+        schedulingDelays >= expectedSchedulingDelays &&
         mutationValue == (kEventCycles * (kEventCycles + 1)) / 2 &&
         workUnits > 0 && workerError == ERROR_SUCCESS && workerExit == ERROR_SUCCESS;
 
@@ -407,8 +430,9 @@ bool RunEventProtocolTest(TrackedVector<TestResult>& results) {
     detail << "cycles=" << kEventCycles
            << "; coordinator_mutations=" << mutationCount
            << "; expected_mutations=" << kEventCycles
-           << "; resume_acknowledgements=" << resumeAcks
            << "; expected_resume_acknowledgements=" << kEventCycles
+           << "; scheduling_delays_injected=" << schedulingDelays
+           << "; expected_scheduling_delays=" << expectedSchedulingDelays
            << "; mutation_value=" << mutationValue
            << "; work_units=" << workUnits
            << "; worker_error=" << workerError
