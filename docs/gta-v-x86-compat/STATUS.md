@@ -89,7 +89,7 @@
 
 ## Next engineering actions
 
-1. Download the latest `HostFeasibility.exe` artifact `15309282726` from Actions run `46258857746`; run `HostFeasibility.exe --probe --output C:\\HostFeasibility\\probe`, then `HostFeasibility.exe --all --output C:\\HostFeasibility\\all` on the actual Windows 8.1 x86 PC. Preserve both JSON and text reports.
+1. Download the latest `HostFeasibility.exe` artifact `15309282726` from Actions run `46258857746`; run `HostFeasibility.exe --probe --output C:\HostFeasibility\probe`, then `HostFeasibility.exe --all --output C:\HostFeasibility\all` on the actual Windows 8.1 x86 PC. Preserve both JSON and text reports.
 2. Review the target report for user-mode VA size, largest free region, 68-MiB commit guard behavior, C++ requested-payload counters, target CPU `CMPXCHG8B` support, synchronization timeouts, and cleanup. Hosted-runner support is not target-CPU evidence.
 3. Keep the C++ heap tracker explicitly scoped; do not equate requested payload bytes with allocator overhead, commit charge, or physical memory.
 4. Evaluate M0.2 only after target-host measurements are collected; do not start the guest-memory prototype before the host gate passes.
