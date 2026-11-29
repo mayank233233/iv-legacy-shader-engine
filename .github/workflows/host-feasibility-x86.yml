@@ -152,11 +152,11 @@ jobs:
             if ($entry.status -ne 'PASS') { throw "$id must PASS." }
           }
           $eventTest = @($sync.tests | Where-Object { $_.id -eq 'SYNC-02' })[0]
-          foreach ($proof in @('cycles=8','coordinator_mutations=8','resume_acknowledgements=8','scheduling_delays_injected=48','all_threads_joined=yes','resume_event_auto_reset=yes','quiescent_event_reset_before_stop=yes')) {
+          foreach ($proof in @('cycles=8','coordinator_mutations=8','resume_acknowledgements=8','scheduling_delays_injected=48','all_threads_joined=yes','event_handles_closed=yes','event_handle_cleanup_error=0','resume_event_auto_reset=yes','quiescent_event_reset_before_stop=yes')) {
             if (-not $eventTest.detail.Contains($proof)) { throw "SYNC-02 missing proof: $proof" }
           }
           $shutdownTest = @($sync.tests | Where-Object { $_.id -eq 'SYNC-03' })[0]
-          foreach ($proof in @('active_shutdown=PASS','parked_shutdown=PASS','between_work_units_shutdown=PASS','worker_early_exit_injection=PASS','worker_invalid_work_event=PASS','expected_error:6')) {
+          foreach ($proof in @('active_shutdown=PASS(scenario_reached:yes,thread_joined:yes,worker_exit:0,worker_error:0,event_handles_closed:yes','parked_shutdown=PASS(scenario_reached:yes,thread_joined:yes,worker_exit:0,worker_error:0,event_handles_closed:yes','between_work_units_shutdown=PASS(scenario_reached:yes,thread_joined:yes,worker_exit:0,worker_error:0,event_handles_closed:yes','worker_early_exit_injection=PASS(scenario_reached:yes,thread_joined:yes,worker_exit:1223,worker_error:0,event_handles_closed:yes','worker_invalid_work_event=PASS(worker_completed:yes,thread_joined:yes,worker_exit:6,worker_error:6,event_handles_closed:yes','event_handle_cleanup_error:0','expected_error:6')) {
             if (-not $shutdownTest.detail.Contains($proof)) { throw "SYNC-03 missing proof: $proof" }
           }
           $atomic = @($sync.tests | Where-Object { $_.id -eq 'ATOM-01' })[0]
