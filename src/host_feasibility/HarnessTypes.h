@@ -114,6 +114,7 @@ TrackedString JsonEscape(const TrackedString& value);
 TrackedString UtcTimestamp();
 bool CollectProbe(ProbeData& out, TrackedVector<TestResult>& results);
 bool RunVirtualMemoryTests(TrackedVector<TestResult>& results);
+bool RunVmApiErrorSelfTest(TrackedVector<TestResult>& results);
 bool CaptureCppHeapSnapshot(CppHeapSnapshot& snapshot);
 bool RunCppMetadataAccountingTest(TrackedVector<TestResult>& results);
 bool RunCppScalarNewTest(TrackedVector<TestResult>& results);
