@@ -26,32 +26,80 @@ void Record(TrackedVector<TestResult>& out, const char* id, const char* name,
     out.push_back(r);
 }
 
-bool QueryState(const void* address, DWORD expected) {
-    MEMORY_BASIC_INFORMATION mbi;
-    SIZE_T n = VirtualQuery(address, &mbi, sizeof(mbi));
-    return n == sizeof(mbi) && mbi.State == expected;
+DWORD CaptureApiError(DWORD fallback = ERROR_INVALID_DATA) {
+    const DWORD error = GetLastError();
+    return error == ERROR_SUCCESS ? fallback : error;
 }
 
-bool QueryRangeState(const void* address, SIZE_T size, DWORD expected) {
+bool QueryState(const void* address, DWORD expected, DWORD* errorOut = NULL) {
+    if (errorOut) *errorOut = ERROR_SUCCESS;
+    MEMORY_BASIC_INFORMATION mbi;
+    SetLastError(ERROR_SUCCESS);
+    const SIZE_T n = VirtualQuery(address, &mbi, sizeof(mbi));
+    if (n != sizeof(mbi)) {
+        if (errorOut) *errorOut = CaptureApiError();
+        return false;
+    }
+    if (mbi.State != expected) {
+        if (errorOut) *errorOut = ERROR_INVALID_DATA;
+        return false;
+    }
+    return true;
+}
+
+bool QueryRangeState(const void* address, SIZE_T size, DWORD expected,
+                     DWORD* errorOut = NULL) {
+    if (errorOut) *errorOut = ERROR_SUCCESS;
     const uintptr_t begin = reinterpret_cast<uintptr_t>(address);
-    if (size == 0 || size > UINTPTR_MAX - begin) return false;
+    if (size == 0 || size > UINTPTR_MAX - begin) {
+        if (errorOut) *errorOut = ERROR_ARITHMETIC_OVERFLOW;
+        return false;
+    }
     const uintptr_t end = begin + size;
     uintptr_t cursor = begin;
     while (cursor < end) {
         MEMORY_BASIC_INFORMATION mbi;
-        if (VirtualQuery(reinterpret_cast<LPCVOID>(cursor), &mbi, sizeof(mbi)) != sizeof(mbi) ||
-            mbi.RegionSize == 0) return false;
+        SetLastError(ERROR_SUCCESS);
+        const SIZE_T got = VirtualQuery(reinterpret_cast<LPCVOID>(cursor), &mbi, sizeof(mbi));
+        if (got != sizeof(mbi)) {
+            if (errorOut) *errorOut = CaptureApiError();
+            return false;
+        }
+        if (!mbi.RegionSize) {
+            if (errorOut) *errorOut = ERROR_INVALID_DATA;
+            return false;
+        }
         const uintptr_t regionBase = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
-        if (mbi.RegionSize > UINTPTR_MAX - regionBase) return false;
+        if (mbi.RegionSize > UINTPTR_MAX - regionBase) {
+            if (errorOut) *errorOut = ERROR_ARITHMETIC_OVERFLOW;
+            return false;
+        }
         const uintptr_t regionEnd = regionBase + mbi.RegionSize;
-        if (regionEnd <= cursor || mbi.State != expected) return false;
+        if (regionEnd <= cursor) {
+            if (errorOut) *errorOut = ERROR_INVALID_DATA;
+            return false;
+        }
+        if (mbi.State != expected) {
+            if (errorOut) *errorOut = ERROR_INVALID_DATA;
+            return false;
+        }
         cursor = regionEnd < end ? regionEnd : end;
     }
     return cursor == end;
 }
 
-bool ReleaseRegion(void* base) {
-    return base == NULL || VirtualFree(base, 0, MEM_RELEASE) != FALSE;
+bool ReleaseRegion(void* base, DWORD* errorOut = NULL) {
+    if (errorOut) *errorOut = ERROR_SUCCESS;
+    if (!base) return true;
+    SetLastError(ERROR_SUCCESS);
+    if (VirtualFree(base, 0, MEM_RELEASE) != FALSE) return true;
+    if (errorOut) *errorOut = CaptureApiError();
+    return false;
+}
+
+void KeepFirstError(DWORD& target, DWORD candidate) {
+    if (target == ERROR_SUCCESS && candidate != ERROR_SUCCESS)
+        target = candidate;
 }
 
 struct MemorySnapshot {
