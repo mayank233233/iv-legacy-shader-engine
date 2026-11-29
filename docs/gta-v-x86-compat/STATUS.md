@@ -4,60 +4,61 @@
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.2-H read-only probe CI-validated; bounded VM and process/system memory snapshot slice implemented and CI-validated; target-host execution pending; target-host execution pending
+**Current phase:** M0.2-H initial read-only, bounded virtual-memory, and process/system accounting slices implemented and CI-validated; target-host execution pending
 
 ## Verified repository actions
 
 - Working branch `iv-gta-v-x86-compat` exists and was created from `main`.
 - Base commit at branch creation: `107a010f2f305a664aad29451695df5938693ac5`.
-- No files on `main` were changed by this project work.
-- Added `docs/gta-v-x86-compat/M0.2-H-HOST-HARNESS-DESIGN.md` defining the standalone x86 host probe, bounded VM tests, accounting, concurrency/atomic tests, report schema, acceptance matrix, and implementation order.
+- Project changes are confined to the working branch; `main` has not been intentionally modified.
+- `docs/gta-v-x86-compat/M0.2-H-HOST-HARNESS-DESIGN.md` defines the standalone x86 host probe, bounded VM tests, accounting, concurrency/atomic tests, report schema, acceptance matrix, and implementation order.
 
 ## Current engineering state
 
 - M0.1 guest-memory, address-range, fault, atomic-operation, and execution-gate designs are documented.
 - M0.2 host-feasibility stop/go criteria are documented in `M0.2-HOST-FEASIBILITY-GATE.md`.
-- M0.2-H design is documented. A first read-only source slice now exists under `src/host_feasibility/`, with dedicated build/run scripts under `build/`.
-- Implemented read-only slice: shared result structures, CLI validation, RtlGetVersion OS identity, process/native `SYSTEM_INFO`, WOW64 query, PE32/I386 and actual LAA-bit inspection, `VirtualQuery` range aggregation, and JSON/text report output. Added opt-in `--vm-test` with independent 1/4/16-MiB reserve/release probes, a 4-MiB commit/touch/decommit/release lifecycle, and a 256 × 64-KiB reserve/release fragmentation pattern. The commit/touch/decommit phase also samples process `PrivateUsage`, working set, page faults, and system available physical/page-file values before reserve and after reserve, touch, decommit, and release.
-- Added an isolated Windows x86 CI workflow. Run `46243578001` completed successfully on 2026-11-29: x86 compilation, PE32/I386/LAA verification, help/unknown-option exit behavior, actual read-only probe execution, and JSON schema/runtime self-checks all passed on the GitHub Windows runner.
-- The harness is specified as an independent Win32/x86 executable, built with `/LARGEADDRESSAWARE` and independently checking its own PE header.
-- Default invocation remains read-only. `--vm-test` is opt-in and caps test-owned VA at 17 MiB in its largest phase and committed/touched memory at 4 MiB; no retry loops are used. The first process/system memory accounting snapshots are implemented; stop thresholds, logical allocation ledgers, and synchronization tests remain unimplemented.
-- The design distinguishes process VA, reserved VA, committed/private bytes, working set, system commit, and harness-owned logical allocation counts.
-- The event test follows the manual-reset quiescent / auto-reset resume protocol already documented for M0.1-D.
-- CI may compile and run synthetic/report tests, but CI measurements cannot substitute for the target PC's Windows 8.1 x86 measurements.
+- The standalone Win32/x86 harness is under `src/host_feasibility/`; build and run scripts are under `build/`.
+- Implemented read-only probe: OS identity via `RtlGetVersion`, process/native `SYSTEM_INFO`, WOW64 query, PE32/I386 and actual LAA-bit inspection, `VirtualQuery` range aggregation, and JSON/text report output.
+- Implemented opt-in `--vm-test`: 1/4/16-MiB reserve/release probes; a 4-MiB commit, page-touch, decommit, and release lifecycle; and process/system memory snapshots at five lifecycle points.
+- VM-03 now creates a contiguous 16-MiB arena using 256 exact-address 64-KiB reservations, releases alternating slots, verifies the largest free run is 64 KiB, and verifies a 128-KiB exact-address allocation cannot bridge a hole and a still-reserved slot.
+- The current maximum test-owned VA remains below the 32-MiB design cap; maximum committed/touched memory remains 4 MiB. Tests are opt-in; default invocation is read-only.
+- The current VM slice does not yet implement the available-commit stop threshold, a structured logical allocation ledger, repeatability cycles, small-block page-backing tests, or synchronization/atomic tests.
+- GitHub Actions run `46246899332` completed successfully on 2026-11-29 for the harness build, PE32/I386/LAA checks, CLI checks, read-only probe, bounded VM tests, and JSON report validation. Its VM-03 output reported a 65,536-byte largest free run, rejection of the 128-KiB cross-hole reservation (Win32 error 487), and verified cleanup.
+- These CI results are hosted-runner validation only. They are not measurements from the target Windows 8.1 x86 PC.
 
-## Known host constraints
+## Known target-host constraints
 
 - Windows 8.1 x86, 32-bit process.
 - Intel Pentium Dual-Core E5200; Intel 64 capable, no VT-x.
 - 3 GB installed RAM.
 - Intel GMA 3100 integrated graphics.
-- These constraints make a complete GTA V compatibility solution highly speculative; the memory subsystem is only one prerequisite.
+- These constraints make a complete GTA V compatibility solution highly speculative; passing host memory tests would establish only a limited prerequisite.
 
 ## Evidence state
 
-- Read-only probe source: IMPLEMENTED; x86 CI compile and synthetic runtime validation: PASS (GitHub Windows runner, run `46243578001`).
-- Bounded VM reserve/commit/decommit/fragmentation slice and lifecycle memory snapshots: IMPLEMENTED; GitHub Windows runner CI PASS (`46244058848`). Full repeatability/small-block subtests, stop thresholds/logical allocation ledgers, concurrency, and atomic test modules: NOT IMPLEMENTED.
-- Harness build: CI BUILD PASS (GitHub Windows runner); not yet built on target Windows 8.1 x86 PC.
+- Read-only process/OS/PE/VA probe: IMPLEMENTED; GitHub x86 CI PASS.
+- Bounded reserve/release, commit/touch/decommit/release, and contiguous-arena fragmentation tests: IMPLEMENTED; GitHub Windows runner CI PASS (`46246899332`).
+- Process/system lifecycle memory snapshots: IMPLEMENTED; GitHub Windows runner CI PASS (`46246899332`); target-host accounting NOT RUN.
+- Harness build: CI BUILD PASS; target Windows 8.1 x86 build/run NOT VERIFIED.
 - Target-host process/VA measurements: NOT COLLECTED.
-- Allocation/fragmentation tests: GitHub CI PASS (`46244058848`); target-host tests NOT RUN.
-- Process/system lifecycle memory snapshots: GitHub CI PASS (`46244058848`); target-host accounting NOT RUN.
-- SRWLOCK/event/shutdown tests: NOT RUN.
-- Interlocked code-generation and CPU-path verification: NOT RUN.
+- Available-commit stop threshold and logical allocation ledger: NOT IMPLEMENTED.
+- VM small-block backing and repeatability tests: NOT IMPLEMENTED.
+- SRWLOCK/event/shutdown tests: NOT IMPLEMENTED.
+- Interlocked code-generation and CPU-path verification: NOT IMPLEMENTED.
 - M0.2 feasibility gate: NOT PASSED.
 - GTA V launch/gameplay and 30-FPS result: NOT ACHIEVED / NOT MEASURED.
 
 ## Next engineering actions
 
-1. Review the CI-generated JSON/text report behavior and harden error handling/edge cases.
-2. Add bounded reserve/commit/decommit/release and fragmentation tests with verified cleanup.
-3. Add process/system memory accounting and conservative page-touch tests.
-4. Add SRWLOCK/event/shutdown/failure-injection and atomic tests.
-5. Extend synthetic validation for each new test module; CI results remain distinct from target-host evidence.
-6. Run the executable on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
+1. Add a conservative available-commit stop threshold before the page-touch phase; if memory counters are unavailable or below threshold, record a safe SKIP rather than touching pages.
+2. Add structured logical allocation accounting (reserved, committed, touched bytes/pages, outstanding allocations) and assert all counters return to zero after cleanup.
+3. Add bounded small-block page-backing and three clean repeatability cycles.
+4. Harden report integrity: structured measurements, explicit run start/end and elapsed time, and consistent JSON/text rendering.
+5. Implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests only after the memory slice is stable.
+6. Run the harness on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
 
 ## Integrity rules
 
 - Do not claim implementation, test success, or GTA V compatibility without source code and repeatable evidence.
 - A passing harness validates only its measured host prerequisites. It does not establish x64 execution, PE32+ loading, Win64 API compatibility, graphics compatibility, GTA V launch, or 30 FPS.
-- The user currently cannot run tests on the target PC. Source and CI work may proceed, but target-host gates remain NOT RUN until actual measurements exist.
+- Target-host gates remain NOT RUN until actual measurements are collected from the user's Windows 8.1 x86 machine.
