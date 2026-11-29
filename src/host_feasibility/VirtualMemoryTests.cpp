@@ -10,6 +10,7 @@ const SIZE_T kMiB = 1024 * 1024;
 const SIZE_T kMaxOwnedVa = 32 * kMiB;
 const SIZE_T kMaxCommitted = 4 * kMiB;
 const SIZE_T kFragmentBlock = 64 * kKiB;
+const SIZE_T kFragmentArenaSize = kFragmentBlock * 256;
 const size_t kFragmentBlocks = 256;
 static_assert(kFragmentBlock * kFragmentBlocks + 1 * kMiB <= kMaxOwnedVa,
               "Fragmentation phase exceeds the 32-MiB VA safety cap");
@@ -180,73 +181,141 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         }
     }
 
-    // VM-03: deterministic 256 x 64-KiB reservation pattern (16 MiB total).
-    // Commit is deliberately omitted here; this phase measures VA fragmentation only.
-    std::vector<void*> blocks(kFragmentBlocks, NULL);
-    size_t reservedCount = 0;
-    DWORD reserveError = ERROR_SUCCESS;
-    for (size_t i = 0; i < kFragmentBlocks; ++i) {
-        blocks[i] = VirtualAlloc(NULL, kFragmentBlock, MEM_RESERVE, PAGE_NOACCESS);
-        if (!blocks[i]) { reserveError = GetLastError(); break; }
-        ++reservedCount;
+    // VM-03: create a genuinely contiguous 16-MiB arena from 256 independent
+    // 64-KiB reservations, then release alternating slots to create 64-KiB holes.
+    SYSTEM_INFO fragInfo;
+    GetSystemInfo(&fragInfo);
+    const uintptr_t minAddress = reinterpret_cast<uintptr_t>(fragInfo.lpMinimumApplicationAddress);
+    const uintptr_t maxAddress = reinterpret_cast<uintptr_t>(fragInfo.lpMaximumApplicationAddress);
+    const uintptr_t granularity = fragInfo.dwAllocationGranularity;
+    uintptr_t arenaBase = 0;
+    uintptr_t scan = minAddress;
+    while (scan <= maxAddress) {
+        MEMORY_BASIC_INFORMATION mbi;
+        SIZE_T got = VirtualQuery(reinterpret_cast<LPCVOID>(scan), &mbi, sizeof(mbi));
+        if (!got || !mbi.RegionSize) break;
+        const uintptr_t regionBase = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+        if (mbi.RegionSize > UINTPTR_MAX - regionBase) break;
+        const uintptr_t regionEnd = regionBase + mbi.RegionSize;
+        if (mbi.State == MEM_FREE && regionBase <= UINTPTR_MAX - (granularity - 1)) {
+            const uintptr_t aligned = (regionBase + granularity - 1) &
+                                      ~(static_cast<uintptr_t>(granularity) - 1);
+            if (aligned <= regionEnd && kFragmentArenaSize <= regionEnd - aligned) {
+                arenaBase = aligned;
+                break;
+            }
+        }
+        if (regionEnd <= scan) break;
+        scan = regionEnd;
     }
 
-    if (reservedCount != kFragmentBlocks) {
-        for (size_t i = reservedCount; i > 0; --i) {
-            if (!ReleaseRegion(blocks[i - 1])) cleanupOk = false;
-        }
-        std::ostringstream d;
-        d << "Could reserve " << reservedCount << "/" << kFragmentBlocks
-          << " blocks (64 KiB each); partial pattern cleaned up. No retry.";
-        Record(results, "VM-03", "Deterministic reservation fragmentation",
-               cleanupOk ? TestStatus::Skip : TestStatus::Fail, d.str(), reserveError);
+    if (!arenaBase) {
+        Record(results, "VM-03", "Contiguous-arena VA fragmentation",
+               TestStatus::Skip, "No free 16-MiB aligned arena was found; no reservations attempted.");
     } else {
-        size_t releasedAlternating = 0;
-        for (size_t i = 0; i < kFragmentBlocks; i += 2) {
-            if (ReleaseRegion(blocks[i])) { blocks[i] = NULL; ++releasedAlternating; }
-            else cleanupOk = false;
+        std::vector<void*> blocks(kFragmentBlocks, NULL);
+        size_t reservedCount = 0;
+        DWORD reserveError = ERROR_SUCCESS;
+        for (size_t i = 0; i < kFragmentBlocks; ++i) {
+            void* expected = reinterpret_cast<void*>(arenaBase + i * kFragmentBlock);
+            blocks[i] = VirtualAlloc(expected, kFragmentBlock, MEM_RESERVE, PAGE_NOACCESS);
+            if (blocks[i] != expected) {
+                reserveError = blocks[i] ? ERROR_INVALID_ADDRESS : GetLastError();
+                if (blocks[i]) {
+                    if (!ReleaseRegion(blocks[i])) cleanupOk = false;
+                    blocks[i] = NULL;
+                }
+                break;
+            }
+            ++reservedCount;
         }
 
-        // A 1-MiB reservation is a bounded observation, not a requirement that it land in a hole.
-        void* larger = VirtualAlloc(NULL, 1 * kMiB, MEM_RESERVE, PAGE_NOACCESS);
-        const DWORD largerError = larger ? ERROR_SUCCESS : GetLastError();
-        SIZE_T largestFree = 0;
-        SYSTEM_INFO si; GetSystemInfo(&si);
-        uintptr_t cursor = reinterpret_cast<uintptr_t>(si.lpMinimumApplicationAddress);
-        const uintptr_t end = reinterpret_cast<uintptr_t>(si.lpMaximumApplicationAddress);
-        bool walkOk = true;
-        while (cursor <= end) {
-            MEMORY_BASIC_INFORMATION mbi;
-            if (!VirtualQuery(reinterpret_cast<LPCVOID>(cursor), &mbi, sizeof(mbi)) || !mbi.RegionSize) {
-                walkOk = false; break;
+        if (reservedCount != kFragmentBlocks) {
+            for (size_t i = reservedCount; i > 0; --i) {
+                if (!ReleaseRegion(blocks[i - 1])) cleanupOk = false;
             }
-            uintptr_t b = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
-            if (mbi.RegionSize > UINTPTR_MAX - b || b + mbi.RegionSize <= cursor) {
-                walkOk = false; break;
+            std::ostringstream d;
+            d << "Could reserve " << reservedCount << "/" << kFragmentBlocks
+              << " exact-address 64-KiB slots in a 16-MiB arena; partial reservations cleaned up.";
+            Record(results, "VM-03", "Contiguous-arena VA fragmentation",
+                   cleanupOk ? TestStatus::Skip : TestStatus::Fail, d.str(), reserveError);
+        } else {
+            size_t releasedAlternating = 0;
+            for (size_t i = 0; i < kFragmentBlocks; i += 2) {
+                if (ReleaseRegion(blocks[i])) {
+                    blocks[i] = NULL;
+                    ++releasedAlternating;
+                } else {
+                    cleanupOk = false;
+                }
             }
-            if (mbi.State == MEM_FREE && mbi.RegionSize > largestFree) largestFree = mbi.RegionSize;
-            cursor = b + mbi.RegionSize;
-        }
 
-        bool largerReleased = ReleaseRegion(larger);
-        if (!largerReleased) cleanupOk = false;
-        for (size_t i = kFragmentBlocks; i > 0; --i) {
-            if (blocks[i - 1] && !ReleaseRegion(blocks[i - 1])) cleanupOk = false;
+            SIZE_T largestFreeRun = 0;
+            SIZE_T currentFreeRun = 0;
+            bool walkOk = true;
+            uintptr_t cursor = arenaBase;
+            const uintptr_t arenaEnd = arenaBase + kFragmentArenaSize;
+            while (cursor < arenaEnd) {
+                MEMORY_BASIC_INFORMATION mbi;
+                SIZE_T got = VirtualQuery(reinterpret_cast<LPCVOID>(cursor), &mbi, sizeof(mbi));
+                if (!got || !mbi.RegionSize) { walkOk = false; break; }
+                const uintptr_t regionBase = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+                if (mbi.RegionSize > UINTPTR_MAX - regionBase ||
+                    regionBase + mbi.RegionSize <= cursor) { walkOk = false; break; }
+                const uintptr_t segmentEnd = (regionBase + mbi.RegionSize < arenaEnd)
+                    ? regionBase + mbi.RegionSize : arenaEnd;
+                if (mbi.State == MEM_FREE) {
+                    currentFreeRun += segmentEnd - cursor;
+                    if (currentFreeRun > largestFreeRun) largestFreeRun = currentFreeRun;
+                } else {
+                    currentFreeRun = 0;
+                }
+                cursor = segmentEnd;
+            }
+
+            // A 128-KiB exact-address reservation must not bridge a 64-KiB hole
+            // and the still-reserved adjacent slot.
+            SetLastError(ERROR_SUCCESS);
+            void* oversizedHole = VirtualAlloc(reinterpret_cast<void*>(arenaBase),
+                2 * kFragmentBlock, MEM_RESERVE, PAGE_NOACCESS);
+            const DWORD oversizedError = oversizedHole ? ERROR_SUCCESS : GetLastError();
+            const bool oversizedRejected = oversizedHole == NULL;
+            bool oversizedCleanup = ReleaseRegion(oversizedHole);
+            if (!oversizedCleanup) cleanupOk = false;
+
+            bool oddSlotsStillReserved = true;
+            for (size_t i = 1; i < kFragmentBlocks; i += 2) {
+                if (!QueryState(blocks[i], MEM_RESERVE)) oddSlotsStillReserved = false;
+            }
+
+            for (size_t i = kFragmentBlocks; i > 0; --i) {
+                if (blocks[i - 1] && !ReleaseRegion(blocks[i - 1])) cleanupOk = false;
+            }
+            const bool arenaFreeAfterCleanup = cleanupOk &&
+                QueryState(reinterpret_cast<void*>(arenaBase), MEM_FREE);
+            const bool pass = cleanupOk && walkOk &&
+                releasedAlternating == (kFragmentBlocks / 2) &&
+                largestFreeRun == kFragmentBlock && oversizedRejected &&
+                oversizedCleanup && oddSlotsStillReserved && arenaFreeAfterCleanup;
+
+            std::ostringstream d;
+            d << "arena_base=0x" << std::hex << arenaBase << std::dec
+              << "; arena_bytes=" << kFragmentArenaSize
+              << "; blocks_reserved=" << reservedCount
+              << "; block_size=" << kFragmentBlock
+              << "; alternating_blocks_released=" << releasedAlternating
+              << "; largest_free_run_inside_arena=" << largestFreeRun
+              << "; expected_free_run=" << kFragmentBlock
+              << "; 128KiB_exact_address_probe_rejected=" << (oversizedRejected ? "yes" : "no")
+              << "; 128KiB_probe_error=" << oversizedError
+              << "; odd_slots_still_reserved=" << (oddSlotsStillReserved ? "yes" : "no")
+              << "; arena_free_after_cleanup=" << (arenaFreeAfterCleanup ? "yes" : "no")
+              << "; VA_walk_complete=" << (walkOk ? "yes" : "no")
+              << "; cleanup=" << (cleanupOk ? "verified" : "FAILED");
+            Record(results, "VM-03", "Contiguous-arena VA fragmentation",
+                   pass ? TestStatus::Pass : TestStatus::Fail, d.str(),
+                   pass ? ERROR_SUCCESS : GetLastError());
         }
-        bool pass = cleanupOk && walkOk && releasedAlternating == (kFragmentBlocks / 2) &&
-                    (!larger || largerReleased);
-        std::ostringstream d;
-        d << "blocks_reserved=" << reservedCount << "; block_size=" << kFragmentBlock
-          << "; reserved_total=" << (reservedCount * kFragmentBlock)
-          << "; alternating_blocks_released=" << releasedAlternating
-          << "; 1MiB_probe=" << (larger ? "reserved" : "unavailable")
-          << "; 1MiB_probe_win32_error=" << largerError
-          << "; largest_free_region_after_holes=" << largestFree
-          << "; VA_walk_complete=" << (walkOk ? "yes" : "no")
-          << "; all_remaining_reservations_released=" << (cleanupOk ? "yes" : "no");
-        Record(results, "VM-03", "Deterministic reservation fragmentation",
-               pass ? TestStatus::Pass : TestStatus::Fail, d.str(),
-               pass ? ERROR_SUCCESS : (largerError ? largerError : GetLastError()));
     }
 
     return cleanupOk;
