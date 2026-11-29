@@ -4,7 +4,7 @@
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.2-H host probe, bounded VM-01–VM-05 tests, scoped C++ heap metadata instrumentation, VM API error provenance, and JSON/text report parity implemented and CI-validated; target-host execution pending
+**Current phase:** M0.2-H host probe, bounded VM-01–VM-05 tests, scoped C++ heap metadata, VM API error-injection, SRWLOCK/event/shutdown tests, Interlocked/CPUID/disassembly validation, and JSON/text report parity implemented and CI-validated; target-host execution pending
 
 ## Verified repository actions
 
@@ -30,13 +30,18 @@
 - `MEM-04` tests the ordinary throwing scalar `operator new` path with an 8-byte allocation, verifies 8-byte pointer alignment, exact accounting deltas, and cleanup restoration.
 - C++ heap metadata is captured after all tests and before report serialization, then written to both JSON and text reports. The report explicitly identifies the measurement boundary and excluded allocation sources.
 - VM-01–VM-05 now capture `VirtualAlloc`, `VirtualFree`, and `VirtualQuery` errors at each API call. Multi-step tests preserve the first relevant failure; successful APIs followed by an incorrect state use `ERROR_INVALID_DATA` rather than a stale last-error value.
-- Synchronization/event/shutdown and Interlocked/CPU tests remain unimplemented.
+- The opt-in `--sync-test` mode now runs `SYNC-01` SRWLOCK mutual-exclusion, `SYNC-02` quiescent stop/resume, `SYNC-03` shutdown/worker-early-exit, and `ATOM-01` Interlocked tests. It is separate from `--vm-test` so memory and thread stress can be selected independently.
 - The text report now preserves the JSON report's run metadata, OS/process/PE identity, system-memory counters, address-space aggregates, per-test details/errors, per-test timing, and structured allocation ledgers.
 - `MEM-01` is an accounting summary of the VM-02 lifecycle; its timing interval intentionally mirrors VM-02 rather than measuring only summary-row serialization.
+- `MEM-05` deliberately passes an invalid zero-sized `VirtualAlloc` request and an invalid `VirtualFree(MEM_RELEASE)` size. It verifies the originating `ERROR_INVALID_PARAMETER` code, that the failed release preserves the reservation, that invariant mismatches map to `ERROR_INVALID_DATA`, and that cleanup returns the ledger to zero.
+- `SYNC-01` runs two workers for 20,000 protected increments each; it verifies a final count of 40,000, exactly one simultaneous lock owner, and joined threads.
+- `SYNC-02` runs eight stop/quiescent/resume cycles using a manual-reset quiescent event and an auto-reset resume event. It injects 48 deterministic scheduler delays across stop publication, park, and resume handoff, and verifies eight resume acknowledgements.
+- `SYNC-03` verifies shutdown while active, parked, and between work units, and verifies that an injected worker early exit is detected and joined.
+- `ATOM-01` verifies 32-bit and 64-bit compare-exchange, two-worker contention with 40,000 final 32/64-bit increments, and CPUID `CMPXCHG8B` support. The CI build's `DUMPBIN /DISASM` step independently confirms that the x86 executable contains `lock cmpxchg8b` instructions.
 - GitHub Actions run `46248716998` completed successfully on 2026-11-29 for the guarded VM-02 commit/touch lifecycle, structured zeroed allocation ledger, three VM-04 repeatability cycles, and existing probe/VM checks.
 - GitHub Actions run `46248804705` completed successfully for VM-05 small-block page backing: four separated 4-KiB pages committed by one-byte requests, reserved gaps verified, and all VM-05 ledger counters returned to zero.
 - Final combined harness CI run `46248886328` passed on commit `d21256a2043f881cfbead7a0b327e3502481fb98`. It validated VM-02 through VM-05, including full-arena cleanup, the 68-MiB threshold, the zeroed VM-02/VM-05 ledgers, three repeatability cycles, and the VM-05 page-backing check.
-- Latest host harness artifact `host-feasibility-x86` was uploaded by run `46256739048` (artifact ID `15307524161`, SHA-256 `cc72b672796f75aad3fc80468cb4da1c240ba3158eaaf2bd1b2b0d1100cdb17c`). It expires 2026-12-13. This makes a target-PC run possible without installing the MSVC build toolchain.
+- Latest host harness artifact `host-feasibility-x86` was uploaded by run `46257737487` (artifact ID `15309215821`, SHA-256 `3624121050e4078dc2d33e68c3bd05a63fb3051bfd3831b2d5d05ad179aaa1ec`). It expires 2026-12-13 at 11:32:54 UTC. It includes `--probe`, `--vm-test`, and `--sync-test`, so the target PC can be measured without installing the MSVC build toolchain.
 - GitHub Actions run `46256211884` passed the complete x86 harness build, PE32/I386/LAA checks, probe, all bounded VM tests, MEM-02, MEM-03, MEM-04, JSON/text semantic parity for both `--vm-test` and `--probe`, and executable artifact upload.
 - Latest combined run `46256739048` passed after the VM API error-provenance refactor. It repeated the x86 build, PE32/LAA checks, bounded tests, MEM-02/03/04, JSON/text parity for both modes, and artifact upload. No compiler warnings were reported.
 - These CI results are hosted-runner validation only. They are not measurements from the target Windows 8.1 x86 PC.
@@ -59,21 +64,24 @@
 - Available-commit stop threshold: IMPLEMENTED for VM-02 (64-MiB headroom plus 4-MiB request); MEM-02 decision logic PASS in CI (`46249127514`).
 - Structured logical allocation ledger: IMPLEMENTED for all VM-01–VM-05 virtual-memory allocations; CI PASS.
 - C++ heap metadata tracking: PARTIAL but implemented for global `new`/`new[]` and the explicit counting allocator used by harness vectors, strings, and string streams. MEM-03 and MEM-04 PASS in CI run `46256211884`; raw `malloc` outside the allocator, `HeapAlloc`, `VirtualAlloc`, allocator overhead, OS heap overhead, and report serialization/file buffers are excluded.
-- VM API error provenance: IMPLEMENTED for VM-01–VM-05; latest x86 harness build/report tests PASS in `46256739048`. Target-host failure behavior and deliberate failure-injection tests remain unverified.
+- VM API error provenance: IMPLEMENTED for VM-01–VM-05 and MEM-05; MEM-05 deliberately forces zero-size `VirtualAlloc` and invalid-size `VirtualFree` errors and verifies cleanup. Latest x86 CI PASS (`46257737487`); target-host API behavior remains unverified.
 - Run-level report timing: IMPLEMENTED for UTC start/end and elapsed milliseconds; CI PASS (`46249646240`). Per-test UTC start/end and monotonic QPC elapsed milliseconds: IMPLEMENTED for probe and VM test records. Full JSON/text semantic parity, including timing, VirtualAlloc ledgers, and C++ heap metadata, passed for both `--vm-test` and `--probe` in run `46256211884`.
 - Commit-budget decision logic: IMPLEMENTED and unit-tested for unknown, below-threshold, exact-threshold, and above-threshold inputs; CI PASS.
 - VM small-block backing and three repeatability cycles: IMPLEMENTED; CI PASS.
-- SRWLOCK/event/shutdown tests: NOT IMPLEMENTED.
-- Interlocked code-generation and CPU-path verification: NOT IMPLEMENTED.
-- M0.2 feasibility gate: NOT PASSED.
+- SRWLOCK mutual exclusion: IMPLEMENTED; `SYNC-01` CI PASS (`46257737487`).
+- Stop/quiescent/resume event protocol: IMPLEMENTED; eight cycles and 48 scheduling delays CI PASS (`46257737487`).
+- Shutdown and worker early-exit handling: IMPLEMENTED for active, parked, between-work-unit, and injected early-exit states; `SYNC-03` CI PASS (`46257737487`).
+- Interlocked 32/64-bit atomics: IMPLEMENTED; `ATOM-01` CPUID/contention CI PASS (`46257737487`).
+- x86 64-bit CAS instruction evidence: `DUMPBIN /DISASM` found `lock cmpxchg8b` in the executable; CI PASS (`46257737487`). This verifies the emitted intrinsic path on the CI binary, not every possible runtime/helper path on every target OS.
+- M0.2 feasibility gate: NOT PASSED. All current PASS results are from GitHub-hosted Windows runners, not the target Windows 8.1 x86 PC.
 - GTA V launch/gameplay and 30-FPS result: NOT ACHIEVED / NOT MEASURED.
 
 ## Next engineering actions
 
-1. Run the uploaded `HostFeasibility.exe` on the actual Windows 8.1 x86 PC with `--probe` and `--vm-test`; upload both reports back into the project evidence.
-2. Keep C++ heap accounting explicitly scoped; add further allocation APIs only when they can be instrumented without confusing requested bytes, allocator overhead, commit charge, and physical memory.
-3. Add deliberate failure-injection tests for VirtualAlloc/VirtualFree cleanup and error propagation, then implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests.
-4. Evaluate M0.2 only after target-host measurements are collected.
+1. Run the newly uploaded `HostFeasibility.exe` on the actual Windows 8.1 x86 PC in `--probe`, `--vm-test`, and `--sync-test` modes; preserve both JSON and text reports. The executable is available as artifact `15309215821` from Actions run `46257737487`.
+2. Review the target report for user-mode VA size, largest free region, 68-MiB commit guard behavior, C++ requested-payload counters, CPU `CMPXCHG8B` support, synchronization timeouts, and cleanup.
+3. Keep the C++ heap tracker explicitly scoped; do not equate requested payload bytes with allocator overhead, commit charge, or physical memory.
+4. Evaluate M0.2 only after target-host measurements are collected; do not start the guest-memory prototype before the host gate passes.
 
 ## Integrity rules
 
