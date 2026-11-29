@@ -44,6 +44,14 @@ jobs:
           if (($characteristics -band 0x20) -eq 0) { throw 'LARGE_ADDRESS_AWARE bit is not set.' }
           if ([BitConverter]::ToUInt16($b, $pe + 24) -ne 0x10b) { throw 'Output is not PE32.' }
           Write-Host 'Verified x86 PE32 LARGE_ADDRESS_AWARE harness.'
+          $dependencies = & dumpbin.exe /DEPENDENTS $path 2>&1
+          if ($LASTEXITCODE -ne 0) { throw 'dumpbin dependency inspection failed.' }
+          $dependencyText = $dependencies -join "`n"
+          if ($dependencyText -match '(?i)(VCRUNTIME|MSVCP|UCRTBASE|api-ms-win-crt-)[^ `r`n]*\.DLL') {
+            throw "Harness still depends on a redistributable MSVC/UCRT DLL despite /MT:`n$dependencyText"
+          }
+          Write-Host 'Verified no dynamic MSVC/UCRT runtime DLL dependency.'
+          Write-Host $dependencyText
           $disassembly = & dumpbin.exe /DISASM $path 2>&1
           if ($LASTEXITCODE -ne 0) { throw 'dumpbin disassembly failed.' }
           $casInstruction = $disassembly | Select-String -Pattern 'cmpxchg8b'
