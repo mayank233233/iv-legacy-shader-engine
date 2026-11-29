@@ -25,7 +25,7 @@
 
 The standalone x86 host-feasibility harness is implemented under `src/host_feasibility/`, with build/run scripts under `build/`. It includes read-only process/OS/PE/VA inspection, bounded VM tests, scoped C++ allocation accounting, synchronization/atomic tests, report validation and API import/source audits.
 
-Hosted Windows CI run [#46260589926](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/46260589926) passed the complete `--all` suite and uploaded artifact `15310420048`. These results validate the harness on the hosted runner only.
+Hosted Windows CI run [#46294275252](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/46294275252) passed the complete `--all` suite and uploaded artifact `15323347308`. These results validate the harness on the hosted runner only.
 
 **Not verified:** execution on the actual Windows 8.1 x86 PC, target process VA envelope, target memory/commit behavior, E5200 runtime atomic behavior, and target synchronization behavior.
 
