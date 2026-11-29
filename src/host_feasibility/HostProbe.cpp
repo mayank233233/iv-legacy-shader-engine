@@ -5,7 +5,7 @@
 #include <sstream>
 #include <iomanip>
 
-typedef LONG (WINAPI *RtlGetVersionFn)(PRTL_OSVERSIONINFOW);
+typedef LONG (WINAPI *RtlGetVersionFn)(LPOSVERSIONINFOW);
 
 ProbeData::ProbeData() : os_major(0), os_minor(0), os_build(0), os_platform(0),
     os_service_pack_major(0), os_service_pack_minor(0), wow64(FALSE),
@@ -89,8 +89,8 @@ bool CollectProbe(ProbeData& out, std::vector<TestResult>& results) {
     RtlGetVersionFn rtl = ntdll ? reinterpret_cast<RtlGetVersionFn>(
         GetProcAddress(ntdll, "RtlGetVersion")) : NULL;
     if (rtl) {
-        RTL_OSVERSIONINFOW vi; ZeroMemory(&vi, sizeof(vi)); vi.dwOSVersionInfoSize=sizeof(vi);
-        if (rtl(&vi) == 0) {
+        OSVERSIONINFOEXW vi; ZeroMemory(&vi, sizeof(vi)); vi.dwOSVersionInfoSize=sizeof(vi);
+        if (rtl(reinterpret_cast<LPOSVERSIONINFOW>(&vi)) == 0) {
             out.os_major=vi.dwMajorVersion; out.os_minor=vi.dwMinorVersion;
             out.os_build=vi.dwBuildNumber; out.os_platform=vi.dwPlatformId;
             out.os_service_pack_major=vi.wServicePackMajor;
