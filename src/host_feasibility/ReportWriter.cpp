@@ -106,6 +106,10 @@ static bool WriteAll(const std::string& dir,const ProbeData& p,
         j<<"    {\"id\":\""<<JsonEscape(r.id)<<"\",\"name\":\""<<JsonEscape(r.name)
          <<"\",\"status\":\""<<StatusName(r.status)<<"\",\"detail\":\""<<JsonEscape(r.detail)
          <<"\",\"win32_error\":"<<r.win32_error
+         <<",\"timing\":{\"known\":"<<(r.timing_known?"true":"false")
+         <<",\"started_utc\":\""<<JsonEscape(r.started_utc)
+         <<"\",\"ended_utc\":\""<<JsonEscape(r.ended_utc)
+         <<"\",\"elapsed_ms\":"<<r.elapsed_ms<<"}"
          <<",\"allocation_ledger\":{\"known\":"<<(r.ledger_known?"true":"false")
          <<",\"reserved_bytes\":"<<r.ledger_reserved_bytes
          <<",\"committed_bytes\":"<<r.ledger_committed_bytes
