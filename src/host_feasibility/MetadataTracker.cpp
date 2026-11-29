@@ -30,9 +30,40 @@ void UpdatePeak(LONG64 current) {
     }
 }
 
+void TrackCppHeapAllocate(size_t requestedBytes) noexcept {
+    TrackCppHeapAllocate(requestedBytes);
+}
+
+void TrackCppHeapFree(size_t requestedBytes) noexcept {
+    const LONG64 requested = static_cast<LONG64>(requestedBytes);
+    InterlockedExchangeAdd64(&g_currentRequestedBytes, -requested);
+    InterlockedDecrement64(&g_currentAllocationCount);
+}
+
+void TrackCppHeapAllocationFailure() noexcept {
+    InterlockedIncrement64(&g_allocationFailures);
+}
+
+void* AllocateCppContainerBlock(size_t requestedBytes) noexcept {
+    const size_t actualBytes = requestedBytes ? requestedBytes : 1;
+    void* memory = malloc(actualBytes);
+    if (!memory) {
+        TrackCppHeapAllocationFailure();
+        return NULL;
+    }
+    TrackCppHeapAllocate(requestedBytes);
+    return memory;
+}
+
+void FreeCppContainerBlock(void* pointer, size_t requestedBytes) noexcept {
+    if (!pointer) return;
+    TrackCppHeapFree(requestedBytes);
+    free(pointer);
+}
+
 void* AllocateTracked(size_t requestedBytes) {
     if (requestedBytes > static_cast<size_t>(-1) - sizeof(AllocationHeader)) {
-        InterlockedIncrement64(&g_allocationFailures);
+        TrackCppHeapAllocationFailure();
         return NULL;
     }
     const size_t payloadBytes = requestedBytes ? requestedBytes : 1;
@@ -64,10 +95,9 @@ void FreeTracked(void* pointer) noexcept {
         OutputDebugStringA("HostFeasibility: unexpected pointer passed to tracked C++ delete.\n");
         std::terminate();
     }
-    const LONG64 requested = static_cast<LONG64>(header->requestedBytes);
+    const size_t requested = header->requestedBytes;
     header->signature = 0;
-    InterlockedExchangeAdd64(&g_currentRequestedBytes, -requested);
-    InterlockedDecrement64(&g_currentAllocationCount);
+    TrackCppHeapFree(requested);
     free(header);
 }
 }
@@ -123,7 +153,7 @@ bool CaptureCppHeapSnapshot(CppHeapSnapshot& snapshot) {
     return true;
 }
 
-bool RunCppMetadataAccountingTest(std::vector<TestResult>& results) {
+bool RunCppMetadataAccountingTest(TrackedVector<TestResult>& results) {
     BeginTestTiming();
     const size_t kArrayBytes = 8192;
     const size_t kVectorElements = 4096;
@@ -156,7 +186,7 @@ bool RunCppMetadataAccountingTest(std::vector<TestResult>& results) {
     bool vectorObserved = false;
     bool vectorAttempted = false;
     try {
-        std::vector<BYTE> storage;
+        TrackedVector<BYTE> storage;
         if (vectorBeforeKnown) {
             vectorAttempted = true;
             storage.reserve(kVectorElements);
@@ -208,7 +238,7 @@ bool RunCppMetadataAccountingTest(std::vector<TestResult>& results) {
             ? TestStatus::Pass : TestStatus::Fail;
     }
 
-    std::ostringstream detail;
+    TrackedOStringStream detail;
     detail << "array_new_bytes=" << kArrayBytes
            << "; array_allocation_observed=" << (arrayObserved ? "yes" : "no")
            << "; array_cleanup_restored=" << (arrayCleanupRestored ? "yes" : "no")
