@@ -66,20 +66,20 @@
 - Available-commit stop threshold: IMPLEMENTED for VM-02 (64-MiB headroom plus 4-MiB request); MEM-02 decision logic PASS in CI (`46249127514`).
 - Structured logical allocation ledger: IMPLEMENTED for all VM-01–VM-05 virtual-memory allocations; CI PASS.
 - C++ heap metadata tracking: PARTIAL but implemented for global `new`/`new[]` and the explicit counting allocator used by harness vectors, strings, and string streams. MEM-03 and MEM-04 PASS in CI run `46256211884`; raw `malloc` outside the allocator, `HeapAlloc`, `VirtualAlloc`, allocator overhead, OS heap overhead, and report serialization/file buffers are excluded.
-- VM API error provenance: IMPLEMENTED for VM-01–VM-05 and MEM-05; MEM-05 deliberately forces zero-size `VirtualAlloc` and invalid-size `VirtualFree` errors and verifies cleanup. Latest x86 CI PASS (`46257737487`); target-host API behavior remains unverified.
-- `SYNC-02` scheduler stress: 8 event cycles and 48 deterministic scheduling delays; latest CI PASS (`46257737487`).
+- VM API error provenance: IMPLEMENTED for VM-01–VM-05 and MEM-05; MEM-05 deliberately forces zero-size `VirtualAlloc` and invalid-size `VirtualFree` errors and verifies cleanup. Latest x86 CI PASS (`46258063036`); target-host API behavior remains unverified.
+- `SYNC-02` scheduler stress: 8 event cycles and 48 deterministic scheduling delays; latest CI PASS (`46258063036`).
 - `ATOM-01` emitted instruction evidence: x86 `DUMPBIN /DISASM` identifies `lock cmpxchg8b`; runtime CPUID reports support on the hosted runner and both CAS paths pass.
 - Run-level report timing: IMPLEMENTED for UTC start/end and elapsed milliseconds; CI PASS (`46249646240`). Per-test UTC start/end and monotonic QPC elapsed milliseconds: IMPLEMENTED for probe and VM test records. Full JSON/text semantic parity, including timing, VirtualAlloc ledgers, and C++ heap metadata, passed for both `--vm-test` and `--probe` in run `46256211884`.
 - Commit-budget decision logic: IMPLEMENTED and unit-tested for unknown, below-threshold, exact-threshold, and above-threshold inputs; CI PASS.
-- Synchronization and atomic tests: IMPLEMENTED and CI PASS (`46257737487`); generated x86 `CMPXCHG8B` independently checked by DUMPBIN.
+- Synchronization and atomic tests: IMPLEMENTED and CI PASS (`46258063036`); generated x86 `CMPXCHG8B` independently checked by DUMPBIN.
 - VM small-block backing and three repeatability cycles: IMPLEMENTED; CI PASS.
 - `--sync-test` is an independently selectable command-line mode; it runs SRWLOCK, event, shutdown, and atomic tests without mixing them into the VM test phase.
 - `--all` is the explicit integrated mode; it runs the probe plus all VM/C++ heap/error and sync/atomic tests, and is CI-validated as a complete passing suite (`46258063036`).
-- SRWLOCK mutual exclusion: IMPLEMENTED; `SYNC-01` CI PASS (`46257737487`).
-- Stop/quiescent/resume event protocol: IMPLEMENTED; eight cycles and 48 scheduling delays CI PASS (`46257737487`).
-- Shutdown and worker early-exit handling: IMPLEMENTED for active, parked, between-work-unit, and injected early-exit states; `SYNC-03` CI PASS (`46257737487`).
-- Interlocked 32/64-bit atomics: IMPLEMENTED; `ATOM-01` CPUID/contention CI PASS (`46257737487`).
-- x86 64-bit CAS instruction evidence: `DUMPBIN /DISASM` found `lock cmpxchg8b` in the executable; CI PASS (`46257737487`). This verifies the emitted intrinsic path on the CI binary, not every possible runtime/helper path on every target OS.
+- SRWLOCK mutual exclusion: IMPLEMENTED; `SYNC-01` CI PASS (`46258063036`).
+- Stop/quiescent/resume event protocol: IMPLEMENTED; eight cycles and 48 scheduling delays CI PASS (`46258063036`).
+- Shutdown and worker early-exit handling: IMPLEMENTED for active, parked, between-work-unit, and injected early-exit states; `SYNC-03` CI PASS (`46258063036`).
+- Interlocked 32/64-bit atomics: IMPLEMENTED; `ATOM-01` CPUID/contention CI PASS (`46258063036`).
+- x86 64-bit CAS instruction evidence: `DUMPBIN /DISASM` found `lock cmpxchg8b` in the executable; CI PASS (`46258063036`). This verifies the emitted intrinsic path on the CI binary, not every possible runtime/helper path on every target OS.
 - Complete-suite CI status: PASS on GitHub Windows runner (`46258063036`); this is not the M0.2 target-host gate.
 - M0.2 feasibility gate: NOT PASSED. All current PASS results are from GitHub-hosted Windows runners, not the target Windows 8.1 x86 PC.
 - GTA V launch/gameplay and 30-FPS result: NOT ACHIEVED / NOT MEASURED.
