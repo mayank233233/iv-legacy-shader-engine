@@ -24,6 +24,14 @@ struct TestResult {
         ledger_outstanding_allocations(0) {}
 };
 
+struct RunMetadata {
+    std::string started_utc;
+    std::string ended_utc;
+    uint64_t elapsed_ms;
+    bool timing_known;
+    RunMetadata() : elapsed_ms(0), timing_known(false) {}
+};
+
 struct ProbeData {
     DWORD os_major, os_minor, os_build, os_platform;
     WORD os_service_pack_major, os_service_pack_minor;
@@ -48,4 +56,5 @@ std::string UtcTimestamp();
 bool CollectProbe(ProbeData& out, std::vector<TestResult>& results);
 bool RunVirtualMemoryTests(std::vector<TestResult>& results);
 bool WriteReports(const std::string& directory, const ProbeData& probe,
-                  const std::vector<TestResult>& results, std::string& error);
+                  const std::vector<TestResult>& results, const RunMetadata& run,
+                  std::string& error);
