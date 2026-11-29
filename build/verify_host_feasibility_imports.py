@@ -68,9 +68,11 @@ def parse_imports(path):
         raise ValueError("unterminated import string")
 
     result = {}
-    first = file_offset(import_rva, 20)
     for index in range(min(import_size // 20, 4096)):
-        d = first + index * 20
+        # Resolve every descriptor independently so a malicious or corrupt
+        # directory size cannot make the parser read past the mapped section.
+        descriptor_rva = import_rva + index * 20
+        d = file_offset(descriptor_rva, 20)
         original, stamp, forward, name_rva, first_thunk = struct.unpack_from("<IIIII", data, d)
         if not any((original, stamp, forward, name_rva, first_thunk)):
             break
@@ -110,7 +112,7 @@ def main():
                 raise ValueError("manifest contains duplicate DLLs or symbols")
             expected[key] = sorted(names)
         actual = parse_imports(sys.argv[1])
-    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, struct.error, json.JSONDecodeError) as error:
         print("ERROR: import audit failed: %s" % error, file=sys.stderr)
         return 1
 
