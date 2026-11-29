@@ -78,6 +78,15 @@ static bool WriteAll(const std::string& dir,const ProbeData& p,
      <<",\"started_utc\":\""<<JsonEscape(run.started_utc)
      <<"\",\"ended_utc\":\""<<JsonEscape(run.ended_utc)
      <<"\",\"elapsed_ms\":"<<run.elapsed_ms<<"},\n"
+     <<"  \"cpp_heap_metadata\":{\"known\":"<<(run.cpp_heap.known?"true":"false")
+     <<",\"current_requested_bytes\":"<<run.cpp_heap.current_requested_bytes
+     <<",\"peak_requested_bytes\":"<<run.cpp_heap.peak_requested_bytes
+     <<",\"current_allocation_count\":"<<run.cpp_heap.current_allocation_count
+     <<",\"total_requested_bytes\":"<<run.cpp_heap.total_requested_bytes
+     <<",\"total_allocation_count\":"<<run.cpp_heap.total_allocation_count
+     <<",\"allocation_failures\":"<<run.cpp_heap.allocation_failures
+     <<",\"measurement_boundary\":\"after_tests_before_report_serialization\""
+     <<",\"tracking_scope\":\"global C++ operator new/new[] requested bytes; excludes malloc, HeapAlloc, VirtualAlloc, and report allocations made after the final snapshot\"},\n"
      <<"  \"overall\":\""<<overall<<"\",\n"
      <<"  \"executable_path\":\""<<JsonEscape(p.executable_path)<<"\",\n"
      <<"  \"os\":{\"major\":"<<p.os_major<<",\"minor\":"<<p.os_minor<<",\"build\":"<<p.os_build<<",\"service_pack_major\":"<<p.os_service_pack_major<<",\"service_pack_minor\":"<<p.os_service_pack_minor<<"},\n"
@@ -137,6 +146,15 @@ static bool WriteAll(const std::string& dir,const ProbeData& p,
      <<"Overall: "<<overall<<"\n"
      <<"Started UTC: "<<run.started_utc<<"\nEnded UTC: "<<run.ended_utc<<"\n"
      <<"Timing known: "<<(run.timing_known?"true":"false")<<"; elapsed_ms="<<run.elapsed_ms<<"\n"
+     <<"C++ heap metadata: known="<<(run.cpp_heap.known?"true":"false")
+     <<"; current_requested_bytes="<<run.cpp_heap.current_requested_bytes
+     <<"; peak_requested_bytes="<<run.cpp_heap.peak_requested_bytes
+     <<"; current_allocation_count="<<run.cpp_heap.current_allocation_count
+     <<"; total_requested_bytes="<<run.cpp_heap.total_requested_bytes
+     <<"; total_allocation_count="<<run.cpp_heap.total_allocation_count
+     <<"; allocation_failures="<<run.cpp_heap.allocation_failures
+     <<"; measurement_boundary=after_tests_before_report_serialization"
+     <<"; tracking_scope=global C++ operator new/new[] requested bytes; excludes malloc, HeapAlloc, VirtualAlloc, and report allocations made after the final snapshot\n"
      <<"Executable path: "<<p.executable_path<<"\n"
      <<"OS: major="<<p.os_major<<"; minor="<<p.os_minor<<"; build="<<p.os_build
      <<"; service_pack_major="<<p.os_service_pack_major<<"; service_pack_minor="<<p.os_service_pack_minor<<"\n"
