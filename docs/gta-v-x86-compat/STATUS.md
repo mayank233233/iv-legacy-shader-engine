@@ -4,7 +4,7 @@
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.2-H host probe, bounded VM-01–VM-05 tests, scoped C++ heap metadata, VM API error-injection, SRWLOCK/event/shutdown tests, Interlocked/CPUID/disassembly validation, and JSON/text report parity implemented and CI-validated; target-host execution pending
+**Current phase:** M0.2-H host probe, bounded VM-01–VM-05 tests, scoped C++ heap metadata, VM API error-injection, SRWLOCK/event/shutdown tests, Interlocked/CPUID/disassembly validation, report parity, static Windows API import-surface audit, and runtime deployment checks implemented and CI-validated; target-host execution pending
 
 ## Verified repository actions
 
@@ -44,8 +44,9 @@
 - GitHub Actions run `46248716998` completed successfully on 2026-11-29 for the guarded VM-02 commit/touch lifecycle, structured zeroed allocation ledger, three VM-04 repeatability cycles, and existing probe/VM checks.
 - GitHub Actions run `46248804705` completed successfully for VM-05 small-block page backing: four separated 4-KiB pages committed by one-byte requests, reserved gaps verified, and all VM-05 ledger counters returned to zero.
 - Final combined harness CI run `46248886328` passed on commit `d21256a2043f881cfbead7a0b327e3502481fb98`. It validated VM-02 through VM-05, including full-arena cleanup, the 68-MiB threshold, the zeroed VM-02/VM-05 ledgers, three repeatability cycles, and the VM-05 page-backing check.
+- Static Win32 API import-surface audit: `build/verify_host_feasibility_imports.py` parses PE32 import descriptors and named thunks, then requires an exact match to `build/host_feasibility_win81_imports.json`. The checked artifact contains 103 named imports from `KERNEL32.dll` only; unlisted DLLs, symbols, missing entries, and ordinal imports fail CI. Run `46258973405` passed this check. This detects static import drift; it does not test dynamic `GetProcAddress` lookups or prove Windows 8.1 runtime behavior.
 - The harness now links with `/MT` (static MSVC/UCRT runtime). CI run `46258857746` passed the x86 build, PE32/LAA checks, complete suite, JSON/text parity, and dependency scan. `DUMPBIN /DEPENDENTS` reported only `KERNEL32.dll`; no dynamic VCRUNTIME, MSVCP, UCRTBASE, or API-set CRT DLL dependency was found. A standalone harness therefore does not require installing the Visual C++ redistributable for those runtimes. This does not by itself prove every Windows 8.1 API dependency is available; the target run remains necessary.
-- Latest host harness artifact `host-feasibility-x86` was uploaded by run `46258857746` (artifact ID `15309282726`, uploaded ZIP SHA-256 `f6e0679b4d2049d12233ab701c91cad35b55b780412a093cd922fe7108d91109`). It expires 2026-12-13 at 11:46:36 UTC. It includes `--probe`, `--vm-test`, `--sync-test`, and `--all`. The matching separate Windows x86 build workflow also passed on the same source revision (run `46258857685`).
+- Latest host harness artifact `host-feasibility-x86` was uploaded by run `46258973405` (artifact ID `15309576298`, ZIP SHA-256 `70b25f4a93aaa12a267776b9e2e3a887c0b59dd43db75f60aa773e5d8bc473e0`). It expires 2026-12-13 at 11:48:03 UTC. It includes `--probe`, `--vm-test`, `--sync-test`, and `--all`; the binary's static imports match the 103-name manifest. The matching separate Windows x86 build workflow also passed on the same source revision (run `46258857685`).
 - GitHub Actions run `46256211884` passed the complete x86 harness build, PE32/I386/LAA checks, probe, all bounded VM tests, MEM-02, MEM-03, MEM-04, JSON/text semantic parity for both `--vm-test` and `--probe`, and executable artifact upload.
 - Latest combined run `46256739048` passed after the VM API error-provenance refactor. It repeated the x86 build, PE32/LAA checks, bounded tests, MEM-02/03/04, JSON/text parity for both modes, and artifact upload. No compiler warnings were reported.
 - GitHub Actions run `46258857746` passed after the latest shutdown/error-handling and wait-failure changes. It verified `test_coverage.probe_complete`, `vm_tests_complete`, `sync_tests_complete`, and `complete_suite` are all true; all required test IDs occur exactly once; every test is PASS; the overall report status is PASS; JSON/text parity matches for `build\\full-output`; test-status totals are consistent; and the standalone executable is uploaded.
@@ -64,7 +65,7 @@
 - Read-only process/OS/PE/VA probe: IMPLEMENTED; PE header reads are bounds/protection checked; latest GitHub x86 CI PASS (`46249802063`).
 - Bounded reserve/release, guarded commit/touch/decommit/release, full-arena fragmentation cleanup, three-cycle repeatability, small-block page backing, commit-budget decision tests, and VM-01–VM-05 structured ledgers: IMPLEMENTED; latest GitHub Windows runner CI PASS (`46249419932`); target-host run pending.
 - Process/system lifecycle memory snapshots: IMPLEMENTED; GitHub Windows runner CI PASS (`46246899332`); target-host accounting NOT RUN.
-- Harness build: CI BUILD PASS with `/MT`; `DUMPBIN /DEPENDENTS` confirms only `KERNEL32.dll` imported; target Windows 8.1 x86 build/run NOT VERIFIED.
+- Harness build: CI BUILD PASS with `/MT`; `DUMPBIN /DEPENDENTS` confirms only `KERNEL32.dll` imported; exact 103-symbol static import-manifest check PASS (`46258973405`); target Windows 8.1 x86 build/run NOT VERIFIED.
 - Target-host process/VA measurements: NOT COLLECTED.
 - Available-commit stop threshold: IMPLEMENTED for VM-02 (64-MiB headroom plus 4-MiB request); MEM-02 decision logic PASS in CI (`46249127514`).
 - Structured logical allocation ledger: IMPLEMENTED for all VM-01–VM-05 virtual-memory allocations; CI PASS.
@@ -85,12 +86,13 @@
 - x86 64-bit CAS instruction evidence: `DUMPBIN /DISASM` found `lock cmpxchg8b` in the executable; CI PASS (`46258857746`). This verifies the emitted intrinsic path on the CI binary, not every possible runtime/helper path on every target OS.
 - Complete-suite CI status: PASS on GitHub Windows runner (`46258857746`); this is not the M0.2 target-host gate.
 - Static runtime deployment check: CI PASS (`46258857746`): harness built with `/MT`, import table reports only `KERNEL32.dll`, no dynamic Visual C++/UCRT runtime DLL imports.
+- Static Win32 API import drift check: CI PASS (`46258973405`): 103 named imports in `KERNEL32.dll` exactly matched the checked-in manifest; dynamic imports and real Windows 8.1 execution remain separate gates.
 - M0.2 feasibility gate: NOT PASSED. All current PASS results are from GitHub-hosted Windows runners, not the target Windows 8.1 x86 PC.
 - GTA V launch/gameplay and 30-FPS result: NOT ACHIEVED / NOT MEASURED.
 
 ## Next engineering actions
 
-1. Download the latest `HostFeasibility.exe` artifact `15309282726` from Actions run `46258857746`; run `HostFeasibility.exe --probe --output C:\HostFeasibility\probe`, then `HostFeasibility.exe --all --output C:\HostFeasibility\all` on the actual Windows 8.1 x86 PC. Preserve both JSON and text reports.
+1. Download the latest `HostFeasibility.exe` artifact `15309576298` from Actions run `46258973405`; run `HostFeasibility.exe --probe --output C:\HostFeasibility\probe`, then `HostFeasibility.exe --all --output C:\HostFeasibility\all` on the actual Windows 8.1 x86 PC. Preserve both JSON and text reports.
 2. Review the target report for user-mode VA size, largest free region, 68-MiB commit guard behavior, C++ requested-payload counters, target CPU `CMPXCHG8B` support, synchronization timeouts, and cleanup. Hosted-runner support is not target-CPU evidence.
 3. Keep the C++ heap tracker explicitly scoped; do not equate requested payload bytes with allocator overhead, commit charge, or physical memory.
 4. Evaluate M0.2 only after target-host measurements are collected; do not start the guest-memory prototype before the host gate passes.
