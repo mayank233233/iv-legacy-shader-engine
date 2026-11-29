@@ -50,7 +50,7 @@
 - GitHub Actions run `46256211884` passed the complete x86 harness build, PE32/I386/LAA checks, probe, all bounded VM tests, MEM-02, MEM-03, MEM-04, JSON/text semantic parity for both `--vm-test` and `--probe`, and executable artifact upload.
 - Latest combined run `46256739048` passed after the VM API error-provenance refactor. It repeated the x86 build, PE32/LAA checks, bounded tests, MEM-02/03/04, JSON/text parity for both modes, and artifact upload. No compiler warnings were reported.
 - GitHub Actions run `46260079683` passed after report-pair rollback, directory-target rejection, and Win32 error-capture hardening.
-- Separate full repository Windows x86 build: PASS on the same source revision `c6f8427f5b4c744f1de60e29531cb1bb5cacda1e` (Actions run `46259790875`, workflow run #573). This validates the repository's existing Windows x86 build pipeline. It is separate from the host-feasibility harness workflow and does not establish Windows 8.1 target-host compatibility.
+- Separate full repository Windows x86 build: PASS on the same source revision `c6f8427f5b4c744f1de60e29531cb1bb5cacda1e` (Actions run `46260079662`, workflow run #574). This validates the repository's existing Windows x86 build pipeline. It is separate from the host-feasibility harness workflow and does not establish Windows 8.1 target-host compatibility.
 - These CI results are hosted-runner validation only. They are not measurements from the target Windows 8.1 x86 PC.
 
 ## Known target-host constraints
