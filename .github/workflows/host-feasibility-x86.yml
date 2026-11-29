@@ -59,7 +59,7 @@ jobs:
           Write-Host ($vm.tests | ConvertTo-Json -Depth 8 -Compress)
           if ($vmExit -ne 0) { throw "Bounded VM test command failed with exit code $vmExit." }
           $vmIds = @($vm.tests | ForEach-Object { $_.id })
-          foreach ($id in @('VM-01A','VM-01B','VM-01C','VM-02','MEM-01','MEM-02','MEM-03','MEM-04','VM-03','VM-04','VM-05')) {
+          foreach ($id in @('VM-01A','VM-01B','VM-01C','VM-02','MEM-01','MEM-02','MEM-03','MEM-04','MEM-05','VM-03','VM-04','VM-05')) {
             if ($vmIds -notcontains $id) { throw "Missing VM test result: $id" }
           }
           $guard = @($vm.tests | Where-Object { $_.id -eq 'MEM-02' })[0]
@@ -69,6 +69,12 @@ jobs:
           foreach ($proof in @('allocation_observed=yes','pointer_aligned_to_8_bytes=yes','cleanup_restored=yes','cumulative_totals_advanced_exactly=yes')) {
             if (-not $scalarTest.detail.Contains($proof)) { throw "Scalar operator new test missing proof: $proof" }
           }
+          $apiErrorTest = @($vm.tests | Where-Object { $_.id -eq 'MEM-05' })[0]
+          if ($apiErrorTest.status -ne 'PASS') { throw 'VM API error capture/recovery self-test must PASS.' }
+          foreach ($proof in @('invalid_release_error=87','expected_invalid_parameter_error=87','reservation_preserved_after_failed_release=yes','state_mismatch_mapped_to_invalid_data=yes','cleanup_release=success','free_after_cleanup=yes','ledger_zero=yes')) {
+            if (-not $apiErrorTest.detail.Contains($proof)) { throw "VM API error self-test missing proof: $proof" }
+          }
+          if ($apiErrorTest.allocation_ledger.known -ne $true -or $apiErrorTest.allocation_ledger.reserved_bytes -ne 0 -or $apiErrorTest.allocation_ledger.outstanding_allocations -ne 0) { throw 'VM API error test allocation ledger did not return to zero.' }
           $metadataTest = @($vm.tests | Where-Object { $_.id -eq 'MEM-03' })[0]
           if ($metadataTest.status -ne 'PASS') { throw 'C++ heap allocation tracking self-test must PASS.' }
           foreach ($proof in @('array_allocation_observed=yes','array_cleanup_restored=yes','vector_allocation_observed=yes','vector_cleanup_restored=yes','string_allocation_observed=yes','string_cleanup_restored=yes','stream_allocation_observed=yes','stream_cleanup_restored=yes','cumulative_totals_advanced_exactly=yes')) {
@@ -87,7 +93,7 @@ jobs:
           if ($null -eq $vm05.allocation_ledger -or $vm05.allocation_ledger.known -ne $true) { throw 'VM-05 structured allocation ledger missing.' }
           if ($vm05.status -eq 'PASS' -and ($vm05.allocation_ledger.reserved_bytes -ne 0 -or $vm05.allocation_ledger.committed_bytes -ne 0 -or $vm05.allocation_ledger.touched_bytes -ne 0 -or $vm05.allocation_ledger.touched_pages -ne 0 -or $vm05.allocation_ledger.outstanding_allocations -ne 0)) { throw 'VM-05 allocation ledger did not return to zero.' }
           if (@($vm.tests | Where-Object { $_.id -eq 'VM-05' -and $_.status -eq 'PASS' }).Count -eq 0 -and @($vm.tests | Where-Object { $_.id -eq 'VM-05' -and $_.status -eq 'SKIP' }).Count -eq 0) { throw 'VM-05 must PASS or safely SKIP.' }
-          foreach ($id in @('VM-01A','VM-01B','VM-01C','VM-02','VM-03','VM-04','VM-05')) {
+          foreach ($id in @('VM-01A','VM-01B','VM-01C','VM-02','VM-03','VM-04','VM-05','MEM-05')) {
             $entry = @($vm.tests | Where-Object { $_.id -eq $id })[0]
             if ($entry.allocation_ledger.known -ne $true) { throw "$id structured allocation ledger missing." }
             if (($entry.status -eq 'PASS' -or $entry.status -eq 'SKIP') -and ($entry.allocation_ledger.reserved_bytes -ne 0 -or $entry.allocation_ledger.committed_bytes -ne 0 -or $entry.allocation_ledger.touched_bytes -ne 0 -or $entry.allocation_ledger.touched_pages -ne 0 -or $entry.allocation_ledger.outstanding_allocations -ne 0)) { throw "$id allocation ledger leaked after a PASS/SKIP." }
