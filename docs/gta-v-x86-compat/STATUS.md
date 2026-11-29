@@ -26,10 +26,12 @@
 - VM-01A/B/C, VM-02, VM-03, VM-04, and VM-05 expose structured logical allocation ledgers in JSON; successful/skipped tests require all ledger counters to return to zero. VM-02 and VM-05 track commit/touch details; VM-03 tracks each of its 256 reservations.
 - The current maximum test-owned VA remains below the 32-MiB design cap; maximum committed/touched memory remains 4 MiB. Tests are opt-in; default invocation is read-only.
 - The current ledger covers all VM-01 through VM-05 virtual-memory reservations and commit/touch counters, but not harness metadata allocations. Synchronization/event/shutdown and Interlocked/CPU tests remain unimplemented.
-- The text report now preserves the JSON report's run metadata, OS/process/PE identity, system-memory counters, address-space aggregates, per-test details/errors, and structured allocation ledgers.
+- The text report now preserves the JSON report's run metadata, OS/process/PE identity, system-memory counters, address-space aggregates, per-test details/errors, per-test timing, and structured allocation ledgers.
+- `MEM-01` is an accounting summary of the VM-02 lifecycle; its timing interval intentionally mirrors VM-02 rather than measuring only summary-row serialization.
 - GitHub Actions run `46248716998` completed successfully on 2026-11-29 for the guarded VM-02 commit/touch lifecycle, structured zeroed allocation ledger, three VM-04 repeatability cycles, and existing probe/VM checks.
 - GitHub Actions run `46248804705` completed successfully for VM-05 small-block page backing: four separated 4-KiB pages committed by one-byte requests, reserved gaps verified, and all VM-05 ledger counters returned to zero.
 - Final combined harness CI run `46248886328` passed on commit `d21256a2043f881cfbead7a0b327e3502481fb98`. It validated VM-02 through VM-05, including full-arena cleanup, the 68-MiB threshold, the zeroed VM-02/VM-05 ledgers, three repeatability cycles, and the VM-05 page-backing check.
+- Host harness artifact `host-feasibility-x86` was uploaded by run `46250763771` (artifact ID `15306051205`, SHA-256 `94844836d905f28062ea3eca95847f247fe1b4eb7e9355cc2c7c5d501ec54ba9`). It expires 2026-12-13. This makes a target-PC run possible without installing the MSVC build toolchain.
 - These CI results are hosted-runner validation only. They are not measurements from the target Windows 8.1 x86 PC.
 
 ## Known target-host constraints
@@ -59,10 +61,10 @@
 
 ## Next engineering actions
 
-1. Add explicit accounting for C++ metadata/container allocations, clearly separated from VirtualAlloc-owned VA/commit ledgers.
-2. Strengthen rollback/error-code reporting and audit the timer boundaries for summary-only result rows.
-3. Implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests.
-4. Run the harness on the actual Windows 8.1 x86 host when that becomes possible; only then evaluate M0.2 pass/fail.
+1. Run the uploaded `HostFeasibility.exe` on the actual Windows 8.1 x86 PC with `--probe` and `--vm-test`; upload both reports back into the project evidence.
+2. Add explicit accounting for C++ metadata/container allocations, clearly separated from VirtualAlloc-owned VA/commit ledgers.
+3. Strengthen rollback/error-code reporting, then implement SRWLOCK, stop/quiescent/resume event, shutdown/failure-injection, and Interlocked tests.
+4. Evaluate M0.2 only after target-host measurements are collected.
 
 ## Integrity rules
 
