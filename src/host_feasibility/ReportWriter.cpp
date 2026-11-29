@@ -29,13 +29,17 @@ std::string UtcTimestamp() {
     return b;
 }
 static bool WriteAll(const std::string& dir,const ProbeData& p,
-                     const std::vector<TestResult>& tests,std::string& error) {
+                     const std::vector<TestResult>& tests,const RunMetadata& run,std::string& error) {
     std::ostringstream j,t;
     unsigned fails=0, skips=0;
     for(size_t i=0;i<tests.size();++i) { if(tests[i].status==TestStatus::Fail)++fails; if(tests[i].status==TestStatus::Skip)++skips; }
     const char* overall=fails?"FAIL":"INCOMPLETE";
     j<<"{\n  \"schema_version\":1,\n  \"harness_version\":\"0.1.0\",\n"
      <<"  \"timestamp_utc\":\""<<UtcTimestamp()<<"\",\n"
+     <<"  \"run\":{\"timing_known\":"<<(run.timing_known?"true":"false")
+     <<",\"started_utc\":\""<<JsonEscape(run.started_utc)
+     <<"\",\"ended_utc\":\""<<JsonEscape(run.ended_utc)
+     <<"\",\"elapsed_ms\":"<<run.elapsed_ms<<"},\n"
      <<"  \"overall\":\""<<overall<<"\",\n"
      <<"  \"executable_path\":\""<<JsonEscape(p.executable_path)<<"\",\n"
      <<"  \"os\":{\"major\":"<<p.os_major<<",\"minor\":"<<p.os_minor<<",\"build\":"<<p.os_build<<",\"service_pack_major\":"<<p.os_service_pack_major<<",\"service_pack_minor\":"<<p.os_service_pack_minor<<"},\n"
@@ -76,6 +80,8 @@ static bool WriteAll(const std::string& dir,const ProbeData& p,
     }
     j<<"\n  ],\n  \"limitations\":\"Host feasibility harness result only; no GTA V compatibility or 30-FPS conclusion.\"\n}\n";
     t<<"Host Feasibility Harness 0.1.0\nOverall: "<<overall<<"\n"
+     <<"Started UTC: "<<run.started_utc<<"\nEnded UTC: "<<run.ended_utc<<"\n"
+     <<"Timing known: "<<(run.timing_known?"yes":"no")<<"; elapsed ms: "<<run.elapsed_ms<<"\n"
      <<"OS: "<<p.os_major<<"."<<p.os_minor<<" build "<<p.os_build<<"\n"
      <<"PE32 I386: "<<(p.pe_valid?"yes":"no")<<"; LAA: "<<(p.large_address_aware?"yes":"no")<<"\n"
      <<"VA free bytes: "<<p.va_free<<"; largest free region: "<<p.largest_free<<"\n"
@@ -99,5 +105,5 @@ bool WriteReports(const std::string& directory,const ProbeData& p,
     if(!CreateDirectoryA(directory.c_str(),NULL) && GetLastError()!=ERROR_ALREADY_EXISTS) {
         error="Cannot create output directory; Win32 "+std::to_string(GetLastError()); return false;
     }
-    return WriteAll(directory,p,tests,error);
+    return WriteAll(directory,p,tests,run,error);
 }
