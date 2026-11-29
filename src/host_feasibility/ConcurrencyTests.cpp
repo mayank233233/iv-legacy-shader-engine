@@ -1,11 +1,12 @@
 #include "HarnessTypes.h"
-#include <sstream>
+#include <intrin.h>
 
 namespace {
 const LONG kWorkers = 2;
 const LONG kIterationsPerWorker = 20000;
 const DWORD kWaitTimeoutMs = 10000;
 const DWORD kCancelJoinTimeoutMs = 5000;
+const LONG kEventCycles = 8;
 
 struct SRWTestState {
     SRWLOCK lock;
@@ -50,9 +51,154 @@ DWORD WINAPI SRWWorker(void*) {
     InterlockedIncrement(&g_srwTestState.workersCompleted);
     return 0;
 }
+
+struct EventWorkerState {
+    volatile LONG stopRequested;
+    volatile LONG shutdownRequested;
+    volatile LONG earlyExitRequested;
+    volatile LONG parked;
+    volatile LONG workUnits;
+    volatile LONG resumeAcks;
+    volatile LONG workerError;
+    volatile LONG workerExitCode;
+    bool pauseAtBoundary;
+    HANDLE quiescentEvent;
+    HANDLE resumeEvent;
+    HANDLE resumedEvent;
+    HANDLE doneEvent;
+    HANDLE workEvent;
+    HANDLE boundaryEvent;
+    HANDLE continueEvent;
+
+    EventWorkerState() : stopRequested(0), shutdownRequested(0),
+        earlyExitRequested(0), parked(0), workUnits(0), resumeAcks(0),
+        workerError(ERROR_SUCCESS), workerExitCode(-1), pauseAtBoundary(false),
+        quiescentEvent(NULL), resumeEvent(NULL), resumedEvent(NULL),
+        doneEvent(NULL), workEvent(NULL), boundaryEvent(NULL), continueEvent(NULL) {}
+};
+
+EventWorkerState g_eventState;
+
+DWORD WINAPI EventProtocolWorker(void* parameter) {
+    EventWorkerState* state = static_cast<EventWorkerState*>(parameter);
+    DWORD exitCode = ERROR_SUCCESS;
+
+    for (;;) {
+        if (InterlockedCompareExchange(&state->shutdownRequested, 0, 0) != 0)
+            break;
+        if (InterlockedCompareExchange(&state->earlyExitRequested, 0, 0) != 0) {
+            exitCode = ERROR_CANCELLED;
+            break;
+        }
+
+        if (InterlockedCompareExchange(&state->stopRequested, 0, 0) != 0) {
+            InterlockedExchange(&state->parked, 1);
+            if (!SetEvent(state->quiescentEvent)) {
+                exitCode = GetLastError();
+                if (exitCode == ERROR_SUCCESS) exitCode = ERROR_GEN_FAILURE;
+                InterlockedExchange(&state->workerError, static_cast<LONG>(exitCode));
+                break;
+            }
+
+            const DWORD wait = WaitForSingleObject(state->resumeEvent, kWaitTimeoutMs);
+            if (wait != WAIT_OBJECT_0) {
+                exitCode = wait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
+                if (exitCode == ERROR_SUCCESS) exitCode = ERROR_GEN_FAILURE;
+                InterlockedExchange(&state->workerError, static_cast<LONG>(exitCode));
+                break;
+            }
+            if (InterlockedCompareExchange(&state->shutdownRequested, 0, 0) != 0)
+                break;
+
+            InterlockedExchange(&state->parked, 0);
+            InterlockedIncrement(&state->resumeAcks);
+            if (!SetEvent(state->resumedEvent)) {
+                exitCode = GetLastError();
+                if (exitCode == ERROR_SUCCESS) exitCode = ERROR_GEN_FAILURE;
+                InterlockedExchange(&state->workerError, static_cast<LONG>(exitCode));
+                break;
+            }
+            continue;
+        }
+
+        InterlockedIncrement(&state->workUnits);
+        if (state->workEvent && !SetEvent(state->workEvent)) {
+            exitCode = GetLastError();
+            if (exitCode == ERROR_SUCCESS) exitCode = ERROR_GEN_FAILURE;
+            InterlockedExchange(&state->workerError, static_cast<LONG>(exitCode));
+            break;
+        }
+
+        if (state->pauseAtBoundary) {
+            if (!SetEvent(state->boundaryEvent)) {
+                exitCode = GetLastError();
+                if (exitCode == ERROR_SUCCESS) exitCode = ERROR_GEN_FAILURE;
+                InterlockedExchange(&state->workerError, static_cast<LONG>(exitCode));
+                break;
+            }
+            const DWORD wait = WaitForSingleObject(state->continueEvent, kWaitTimeoutMs);
+            if (wait != WAIT_OBJECT_0) {
+                exitCode = wait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
+                if (exitCode == ERROR_SUCCESS) exitCode = ERROR_GEN_FAILURE;
+                InterlockedExchange(&state->workerError, static_cast<LONG>(exitCode));
+                break;
+            }
+            if (InterlockedCompareExchange(&state->shutdownRequested, 0, 0) != 0)
+                break;
+        }
+
+        SwitchToThread();
+    }
+
+    InterlockedExchange(&state->workerExitCode, static_cast<LONG>(exitCode));
+    if (state->doneEvent) SetEvent(state->doneEvent);
+    return exitCode;
 }
 
-bool RunConcurrencyTests(TrackedVector<TestResult>& results) {
+bool CreateEventWorkerHandles(EventWorkerState& state, bool pauseAtBoundary) {
+    state.pauseAtBoundary = pauseAtBoundary;
+    state.quiescentEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+    state.resumeEvent = CreateEventW(NULL, FALSE, FALSE, NULL); // auto-reset
+    state.resumedEvent = CreateEventW(NULL, FALSE, FALSE, NULL); // auto-reset acknowledgement
+    state.doneEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+    state.workEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (pauseAtBoundary) {
+        state.boundaryEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+        state.continueEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
+    }
+    return state.quiescentEvent && state.resumeEvent && state.resumedEvent &&
+        state.doneEvent && state.workEvent &&
+        (!pauseAtBoundary || (state.boundaryEvent && state.continueEvent));
+}
+
+void CloseEventWorkerHandles(EventWorkerState& state) {
+    HANDLE* handles[] = { &state.quiescentEvent, &state.resumeEvent,
+        &state.resumedEvent, &state.doneEvent, &state.workEvent,
+        &state.boundaryEvent, &state.continueEvent };
+    for (size_t i = 0; i < sizeof(handles) / sizeof(handles[0]); ++i) {
+        if (*handles[i]) {
+            CloseHandle(*handles[i]);
+            *handles[i] = NULL;
+        }
+    }
+}
+
+bool JoinEventWorker(EventWorkerState& state, HANDLE thread,
+                     DWORD& joinError, bool requestShutdown) {
+    if (requestShutdown) {
+        InterlockedExchange(&state.shutdownRequested, 1);
+        InterlockedExchange(&state.stopRequested, 1);
+        if (state.resumeEvent) SetEvent(state.resumeEvent);
+        if (state.continueEvent) SetEvent(state.continueEvent);
+    }
+    const DWORD wait = WaitForSingleObject(thread, kCancelJoinTimeoutMs);
+    if (wait == WAIT_OBJECT_0) return true;
+    joinError = wait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
+    if (joinError == ERROR_SUCCESS) joinError = ERROR_GEN_FAILURE;
+    return false;
+}
+
+bool RunSrwLockTest(TrackedVector<TestResult>& results) {
     BeginTestTiming();
     g_srwTestState.stopRequested = 0;
     g_srwTestState.activeOwners = 0;
@@ -69,6 +215,7 @@ bool RunConcurrencyTests(TrackedVector<TestResult>& results) {
         threads[i] = CreateThread(NULL, 0, SRWWorker, NULL, 0, NULL);
         if (!threads[i]) {
             threadErrors[i] = GetLastError();
+            if (threadErrors[i] == ERROR_SUCCESS) threadErrors[i] = ERROR_NOT_ENOUGH_MEMORY;
             break;
         }
         ++created;
@@ -77,8 +224,7 @@ bool RunConcurrencyTests(TrackedVector<TestResult>& results) {
     DWORD failureError = ERROR_SUCCESS;
     if (created != kWorkers) {
         InterlockedExchange(&g_srwTestState.stopRequested, 1);
-        failureError = threadErrors[created] == ERROR_SUCCESS
-            ? ERROR_NOT_ENOUGH_MEMORY : threadErrors[created];
+        failureError = threadErrors[created];
     }
 
     bool allJoined = (created == 0);
@@ -91,27 +237,29 @@ bool RunConcurrencyTests(TrackedVector<TestResult>& results) {
             InterlockedExchange(&g_srwTestState.stopRequested, 1);
             const DWORD cancelWait = WaitForMultipleObjects(static_cast<DWORD>(created),
                                                              threads, TRUE, kCancelJoinTimeoutMs);
-            if (cancelWait == WAIT_OBJECT_0) {
-                allJoined = true;
-            } else {
-                failureError = WAIT_TIMEOUT;
-                allJoined = false;
+            if (cancelWait == WAIT_OBJECT_0) allJoined = true;
+            else {
+                failureError = cancelWait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
+                if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
             }
         } else {
             failureError = wait == WAIT_FAILED ? GetLastError() : ERROR_INVALID_DATA;
-            allJoined = false;
+            if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
         }
     }
 
     DWORD handleError = ERROR_SUCCESS;
-    for (LONG i = 0; i < created; ++i) {
-        if (threads[i] && !CloseHandle(threads[i]) && handleError == ERROR_SUCCESS)
-            handleError = GetLastError();
+    if (allJoined) {
+        for (LONG i = 0; i < created; ++i) {
+            if (threads[i] && !CloseHandle(threads[i]) && handleError == ERROR_SUCCESS) {
+                handleError = GetLastError();
+                if (handleError == ERROR_SUCCESS) handleError = ERROR_GEN_FAILURE;
+            }
+        }
     }
     if (failureError == ERROR_SUCCESS && handleError != ERROR_SUCCESS)
         failureError = handleError;
 
-    const LONG expectedWorkersCompleted = allJoined ? created : 0;
     const LONG workersCompleted = InterlockedCompareExchange(
         &g_srwTestState.workersCompleted, 0, 0);
     const LONG maximumOwners = InterlockedCompareExchange(
@@ -122,13 +270,11 @@ bool RunConcurrencyTests(TrackedVector<TestResult>& results) {
     const bool counterExact = allJoined && created == kWorkers &&
         g_srwTestState.protectedCounter == expectedCounter;
     const bool passed = allJoined && created == kWorkers &&
-        workersCompleted == expectedWorkersCompleted &&
-        counterExact && maximumOwners == 1 && violation == 0 &&
-        failureError == ERROR_SUCCESS;
+        workersCompleted == created && counterExact && maximumOwners == 1 &&
+        violation == 0 && failureError == ERROR_SUCCESS;
 
     TrackedOStringStream detail;
-    detail << "workers_requested=" << kWorkers
-           << "; workers_created=" << created
+    detail << "workers_requested=" << kWorkers << "; workers_created=" << created
            << "; iterations_per_worker=" << kIterationsPerWorker
            << "; workers_completed=" << workersCompleted
            << "; expected_counter=" << expectedCounter
@@ -149,5 +295,381 @@ bool RunConcurrencyTests(TrackedVector<TestResult>& results) {
         (failureError == ERROR_SUCCESS ? ERROR_INVALID_DATA : failureError);
     FinishTestTiming(result);
     results.push_back(result);
-    return passed;
+    return passed || allJoined;
+}
+
+bool RunEventProtocolTest(TrackedVector<TestResult>& results) {
+    BeginTestTiming();
+    EventWorkerState& state = g_eventState;
+    DWORD failureError = ERROR_SUCCESS;
+    bool handlesCreated = CreateEventWorkerHandles(state, false);
+    HANDLE thread = NULL;
+    bool joined = true;
+    LONG mutationCount = 0;
+    LONG mutationValue = 0;
+
+    if (!handlesCreated) {
+        failureError = GetLastError();
+        if (failureError == ERROR_SUCCESS) failureError = ERROR_NOT_ENOUGH_MEMORY;
+    } else {
+        thread = CreateThread(NULL, 0, EventProtocolWorker, &state, 0, NULL);
+        if (!thread) {
+            failureError = GetLastError();
+            if (failureError == ERROR_SUCCESS) failureError = ERROR_NOT_ENOUGH_MEMORY;
+        }
+    }
+
+    if (thread) {
+        DWORD wait = WaitForSingleObject(state.workEvent, kWaitTimeoutMs);
+        if (wait != WAIT_OBJECT_0) {
+            failureError = wait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
+            if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+        }
+
+        for (LONG cycle = 0; cycle < kEventCycles && failureError == ERROR_SUCCESS; ++cycle) {
+            if (!ResetEvent(state.quiescentEvent)) {
+                failureError = GetLastError();
+                if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+                break;
+            }
+            InterlockedExchange(&state.stopRequested, 1);
+            wait = WaitForSingleObject(state.quiescentEvent, kWaitTimeoutMs);
+            if (wait != WAIT_OBJECT_0) {
+                failureError = wait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
+                if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+                break;
+            }
+            if (InterlockedCompareExchange(&state.parked, 0, 0) != 1) {
+                failureError = ERROR_INVALID_DATA;
+                break;
+            }
+
+            // This mutation is deliberately coordinator-only and occurs while
+            // the worker has acknowledged quiescence.
+            mutationValue += cycle + 1;
+            ++mutationCount;
+            InterlockedExchange(&state.stopRequested, 0);
+            if (!SetEvent(state.resumeEvent)) {
+                failureError = GetLastError();
+                if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+                break;
+            }
+            wait = WaitForSingleObject(state.resumedEvent, kWaitTimeoutMs);
+            if (wait != WAIT_OBJECT_0) {
+                failureError = wait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
+                if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+                break;
+            }
+            if (InterlockedCompareExchange(&state.parked, 0, 0) != 0) {
+                failureError = ERROR_INVALID_DATA;
+                break;
+            }
+        }
+
+        if (failureError == ERROR_SUCCESS) {
+            InterlockedExchange(&state.shutdownRequested, 1);
+            if (!SetEvent(state.resumeEvent)) {
+                failureError = GetLastError();
+                if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+            }
+        }
+        joined = JoinEventWorker(state, thread, failureError, failureError != ERROR_SUCCESS);
+        if (joined && !CloseHandle(thread) && failureError == ERROR_SUCCESS) {
+            failureError = GetLastError();
+            if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+        }
+    }
+
+    const LONG workUnits = InterlockedCompareExchange(&state.workUnits, 0, 0);
+    const LONG resumeAcks = InterlockedCompareExchange(&state.resumeAcks, 0, 0);
+    const LONG workerError = InterlockedCompareExchange(&state.workerError, 0, 0);
+    const LONG workerExit = InterlockedCompareExchange(&state.workerExitCode, 0, 0);
+    const bool passed = handlesCreated && thread && joined && failureError == ERROR_SUCCESS &&
+        mutationCount == kEventCycles && resumeAcks == kEventCycles &&
+        mutationValue == (kEventCycles * (kEventCycles + 1)) / 2 &&
+        workUnits > 0 && workerError == ERROR_SUCCESS && workerExit == ERROR_SUCCESS;
+
+    TrackedOStringStream detail;
+    detail << "cycles=" << kEventCycles
+           << "; coordinator_mutations=" << mutationCount
+           << "; expected_mutations=" << kEventCycles
+           << "; resume_acknowledgements=" << resumeAcks
+           << "; expected_resume_acknowledgements=" << kEventCycles
+           << "; mutation_value=" << mutationValue
+           << "; work_units=" << workUnits
+           << "; worker_error=" << workerError
+           << "; worker_exit_code=" << workerExit
+           << "; all_threads_joined=" << (joined ? "yes" : "no")
+           << "; resume_event_auto_reset=yes"
+           << "; quiescent_event_reset_before_stop=yes"
+           << "; timeout_ms=" << kWaitTimeoutMs
+           << "; failure_error=" << failureError;
+    TestResult result;
+    result.id = "SYNC-02";
+    result.name = "Quiescent stop/resume event protocol";
+    result.status = passed ? TestStatus::Pass : TestStatus::Fail;
+    result.detail = detail.str();
+    result.win32_error = passed ? ERROR_SUCCESS :
+        (failureError == ERROR_SUCCESS ? ERROR_INVALID_DATA : failureError);
+    FinishTestTiming(result);
+    results.push_back(result);
+
+    if (joined) CloseEventWorkerHandles(state);
+    return passed || joined;
+}
+
+bool RunShutdownCase(const char* caseName, int mode, TrackedString& detail,
+                    DWORD& failureError) {
+    EventWorkerState& state = g_eventState;
+    const bool handlesCreated = CreateEventWorkerHandles(state, mode == 2);
+    if (!handlesCreated) {
+        failureError = GetLastError();
+        if (failureError == ERROR_SUCCESS) failureError = ERROR_NOT_ENOUGH_MEMORY;
+        CloseEventWorkerHandles(state);
+        detail += caseName; detail += "=HANDLE_CREATE_FAILED;";
+        return false;
+    }
+
+    HANDLE thread = CreateThread(NULL, 0, EventProtocolWorker, &state, 0, NULL);
+    if (!thread) {
+        failureError = GetLastError();
+        if (failureError == ERROR_SUCCESS) failureError = ERROR_NOT_ENOUGH_MEMORY;
+        CloseEventWorkerHandles(state);
+        detail += caseName; detail += "=THREAD_CREATE_FAILED;";
+        return false;
+    }
+
+    DWORD wait = WaitForSingleObject(state.workEvent, kWaitTimeoutMs);
+    bool scenarioReached = wait == WAIT_OBJECT_0;
+    if (!scenarioReached) {
+        failureError = wait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
+        if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+    } else if (mode == 1) {
+        ResetEvent(state.quiescentEvent);
+        InterlockedExchange(&state.stopRequested, 1);
+        wait = WaitForSingleObject(state.quiescentEvent, kWaitTimeoutMs);
+        scenarioReached = wait == WAIT_OBJECT_0 &&
+            InterlockedCompareExchange(&state.parked, 0, 0) == 1;
+        if (!scenarioReached) {
+            failureError = wait == WAIT_FAILED ? GetLastError() :
+                (wait == WAIT_TIMEOUT ? WAIT_TIMEOUT : ERROR_INVALID_DATA);
+        }
+    } else if (mode == 2) {
+        wait = WaitForSingleObject(state.boundaryEvent, kWaitTimeoutMs);
+        scenarioReached = wait == WAIT_OBJECT_0;
+        if (!scenarioReached) {
+            failureError = wait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
+        }
+    }
+
+    if (scenarioReached) {
+        if (mode == 3)
+            InterlockedExchange(&state.earlyExitRequested, 1);
+        else
+            InterlockedExchange(&state.shutdownRequested, 1);
+        if (mode == 1) SetEvent(state.resumeEvent);
+        if (mode == 2) SetEvent(state.continueEvent);
+    } else {
+        InterlockedExchange(&state.shutdownRequested, 1);
+        InterlockedExchange(&state.stopRequested, 1);
+        SetEvent(state.resumeEvent);
+        if (state.continueEvent) SetEvent(state.continueEvent);
+    }
+
+    DWORD joinError = ERROR_SUCCESS;
+    const bool joined = JoinEventWorker(state, thread, joinError, false);
+    if (joined) {
+        if (!CloseHandle(thread) && failureError == ERROR_SUCCESS) {
+            failureError = GetLastError();
+            if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+        }
+    } else if (failureError == ERROR_SUCCESS) {
+        failureError = joinError;
+    }
+
+    const LONG workerExit = InterlockedCompareExchange(&state.workerExitCode, 0, 0);
+    const LONG workerError = InterlockedCompareExchange(&state.workerError, 0, 0);
+    const bool expectedExit = mode == 3
+        ? workerExit == ERROR_CANCELLED
+        : workerExit == ERROR_SUCCESS;
+    const bool passed = scenarioReached && joined && expectedExit &&
+        workerError == ERROR_SUCCESS && failureError == ERROR_SUCCESS;
+
+    TrackedOStringStream line;
+    line << caseName << "=" << (passed ? "PASS" : "FAIL")
+         << "(scenario_reached:" << (scenarioReached ? "yes" : "no")
+         << ",thread_joined:" << (joined ? "yes" : "no")
+         << ",worker_exit:" << workerExit
+         << ",worker_error:" << workerError
+         << ",failure_error:" << failureError << ");";
+    detail += line.str();
+
+    if (joined) CloseEventWorkerHandles(state);
+    return passed || joined;
+}
+
+bool RunShutdownFailureTest(TrackedVector<TestResult>& results) {
+    BeginTestTiming();
+    TrackedString detail;
+    DWORD failureError = ERROR_SUCCESS;
+    const bool activeSafe = RunShutdownCase("active_shutdown", 0, detail, failureError);
+    const bool parkedSafe = activeSafe &&
+        RunShutdownCase("parked_shutdown", 1, detail, failureError);
+    const bool boundarySafe = parkedSafe &&
+        RunShutdownCase("between_work_units_shutdown", 2, detail, failureError);
+    const bool earlyExitSafe = boundarySafe &&
+        RunShutdownCase("worker_early_exit_injection", 3, detail, failureError);
+    const bool allSafe = activeSafe && parkedSafe && boundarySafe && earlyExitSafe;
+    const bool passed = allSafe && failureError == ERROR_SUCCESS;
+
+    TestResult result;
+    result.id = "SYNC-03";
+    result.name = "Shutdown and worker-exit failure handling";
+    result.status = passed ? TestStatus::Pass : TestStatus::Fail;
+    result.detail = detail;
+    result.win32_error = passed ? ERROR_SUCCESS :
+        (failureError == ERROR_SUCCESS ? ERROR_INVALID_DATA : failureError);
+    FinishTestTiming(result);
+    results.push_back(result);
+    return allSafe;
+}
+
+struct AtomicState {
+    volatile LONG stopRequested;
+    volatile LONG count32;
+    __declspec(align(8)) volatile LONG64 count64;
+    volatile LONG workersCompleted;
+    AtomicState() : stopRequested(0), count32(0), count64(0), workersCompleted(0) {}
+};
+
+AtomicState g_atomicState;
+
+DWORD WINAPI AtomicWorker(void*) {
+    for (LONG i = 0; i < kIterationsPerWorker; ++i) {
+        if (InterlockedCompareExchange(&g_atomicState.stopRequested, 0, 0) != 0)
+            break;
+        InterlockedIncrement(&g_atomicState.count32);
+        InterlockedIncrement64(&g_atomicState.count64);
+    }
+    InterlockedIncrement(&g_atomicState.workersCompleted);
+    return 0;
+}
+}
+
+bool RunConcurrencyTests(TrackedVector<TestResult>& results) {
+    const bool srwOk = RunSrwLockTest(results);
+    if (!srwOk) return false;
+    const bool eventOk = RunEventProtocolTest(results);
+    if (!eventOk) return false;
+    return RunShutdownFailureTest(results);
+}
+
+bool RunAtomicTests(TrackedVector<TestResult>& results) {
+    BeginTestTiming();
+    int cpu[4] = { 0, 0, 0, 0 };
+    __cpuid(cpu, 1);
+    const bool cmpxchg8b = (cpu[3] & (1 << 8)) != 0;
+
+    LONG value32 = 5;
+    const LONG prior32 = InterlockedCompareExchange(&value32, 9, 5);
+    const LONG stale32 = InterlockedCompareExchange(&value32, 2, 5);
+    const bool cas32Pass = prior32 == 5 && stale32 == 9 && value32 == 9;
+
+    __declspec(align(8)) volatile LONG64 value64 = 5;
+    LONG64 prior64 = 0, stale64 = 0;
+    bool cas64Pass = false;
+    if (cmpxchg8b) {
+        prior64 = InterlockedCompareExchange64(&value64, 9, 5);
+        stale64 = InterlockedCompareExchange64(&value64, 2, 5);
+        cas64Pass = prior64 == 5 && stale64 == 9 && value64 == 9;
+    }
+
+    g_atomicState.stopRequested = 0;
+    g_atomicState.count32 = 0;
+    g_atomicState.count64 = 0;
+    g_atomicState.workersCompleted = 0;
+    HANDLE threads[kWorkers] = { NULL, NULL };
+    LONG created = 0;
+    DWORD failureError = ERROR_SUCCESS;
+    for (LONG i = 0; i < kWorkers; ++i) {
+        threads[i] = CreateThread(NULL, 0, AtomicWorker, NULL, 0, NULL);
+        if (!threads[i]) {
+            failureError = GetLastError();
+            if (failureError == ERROR_SUCCESS) failureError = ERROR_NOT_ENOUGH_MEMORY;
+            break;
+        }
+        ++created;
+    }
+    if (created != kWorkers) InterlockedExchange(&g_atomicState.stopRequested, 1);
+
+    bool joined = (created == 0);
+    if (created > 0) {
+        DWORD wait = WaitForMultipleObjects(static_cast<DWORD>(created), threads, TRUE, kWaitTimeoutMs);
+        if (wait == WAIT_OBJECT_0) joined = true;
+        else if (wait == WAIT_TIMEOUT) {
+            InterlockedExchange(&g_atomicState.stopRequested, 1);
+            wait = WaitForMultipleObjects(static_cast<DWORD>(created), threads, TRUE, kCancelJoinTimeoutMs);
+            if (wait == WAIT_OBJECT_0) joined = true;
+            else {
+                failureError = wait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
+                if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+            }
+        } else {
+            failureError = wait == WAIT_FAILED ? GetLastError() : ERROR_INVALID_DATA;
+            if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+        }
+    }
+
+    DWORD closeError = ERROR_SUCCESS;
+    if (joined) {
+        for (LONG i = 0; i < created; ++i) {
+            if (threads[i] && !CloseHandle(threads[i]) && closeError == ERROR_SUCCESS) {
+                closeError = GetLastError();
+                if (closeError == ERROR_SUCCESS) closeError = ERROR_GEN_FAILURE;
+            }
+        }
+    }
+    if (failureError == ERROR_SUCCESS) failureError = closeError;
+
+    const LONG expected32 = kWorkers * kIterationsPerWorker;
+    const LONG64 expected64 = static_cast<LONG64>(expected32);
+    const LONG completed = InterlockedCompareExchange(&g_atomicState.workersCompleted, 0, 0);
+    const LONG actual32 = InterlockedCompareExchange(&g_atomicState.count32, 0, 0);
+    const LONG64 actual64 = InterlockedCompareExchange64(&g_atomicState.count64, 0, 0);
+    const bool contendedPass = joined && created == kWorkers && completed == kWorkers &&
+        actual32 == expected32 && (!cmpxchg8b || actual64 == expected64);
+    const bool passed = cas32Pass && contendedPass &&
+        (!cmpxchg8b || cas64Pass) && failureError == ERROR_SUCCESS;
+
+    TrackedOStringStream detail;
+    detail << "cpuid_leaf1_ecx=" << std::hex << static_cast<unsigned>(cpu[2])
+           << "; cpuid_leaf1_edx=" << static_cast<unsigned>(cpu[3]) << std::dec
+           << "; cmpxchg8b_supported=" << (cmpxchg8b ? "yes" : "no")
+           << "; cas32_prior=" << prior32 << "; cas32_stale_prior=" << stale32
+           << "; cas32_final=" << value32
+           << "; cas32_pass=" << (cas32Pass ? "yes" : "no")
+           << "; cas64_prior=" << prior64 << "; cas64_stale_prior=" << stale64
+           << "; cas64_final=" << value64
+           << "; cas64_pass=" << (cas64Pass ? "yes" : "not_run")
+           << "; workers_created=" << created
+           << "; workers_completed=" << completed
+           << "; expected_32bit_counter=" << expected32
+           << "; actual_32bit_counter=" << actual32
+           << "; expected_64bit_counter=" << expected64
+           << "; actual_64bit_counter=" << actual64
+           << "; all_threads_joined=" << (joined ? "yes" : "no")
+           << "; failure_error=" << failureError
+           << "; implementation=Windows Interlocked APIs; instruction sequence not independently disassembled";
+    TestResult result;
+    result.id = "ATOM-01";
+    result.name = "x86 Interlocked 32/64-bit atomic operations";
+    result.status = passed ? TestStatus::Pass :
+        ((!cmpxchg8b && cas32Pass && contendedPass && failureError == ERROR_SUCCESS)
+            ? TestStatus::Skip : TestStatus::Fail);
+    result.detail = detail.str();
+    result.win32_error = result.status == TestStatus::Fail ?
+        (failureError == ERROR_SUCCESS ? ERROR_INVALID_DATA : failureError) : ERROR_SUCCESS;
+    FinishTestTiming(result);
+    results.push_back(result);
+    return result.status != TestStatus::Fail;
 }
