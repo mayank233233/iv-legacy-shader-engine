@@ -12,6 +12,7 @@ const SIZE_T kMaxCommitted = 4 * kMiB;
 const SIZE_T kFragmentBlock = 64 * kKiB;
 const SIZE_T kFragmentArenaSize = kFragmentBlock * 256;
 const size_t kFragmentBlocks = 256;
+const ULONGLONG kCommitHeadroomBytes = 64ull * 1024ull * 1024ull;
 static_assert(kFragmentBlock * kFragmentBlocks + 1 * kMiB <= kMaxOwnedVa,
               "Fragmentation phase exceeds the 32-MiB VA safety cap");
 static_assert(kMaxCommitted <= 4 * kMiB,
@@ -101,6 +102,14 @@ std::string SizeText(SIZE_T bytes) {
     s << bytes << " bytes";
     return s.str();
 }
+
+bool HasCommitHeadroom(bool countersKnown, ULONGLONG available,
+                       ULONGLONG requested, ULONGLONG headroom) {
+    if (!countersKnown || requested > (~static_cast<ULONGLONG>(0) - headroom))
+        return false;
+    return available >= headroom + requested;
+}
+
 }
 
 bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
@@ -141,8 +150,26 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
     // VM-02: guard commit/page-touch with a conservative system headroom check.
     // ullAvailPageFile is treated as an availability signal, not an exact promise
     // about the Windows commit charge or future allocation success.
-    const ULONGLONG kCommitHeadroom = 64ull * 1024ull * 1024ull;
-    const ULONGLONG requiredAvailable = kCommitHeadroom + kMaxCommitted;
+    const bool unknownSkipped = !HasCommitHeadroom(false, ~static_cast<ULONGLONG>(0),
+                                                        kMaxCommitted, kCommitHeadroomBytes);
+    const bool lowSkipped = !HasCommitHeadroom(true, kCommitHeadroomBytes + kMaxCommitted - 1,
+                                                kMaxCommitted, kCommitHeadroomBytes);
+    const bool exactAllowed = HasCommitHeadroom(true, kCommitHeadroomBytes + kMaxCommitted,
+                                                kMaxCommitted, kCommitHeadroomBytes);
+    const bool aboveAllowed = HasCommitHeadroom(true, kCommitHeadroomBytes + kMaxCommitted + 1,
+                                                kMaxCommitted, kCommitHeadroomBytes);
+    const bool guardLogicPass = unknownSkipped && lowSkipped && exactAllowed && aboveAllowed;
+    std::ostringstream guardDetail;
+    guardDetail << "unknown_counter_skips=" << (unknownSkipped ? "yes" : "no")
+                << "; below_threshold_skips=" << (lowSkipped ? "yes" : "no")
+                << "; exact_threshold_allows=" << (exactAllowed ? "yes" : "no")
+                << "; above_threshold_allows=" << (aboveAllowed ? "yes" : "no")
+                << "; headroom_bytes=" << kCommitHeadroomBytes
+                << "; requested_bytes=" << kMaxCommitted;
+    Record(results, "MEM-02", "Commit headroom guard decision tests",
+           guardLogicPass ? TestStatus::Pass : TestStatus::Fail, guardDetail.str());
+
+    const ULONGLONG requiredAvailable = kCommitHeadroomBytes + kMaxCommitted;
     const MemorySnapshot memBefore = CaptureMemory();
     MemorySnapshot memReserved, memBeforeCommit, memTouched, memDecommitted, memReleased;
     struct LogicalLedger {
@@ -168,7 +195,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         memBeforeCommit = CaptureMemory();
         const bool budgetKnown = memBeforeCommit.known;
         const ULONGLONG available = budgetKnown ? memBeforeCommit.availablePageFile : 0;
-        if (!budgetKnown || available < requiredAvailable) {
+        if (!HasCommitHeadroom(budgetKnown, available, kMaxCommitted, kCommitHeadroomBytes)) {
             const DWORD budgetError = budgetKnown ? ERROR_NOT_ENOUGH_MEMORY : ERROR_NOT_SUPPORTED;
             const bool released = ReleaseRegion(region);
             if (released) {
@@ -182,7 +209,7 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
             d << "Safe skip before commit/page-touch; available_pagefile_bytes="
               << (budgetKnown ? available : 0)
               << "; required_minimum_bytes=" << requiredAvailable
-              << "; threshold_headroom_bytes=" << kCommitHeadroom
+              << "; threshold_headroom_bytes=" << kCommitHeadroomBytes
               << "; counters_known=" << (budgetKnown ? "yes" : "no")
               << "; reservation_cleanup=" << (released ? "verified" : "FAILED")
               << "; ledger_zero=" << (ledger.IsZero() ? "yes" : "no");
