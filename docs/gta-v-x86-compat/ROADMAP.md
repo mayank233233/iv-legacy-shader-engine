@@ -59,3 +59,24 @@ The contract distinguishes guest faults from runtime failures, preserves fault a
 4. Resolve the configured Windows x64 user-address range.
 5. Define the Windows 8.1 x86 execution-gate primitive and safe-point/teardown protocol.
 6. Only then build the isolated memory-manager prototype and host feasibility harness.
+
+
+## M0.1 atomic-operation specification
+
+The proposed restricted host/guest operation profile is recorded in [M0.1 Atomic Operations](M0.1-ATOMIC-OPERATIONS.md).
+
+Initial coverage is limited to selected naturally aligned, page-contained 32-bit and 64-bit operations using Windows Interlocked primitives as candidates. Byte/word forms, 128-bit operations, misaligned operands, page-crossing locked operands, and other deferred forms are not claimed as supported.
+
+The design distinguishes an illegal LOCK encoding (guest #UD) from a valid instruction that the current runtime has not implemented (runtime coverage gap). Generated x86 code, CPU capability, EFLAGS behavior, and memory ordering still require implementation-level verification.
+
+**Status:** Specification drafted; no implementation or tests.
+
+## Updated next engineering sequence
+
+1. Review and freeze the initial atomic opcode/form subset and fallback outcome.
+2. Verify Windows 8.1 x86 API/toolchain behavior and generated code for 32-bit and 64-bit Interlocked primitives.
+3. Resolve Windows x64 user-mode address-range rules.
+4. Verify exact Windows guard-page and exception behavior.
+5. Select and verify the Windows 8.1 x86 exclusive gate and safe-point/teardown protocol.
+6. Design the host VA feasibility harness.
+7. Implement the isolated memory-manager prototype only after the above contracts are stable.
