@@ -7,11 +7,14 @@
 namespace {
 const uint32_t kAllocationSignature = 0x484D4554u; // "HMET"
 
-struct __declspec(align(8)) AllocationHeader {
+struct AllocationHeader {
     size_t requestedBytes;
     uint32_t signature;
     uint32_t reserved;
+    uint32_t alignmentPadding;
 };
+static_assert((sizeof(AllocationHeader) % 8) == 0,
+              "Allocation header must preserve x86 fundamental alignment");
 
 __declspec(align(8)) volatile LONG64 g_currentRequestedBytes = 0;
 __declspec(align(8)) volatile LONG64 g_peakRequestedBytes = 0;
@@ -85,6 +88,7 @@ void* AllocateTracked(size_t requestedBytes) {
     header->requestedBytes = requestedBytes;
     header->signature = kAllocationSignature;
     header->reserved = 0;
+    header->alignmentPadding = 0;
     TrackCppHeapAllocate(requestedBytes);
     return static_cast<void*>(header + 1);
 }
