@@ -39,14 +39,28 @@ def parse_imports_data(data):
         raise ValueError("image is not PE32")
     if optional_size < 112:
         raise ValueError("PE32 optional header is too short for the import directory")
-    if u32(optional + 92) < 2:
+    directory_count = u32(optional + 92)
+    available_directory_count = (optional_size - 96) // 8
+    if directory_count < 2:
         raise ValueError("PE32 import directory is missing")
+    if directory_count > available_directory_count:
+        raise ValueError("data-directory count exceeds the optional-header bounds")
 
     import_rva, import_size = u32(optional + 104), u32(optional + 108)
     if not import_rva or import_size < 20:
         raise ValueError("empty import directory")
     if import_rva > U32_MAX - import_size:
         raise ValueError("import directory RVA overflows")
+
+    # This manifest audits normal imports only. Reject delay-load imports rather
+    # than silently allowing a second static dependency surface outside it.
+    if directory_count > 13:
+        if optional_size < 96 + 14 * 8:
+            raise ValueError("delay-import directory entry exceeds optional-header bounds")
+        delay_rva = u32(optional + 96 + 13 * 8)
+        delay_size = u32(optional + 96 + 13 * 8 + 4)
+        if delay_rva != 0 or delay_size != 0:
+            raise ValueError("delay-load import directory is not in the reviewed manifest")
 
     table = optional + optional_size
     if section_count == 0 or table + section_count * 40 > len(data):
@@ -208,8 +222,15 @@ def run_self_tests():
     short_optional = bytearray(make_test_pe())
     struct.pack_into("<H", short_optional, 0x84 + 16, 96)
     expect_parse_error(bytes(short_optional), "too short for the import directory")
+    delay_import = bytearray(make_test_pe())
+    struct.pack_into("<II", delay_import, 0x98 + 96 + 13 * 8, 0x1100, 32)
+    expect_parse_error(bytes(delay_import), "delay-load import directory")
+    bad_directory_count = bytearray(make_test_pe())
+    struct.pack_into("<I", bad_directory_count, 0x98 + 92, 0xFFFFFFFF)
+    expect_parse_error(bytes(bad_directory_count), "data-directory count exceeds")
     print("PASS: import parser self-tests (valid inventory, manifest drift, truncated DOS, "
-          "ordinal import, unbacked descriptor, short optional header).")
+          "ordinal import, unbacked descriptor, short optional header, delay imports, "
+          "and out-of-bounds directory count).")
 
 
 def main():
