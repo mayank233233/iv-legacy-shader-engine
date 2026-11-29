@@ -210,8 +210,6 @@ bool RunVirtualMemoryTests(std::vector<TestResult>& results) {
         // A 1-MiB reservation is a bounded observation, not a requirement that it land in a hole.
         void* larger = VirtualAlloc(NULL, 1 * kMiB, MEM_RESERVE, PAGE_NOACCESS);
         const DWORD largerError = larger ? ERROR_SUCCESS : GetLastError();
-        MEMORY_BASIC_INFORMATION largest;
-        ZeroMemory(&largest, sizeof(largest));
         SIZE_T largestFree = 0;
         SYSTEM_INFO si; GetSystemInfo(&si);
         uintptr_t cursor = reinterpret_cast<uintptr_t>(si.lpMinimumApplicationAddress);
