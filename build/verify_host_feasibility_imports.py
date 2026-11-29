@@ -174,7 +174,7 @@ def make_test_pe(ordinal_import=False):
                      0x80000001 if ordinal_import else 0x1080)
     struct.pack_into("<I", data, 0x244, 0)
     struct.pack_into("<H", data, 0x280, 0)
-    data[0x282:0x28D] = b"CloseHandle\0"
+    data[0x282:0x28E] = b"CloseHandle\0"
     return bytes(data)
 
 
