@@ -7,7 +7,7 @@
 namespace {
 LARGE_INTEGER g_testFrequency = { 0 };
 LARGE_INTEGER g_testStart = { 0 };
-std::string g_testStartedUtc;
+TrackedString g_testStartedUtc;
 bool g_testTimerActive = false;
 bool g_testCounterKnown = false;
 }
@@ -46,8 +46,8 @@ const char* StatusName(TestStatus s) {
     case TestStatus::Skip:return "SKIP"; case TestStatus::Aborted:return "ABORTED";
     default:return "NOT_RUN"; }
 }
-std::string JsonEscape(const std::string& s) {
-    std::ostringstream o;
+TrackedString JsonEscape(const TrackedString& s) {
+    TrackedOStringStream o;
     for(size_t i=0;i<s.size();++i) {
         unsigned char c=static_cast<unsigned char>(s[i]);
         if(c=='"') o<<"\\\""; else if(c=='\\') o<<"\\\\";
@@ -58,20 +58,20 @@ std::string JsonEscape(const std::string& s) {
     }
     return o.str();
 }
-std::string UtcTimestamp() {
+TrackedString UtcTimestamp() {
     SYSTEMTIME st; GetSystemTime(&st);
     char b[40];
     sprintf_s(b,"%04u-%02u-%02uT%02u:%02u:%02u.%03uZ",
         st.wYear,st.wMonth,st.wDay,st.wHour,st.wMinute,st.wSecond,st.wMilliseconds);
     return b;
 }
-static bool WriteAll(const std::string& dir,const ProbeData& p,
-                     const std::vector<TestResult>& tests,const RunMetadata& run,std::string& error) {
-    std::ostringstream j,t;
+static bool WriteAll(const TrackedString& dir,const ProbeData& p,
+                     const TrackedVector<TestResult>& tests,const RunMetadata& run,TrackedString& error) {
+    TrackedOStringStream j,t;
     unsigned fails=0, skips=0;
     for(size_t i=0;i<tests.size();++i) { if(tests[i].status==TestStatus::Fail)++fails; if(tests[i].status==TestStatus::Skip)++skips; }
     const char* overall=fails?"FAIL":"INCOMPLETE";
-    const std::string reportTimestamp=UtcTimestamp();
+    const TrackedString reportTimestamp=UtcTimestamp();
     j<<"{\n  \"schema_version\":1,\n  \"harness_version\":\"0.1.0\",\n"
      <<"  \"timestamp_utc\":\""<<reportTimestamp<<"\",\n"
      <<"  \"run\":{\"timing_known\":"<<(run.timing_known?"true":"false")
@@ -183,8 +183,8 @@ static bool WriteAll(const std::string& dir,const ProbeData& p,
      <<"Tests:\n"<<t.str()
      <<"Limitations: Host feasibility harness result only; no GTA V compatibility or 30-FPS conclusion.\n";
 
-    std::string json_path=dir+"\\HostFeasibilityReport.json";
-    std::string text_path=dir+"\\HostFeasibilityReport.txt";
+    TrackedString json_path=dir+"\\HostFeasibilityReport.json";
+    TrackedString text_path=dir+"\\HostFeasibilityReport.txt";
     std::ofstream jf(json_path.c_str(),std::ios::binary|std::ios::trunc);
     if(!jf) { error="Cannot open JSON report: "+json_path; return false; }
     jf<<j.str(); jf.close(); if(!jf) { error="Failed writing JSON report"; return false; }
@@ -193,12 +193,15 @@ static bool WriteAll(const std::string& dir,const ProbeData& p,
     tf<<t.str(); tf.close(); if(!tf) { error="Failed writing text report"; return false; }
     return true;
 }
-bool WriteReports(const std::string& directory,const ProbeData& p,
-                  const std::vector<TestResult>& tests,const RunMetadata& run,
-                  std::string& error) {
+bool WriteReports(const TrackedString& directory,const ProbeData& p,
+                  const TrackedVector<TestResult>& tests,const RunMetadata& run,
+                  TrackedString& error) {
     if(directory.empty()) { error="Output directory is empty"; return false; }
     if(!CreateDirectoryA(directory.c_str(),NULL) && GetLastError()!=ERROR_ALREADY_EXISTS) {
-        error="Cannot create output directory; Win32 "+std::to_string(GetLastError()); return false;
+        TrackedOStringStream message;
+        message << "Cannot create output directory; Win32 " << GetLastError();
+        error = message.str();
+        return false;
     }
     return WriteAll(directory,p,tests,run,error);
 }
