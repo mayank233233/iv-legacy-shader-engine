@@ -86,7 +86,7 @@ static bool WriteAll(const std::string& dir,const ProbeData& p,
      <<",\"total_allocation_count\":"<<run.cpp_heap.total_allocation_count
      <<",\"allocation_failures\":"<<run.cpp_heap.allocation_failures
      <<",\"measurement_boundary\":\"after_tests_before_report_serialization\""
-     <<",\"tracking_scope\":\"global C++ operator new/new[] requested bytes; excludes malloc, HeapAlloc, VirtualAlloc, and report allocations made after the final snapshot\"},\n"
+     <<",\"tracking_scope\":\"global C++ operator new/new[] requested bytes (including STL vector allocations); excludes malloc, HeapAlloc, VirtualAlloc, and report allocations made after the final snapshot\"},\n"
      <<"  \"overall\":\""<<overall<<"\",\n"
      <<"  \"executable_path\":\""<<JsonEscape(p.executable_path)<<"\",\n"
      <<"  \"os\":{\"major\":"<<p.os_major<<",\"minor\":"<<p.os_minor<<",\"build\":"<<p.os_build<<",\"service_pack_major\":"<<p.os_service_pack_major<<",\"service_pack_minor\":"<<p.os_service_pack_minor<<"},\n"
