@@ -140,6 +140,14 @@ jobs:
             $entry = @($sync.tests | Where-Object { $_.id -eq $id })[0]
             if ($entry.status -ne 'PASS') { throw "$id must PASS." }
           }
+          $eventTest = @($sync.tests | Where-Object { $_.id -eq 'SYNC-02' })[0]
+          foreach ($proof in @('cycles=8','coordinator_mutations=8','resume_acknowledgements=8','scheduling_delays_injected=48','all_threads_joined=yes','resume_event_auto_reset=yes','quiescent_event_reset_before_stop=yes')) {
+            if (-not $eventTest.detail.Contains($proof)) { throw "SYNC-02 missing proof: $proof" }
+          }
+          $shutdownTest = @($sync.tests | Where-Object { $_.id -eq 'SYNC-03' })[0]
+          foreach ($proof in @('active_shutdown=PASS','parked_shutdown=PASS','between_work_units_shutdown=PASS','worker_early_exit_injection=PASS')) {
+            if (-not $shutdownTest.detail.Contains($proof)) { throw "SYNC-03 missing proof: $proof" }
+          }
           $atomic = @($sync.tests | Where-Object { $_.id -eq 'ATOM-01' })[0]
           if ($atomic.status -ne 'PASS' -and $atomic.status -ne 'SKIP') { throw 'ATOM-01 must PASS or safely SKIP when CMPXCHG8B is unavailable.' }
           foreach ($proof in @('cas32_pass=yes','workers_completed=2','all_threads_joined=yes','explicit_x86_cas64_intrinsic_used=yes','emitted_x86_cas64_instruction=verified_by_CI_dumpbin')) {
