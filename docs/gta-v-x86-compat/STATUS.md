@@ -94,3 +94,11 @@
 - Accounted for non-recursive ownership and lack of FIFO/fairness: one mutation coordinator, an interlocked stop request, worker-quiescent/resume events, and bounded translated-block safe points.
 - Updated the concurrency review and M0.1 specification.
 - No source implementation, x86 code-generation inspection, stress test, or benchmark has been completed.
+
+
+## M0.1-D event protocol correction — 2026-11-29
+
+- Reviewed the safe-point event cycle for back-to-back mutations.
+- Specified a manual-reset worker-quiescent event (reset before each stop request) and an auto-reset resume event (never manually reset between cycles).
+- This prevents a subsequent mutation from clearing a resume signal before the worker consumes it.
+- Updated the execution-gate and concurrency-review documents. This is a documentation-level correctness refinement; no event implementation or stress test has run.
