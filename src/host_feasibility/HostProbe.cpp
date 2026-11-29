@@ -21,7 +21,7 @@ ProbeData::ProbeData() : os_major(0), os_minor(0), os_build(0), os_platform(0),
 }
 
 static void AddResult(TrackedVector<TestResult>& results, const char* id,
-                      const char* name, TestStatus status, const std::string& detail,
+                      const char* name, TestStatus status, const TrackedString& detail,
                       DWORD error = ERROR_SUCCESS) {
     TestResult r; r.id=id; r.name=name; r.status=status; r.detail=detail; r.win32_error=error;
     FinishTestTiming(r);
