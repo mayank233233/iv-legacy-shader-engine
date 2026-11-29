@@ -49,16 +49,16 @@ int main(int argc, char** argv) {
 
     if (reportSelfTest) {
         if (vmTest || syncTest || allTests || output != ".") {
-            std::cerr << "ERROR: --report-self-test must run by itself.\\n";
+            std::cerr << "ERROR: --report-self-test must run by itself.\n";
             return 2;
         }
         TrackedString reportError;
         if (!RunReportPublicationSelfTest(reportError)) {
             std::cerr << "FAIL: report-pair publication/rollback self-test: "
-                      << reportError << "\\n";
+                      << reportError << "\n";
             return 1;
         }
-        std::cout << "PASS: staged report-pair publication, rollback after injected second-file failure, and replacement commit.\\n";
+        std::cout << "PASS: staged report-pair publication, rollback after injected second-file failure, and replacement commit.\n";
         return 0;
     }
 
