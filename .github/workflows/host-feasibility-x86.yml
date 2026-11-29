@@ -78,6 +78,7 @@ jobs:
           }
 
           Write-Host 'PASS: import drift and truncated-PE negative tests were rejected cleanly.'
+          exit 0
       - name: Verify x86 PE32 and LARGE_ADDRESS_AWARE
         shell: pwsh
         run: |
