@@ -40,6 +40,9 @@ int main(int argc, char** argv) {
 
     RunMetadata run;
     LARGE_INTEGER qpcFrequency, qpcStart, qpcEnd;
+    qpcFrequency.QuadPart = 0;
+    qpcStart.QuadPart = 0;
+    qpcEnd.QuadPart = 0;
     const bool qpcKnown = QueryPerformanceFrequency(&qpcFrequency) != FALSE &&
                           QueryPerformanceCounter(&qpcStart) != FALSE &&
                           qpcFrequency.QuadPart > 0;
