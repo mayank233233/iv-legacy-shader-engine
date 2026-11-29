@@ -272,18 +272,20 @@ bool RunSrwLockTest(TrackedVector<TestResult>& results) {
                                                    threads, TRUE, kWaitTimeoutMs);
         if (wait == WAIT_OBJECT_0) {
             allJoined = true;
-        } else if (wait == WAIT_TIMEOUT) {
+        } else {
+            const DWORD initialWaitError = wait == WAIT_FAILED ? GetLastError() :
+                (wait == WAIT_TIMEOUT ? WAIT_TIMEOUT : ERROR_INVALID_DATA);
             InterlockedExchange(&g_srwTestState.stopRequested, 1);
             const DWORD cancelWait = WaitForMultipleObjects(static_cast<DWORD>(created),
                                                              threads, TRUE, kCancelJoinTimeoutMs);
-            if (cancelWait == WAIT_OBJECT_0) allJoined = true;
-            else {
-                failureError = cancelWait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
-                if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+            if (cancelWait == WAIT_OBJECT_0) {
+                allJoined = true;
+            } else {
+                const DWORD cancelError = cancelWait == WAIT_FAILED ? GetLastError() :
+                    (cancelWait == WAIT_TIMEOUT ? WAIT_TIMEOUT : ERROR_INVALID_DATA);
+                failureError = initialWaitError != ERROR_SUCCESS ? initialWaitError :
+                    (cancelError == ERROR_SUCCESS ? ERROR_GEN_FAILURE : cancelError);
             }
-        } else {
-            failureError = wait == WAIT_FAILED ? GetLastError() : ERROR_INVALID_DATA;
-            if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
         }
     }
 
@@ -617,7 +619,8 @@ bool RunInvalidWorkEventFailureCase(TrackedString& detail, DWORD& failureError) 
     if (!CloseHandle(state.workEvent)) {
         failureError = GetLastError();
         if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
-        CloseEventWorkerHandles(state);
+        const DWORD cleanupError = CloseEventWorkerHandles(state);
+        if (failureError == ERROR_SUCCESS) failureError = cleanupError;
         detail += "worker_invalid_work_event=EVENT_CLOSE_FAILED;";
         return false;
     }
@@ -796,17 +799,19 @@ bool RunAtomicTests(TrackedVector<TestResult>& results) {
     if (created > 0) {
         DWORD wait = WaitForMultipleObjects(static_cast<DWORD>(created), threads, TRUE, kWaitTimeoutMs);
         if (wait == WAIT_OBJECT_0) joined = true;
-        else if (wait == WAIT_TIMEOUT) {
+        else {
+            const DWORD initialWaitError = wait == WAIT_FAILED ? GetLastError() :
+                (wait == WAIT_TIMEOUT ? WAIT_TIMEOUT : ERROR_INVALID_DATA);
             InterlockedExchange(&g_atomicState.stopRequested, 1);
             wait = WaitForMultipleObjects(static_cast<DWORD>(created), threads, TRUE, kCancelJoinTimeoutMs);
-            if (wait == WAIT_OBJECT_0) joined = true;
-            else {
-                failureError = wait == WAIT_FAILED ? GetLastError() : WAIT_TIMEOUT;
-                if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
+            if (wait == WAIT_OBJECT_0) {
+                joined = true;
+            } else {
+                const DWORD cancelError = wait == WAIT_FAILED ? GetLastError() :
+                    (wait == WAIT_TIMEOUT ? WAIT_TIMEOUT : ERROR_INVALID_DATA);
+                failureError = initialWaitError != ERROR_SUCCESS ? initialWaitError :
+                    (cancelError == ERROR_SUCCESS ? ERROR_GEN_FAILURE : cancelError);
             }
-        } else {
-            failureError = wait == WAIT_FAILED ? GetLastError() : ERROR_INVALID_DATA;
-            if (failureError == ERROR_SUCCESS) failureError = ERROR_GEN_FAILURE;
         }
     }
 
