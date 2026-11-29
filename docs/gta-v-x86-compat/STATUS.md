@@ -42,12 +42,13 @@
 ## Evidence state
 
 - Read-only process/OS/PE/VA probe: IMPLEMENTED; GitHub x86 CI PASS.
-- Bounded reserve/release, guarded commit/touch/decommit/release, full-arena fragmentation cleanup, three-cycle repeatability, and small-block page backing: IMPLEMENTED; final combined GitHub Windows runner CI PASS (`46248886328`); target-host run pending.
+- Bounded reserve/release, guarded commit/touch/decommit/release, full-arena fragmentation cleanup, three-cycle repeatability, small-block page backing, and commit-budget decision tests: IMPLEMENTED; latest GitHub Windows runner CI PASS (`46249127514`); target-host run pending.
 - Process/system lifecycle memory snapshots: IMPLEMENTED; GitHub Windows runner CI PASS (`46246899332`); target-host accounting NOT RUN.
 - Harness build: CI BUILD PASS; target Windows 8.1 x86 build/run NOT VERIFIED.
 - Target-host process/VA measurements: NOT COLLECTED.
-- Available-commit stop threshold: IMPLEMENTED for VM-02 (64-MiB headroom plus 4-MiB request); CI PASS.
+- Available-commit stop threshold: IMPLEMENTED for VM-02 (64-MiB headroom plus 4-MiB request); MEM-02 decision logic PASS in CI (`46249127514`).
 - Structured logical allocation ledger: IMPLEMENTED for VM-02 and VM-05; CI PASS; not yet harness-wide.
+- Commit-budget decision logic: IMPLEMENTED and unit-tested for unknown, below-threshold, exact-threshold, and above-threshold inputs; CI PASS.
 - VM small-block backing and three repeatability cycles: IMPLEMENTED; CI PASS.
 - SRWLOCK/event/shutdown tests: NOT IMPLEMENTED.
 - Interlocked code-generation and CPU-path verification: NOT IMPLEMENTED.
