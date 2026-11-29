@@ -615,7 +615,7 @@ bool RunInvalidWorkEventFailureCase(TrackedString& detail, DWORD& failureError) 
         state.workEvent = NULL;
         CloseEventWorkerHandles(state);
     }
-    return passed || joined;
+    return passed;
 }
 
 bool RunShutdownFailureTest(TrackedVector<TestResult>& results) {
