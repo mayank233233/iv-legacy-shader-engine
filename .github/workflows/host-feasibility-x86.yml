@@ -50,9 +50,16 @@ jobs:
           & build\bin\HostFeasibility.exe --help
           if ($LASTEXITCODE -ne 0) { throw 'Help command failed.' }
 
-          cmd.exe /d /c "build\bin\HostFeasibility.exe --vm-test"
-          $unknownExit = $LASTEXITCODE
-          if ($unknownExit -ne 2) { throw "Unimplemented option returned $unknownExit instead of 2." }
+          New-Item -ItemType Directory -Force -Path build\vm-output | Out-Null
+          & build\bin\HostFeasibility.exe --vm-test --output build\vm-output
+          if ($LASTEXITCODE -ne 0) { throw "Bounded VM test command failed with exit code $LASTEXITCODE." }
+          $vm = Get-Content build\vm-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
+          $vmIds = @($vm.tests | ForEach-Object { $_.id })
+          foreach ($id in @('VM-01A','VM-01B','VM-01C','VM-02','VM-03')) {
+            if ($vmIds -notcontains $id) { throw "Missing VM test result: $id" }
+          }
+          if (@($vm.tests | Where-Object { $_.status -eq 'FAIL' }).Count -ne 0) { throw 'A bounded VM test reported FAIL.' }
+          Write-Host 'Bounded VM test report validation passed.'
 
           New-Item -ItemType Directory -Force -Path build\probe-output | Out-Null
           & build\bin\HostFeasibility.exe --probe --output build\probe-output
