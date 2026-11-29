@@ -147,6 +147,11 @@ bool InspectReportTarget(ReportFileTarget& target, TrackedString& error) {
     SetLastError(ERROR_SUCCESS);
     const DWORD attributes = GetFileAttributesA(target.finalPath.c_str());
     if (attributes != INVALID_FILE_ATTRIBUTES) {
+        if ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            error = TrackedString("Existing report target is a directory: ") +
+                    target.finalPath;
+            return false;
+        }
         target.hadOriginal = true;
         return true;
     }
@@ -527,6 +532,9 @@ bool RunReportPublicationSelfTest(TrackedString& error) {
     bool injectedFailureObserved = false;
     bool rollbackRestoredPair = false;
     bool replacementPairPublished = false;
+    bool directoryTargetRejected = false;
+    bool jsonPreservedWhenOtherTargetIsDirectory = false;
+    bool directoryTargetPreserved = false;
     if (initialPairPublished) {
         detail.clear();
         injectedFailureObserved = !PublishReportPair(
@@ -544,6 +552,31 @@ bool RunReportPublicationSelfTest(TrackedString& error) {
         }
     }
 
+    // A directory at either final report path must be rejected before any
+    // backup is moved or new report is published.
+    if (replacementPairPublished) {
+        const TrackedString textPath = directory + "\\HostFeasibilityReport.txt";
+        if (DeleteFileIfPresent(textPath) == ERROR_SUCCESS &&
+            CreateDirectoryA(textPath.c_str(), NULL)) {
+            detail.clear();
+            const bool unexpectedlyPublished =
+                PublishReportPair(directory, oldJson, oldText, detail);
+            const DWORD attributes = GetFileAttributesA(textPath.c_str());
+            directoryTargetRejected = !unexpectedlyPublished &&
+                detail.find("Existing report target is a directory") != TrackedString::npos;
+            jsonPreservedWhenOtherTargetIsDirectory =
+                ReadFileEquals(directory + "\\HostFeasibilityReport.json", newJson);
+            directoryTargetPreserved = attributes != INVALID_FILE_ATTRIBUTES &&
+                (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+            SetLastError(ERROR_SUCCESS);
+            if (!RemoveDirectoryA(textPath.c_str()) &&
+                cleanupError == ERROR_SUCCESS) {
+                cleanupError = GetLastError();
+                if (cleanupError == ERROR_SUCCESS) cleanupError = ERROR_GEN_FAILURE;
+            }
+        }
+    }
+
     DWORD cleanupError = DeleteFileIfPresent(
         directory + "\\HostFeasibilityReport.json");
     const DWORD textCleanupError = DeleteFileIfPresent(
@@ -556,7 +589,8 @@ bool RunReportPublicationSelfTest(TrackedString& error) {
     }
 
     const bool passed = initialPairPublished && injectedFailureObserved &&
-        rollbackRestoredPair && replacementPairPublished &&
+        rollbackRestoredPair && replacementPairPublished && directoryTargetRejected &&
+        jsonPreservedWhenOtherTargetIsDirectory && directoryTargetPreserved &&
         cleanupError == ERROR_SUCCESS;
     if (!passed) {
         TrackedOStringStream message;
@@ -564,6 +598,10 @@ bool RunReportPublicationSelfTest(TrackedString& error) {
                 << "; injected_second_publish_failure=" << (injectedFailureObserved ? "yes" : "no")
                 << "; rollback_restored_both_files=" << (rollbackRestoredPair ? "yes" : "no")
                 << "; replacement_pair_published=" << (replacementPairPublished ? "yes" : "no")
+                << "; directory_target_rejected=" << (directoryTargetRejected ? "yes" : "no")
+                << "; json_preserved_when_other_target_is_directory="
+                << (jsonPreservedWhenOtherTargetIsDirectory ? "yes" : "no")
+                << "; directory_target_preserved=" << (directoryTargetPreserved ? "yes" : "no")
                 << "; cleanup_error=" << cleanupError
                 << "; diagnostic=" << detail;
         error = message.str();
