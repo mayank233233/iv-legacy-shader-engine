@@ -61,6 +61,7 @@ jobs:
           $vmExit = $LASTEXITCODE
           if (-not (Test-Path build\vm-output\HostFeasibilityReport.json)) { throw "Bounded VM test command failed with exit code $vmExit and produced no JSON report." }
           $vm = Get-Content build\vm-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
+          if ($vm.overall -ne 'INCOMPLETE' -or $vm.test_coverage.probe_complete -ne $true -or $vm.test_coverage.vm_tests_complete -ne $true -or $vm.test_coverage.sync_tests_complete -ne $false -or $vm.test_coverage.complete_suite -ne $false) { throw 'VM-only invocation must be marked INCOMPLETE with only probe and VM coverage.' }
           Write-Host "VM test report (including any failures):"
           Write-Host ($vm.tests | ConvertTo-Json -Depth 8 -Compress)
           if ($vmExit -ne 0) { throw "Bounded VM test command failed with exit code $vmExit." }
@@ -112,6 +113,7 @@ jobs:
           & build\bin\HostFeasibility.exe --probe --output build\probe-output
           if ($LASTEXITCODE -ne 0) { throw "Read-only probe failed with exit code $LASTEXITCODE." }
           $probe = Get-Content build\probe-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
+          if ($probe.overall -ne 'INCOMPLETE' -or $probe.test_coverage.probe_complete -ne $true -or $probe.test_coverage.vm_tests_complete -ne $false -or $probe.test_coverage.sync_tests_complete -ne $false -or $probe.test_coverage.complete_suite -ne $false) { throw 'Probe-only invocation must be marked INCOMPLETE with probe-only coverage.' }
           if ($probe.schema_version -ne 1) { throw 'Unexpected JSON schema version.' }
           if ($null -eq $probe.cpp_heap_metadata -or $probe.cpp_heap_metadata.known -ne $true) { throw 'Read-only C++ heap metadata snapshot missing.' }
           if ($probe.cpp_heap_metadata.peak_requested_bytes -lt $probe.cpp_heap_metadata.current_requested_bytes) { throw 'Read-only C++ heap metadata peak is below current usage.' }
@@ -130,6 +132,7 @@ jobs:
           $syncExit = $LASTEXITCODE
           if (-not (Test-Path build\sync-output\HostFeasibilityReport.json)) { throw "Sync test command failed with exit code $syncExit and produced no JSON report." }
           $sync = Get-Content build\sync-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
+          if ($sync.overall -ne 'INCOMPLETE' -or $sync.test_coverage.probe_complete -ne $true -or $sync.test_coverage.vm_tests_complete -ne $false -or $sync.test_coverage.sync_tests_complete -ne $true -or $sync.test_coverage.complete_suite -ne $false) { throw 'Sync-only invocation must be marked INCOMPLETE with probe and sync coverage.' }
           Write-Host "Synchronization/atomic test report:"
           Write-Host ($sync.tests | ConvertTo-Json -Depth 8 -Compress)
           if ($syncExit -ne 0) { throw "Sync test command failed with exit code $syncExit." }
