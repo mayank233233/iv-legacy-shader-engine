@@ -55,13 +55,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Bounded VM test command failed with exit code $LASTEXITCODE." }
           $vm = Get-Content build\vm-output\HostFeasibilityReport.json -Raw | ConvertFrom-Json
           $vmIds = @($vm.tests | ForEach-Object { $_.id })
-          foreach ($id in @('VM-01A','VM-01B','VM-01C','VM-02','MEM-01','VM-03','VM-04')) {
+          foreach ($id in @('VM-01A','VM-01B','VM-01C','VM-02','MEM-01','VM-03','VM-04','VM-05')) {
             if ($vmIds -notcontains $id) { throw "Missing VM test result: $id" }
           }
           $vm02 = @($vm.tests | Where-Object { $_.id -eq 'VM-02' })[0]
           if ($null -eq $vm02.allocation_ledger -or $vm02.allocation_ledger.known -ne $true) { throw 'VM-02 structured allocation ledger missing.' }
           if ($vm02.status -eq 'PASS' -and ($vm02.allocation_ledger.reserved_bytes -ne 0 -or $vm02.allocation_ledger.committed_bytes -ne 0 -or $vm02.allocation_ledger.touched_bytes -ne 0 -or $vm02.allocation_ledger.touched_pages -ne 0 -or $vm02.allocation_ledger.outstanding_allocations -ne 0)) { throw 'VM-02 allocation ledger did not return to zero.' }
           if (@($vm.tests | Where-Object { $_.id -eq 'VM-04' -and $_.status -eq 'PASS' }).Count -eq 0 -and @($vm.tests | Where-Object { $_.id -eq 'VM-04' -and $_.status -eq 'SKIP' }).Count -eq 0) { throw 'VM-04 must PASS or safely SKIP.' }
+          $vm05 = @($vm.tests | Where-Object { $_.id -eq 'VM-05' })[0]
+          if ($null -eq $vm05.allocation_ledger -or $vm05.allocation_ledger.known -ne $true) { throw 'VM-05 structured allocation ledger missing.' }
+          if ($vm05.status -eq 'PASS' -and ($vm05.allocation_ledger.reserved_bytes -ne 0 -or $vm05.allocation_ledger.committed_bytes -ne 0 -or $vm05.allocation_ledger.touched_bytes -ne 0 -or $vm05.allocation_ledger.touched_pages -ne 0 -or $vm05.allocation_ledger.outstanding_allocations -ne 0)) { throw 'VM-05 allocation ledger did not return to zero.' }
+          if (@($vm.tests | Where-Object { $_.id -eq 'VM-05' -and $_.status -eq 'PASS' }).Count -eq 0 -and @($vm.tests | Where-Object { $_.id -eq 'VM-05' -and $_.status -eq 'SKIP' }).Count -eq 0) { throw 'VM-05 must PASS or safely SKIP.' }
           if (@($vm.tests | Where-Object { $_.status -eq 'FAIL' }).Count -ne 0) { throw 'A bounded VM test reported FAIL.' }
           Write-Host ($vm.tests | ConvertTo-Json -Compress)
           Write-Host 'Bounded VM test report validation passed.'
