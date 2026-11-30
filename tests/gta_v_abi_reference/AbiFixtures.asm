@@ -262,6 +262,9 @@ ProbeReturnPod12 PROC FRAME
     ret
 ProbeReturnPod12 ENDP
 
+ReturnFloat PROC
+    ret
+ReturnFloat ENDP
 ReturnDouble PROC
     ret
 ReturnDouble ENDP
@@ -394,8 +397,8 @@ ClobberVolatileXmms PROC
     ret
 ClobberVolatileXmms ENDP
 ProbeXmmPreservation PROC FRAME
-    sub rsp, 0C8h
-    .allocstack 0C8h
+    sub rsp, 128h
+    .allocstack 128h
     movdqa XMMWORD PTR [rsp+020h], xmm6
     .savexmm128 xmm6, 020h
     movdqa XMMWORD PTR [rsp+030h], xmm7
@@ -427,6 +430,20 @@ ProbeXmmPreservation PROC FRAME
     movdqa xmm13, XMMWORD PTR [Pattern8]
     movdqa xmm14, XMMWORD PTR [Pattern9]
     movdqa xmm15, XMMWORD PTR [Pattern10]
+
+    ; This caller must spill/reload volatile XMM0-XMM5 across its helper call.
+    movdqa xmm0, XMMWORD PTR [Pattern6]
+    movdqa xmm1, XMMWORD PTR [Pattern7]
+    movdqa xmm2, XMMWORD PTR [Pattern8]
+    movdqa xmm3, XMMWORD PTR [Pattern9]
+    movdqa xmm4, XMMWORD PTR [Pattern10]
+    movdqa xmm5, XMMWORD PTR [Pattern6]
+    movdqa XMMWORD PTR [rsp+0C0h], xmm0
+    movdqa XMMWORD PTR [rsp+0D0h], xmm1
+    movdqa XMMWORD PTR [rsp+0E0h], xmm2
+    movdqa XMMWORD PTR [rsp+0F0h], xmm3
+    movdqa XMMWORD PTR [rsp+100h], xmm4
+    movdqa XMMWORD PTR [rsp+110h], xmm5
     call ClobberVolatileXmms
     xor r11d, r11d
     movdqa xmm0, xmm6
@@ -498,6 +515,48 @@ xmm_check15:
     cmp eax, 0FFFFh
     jne xmm_restore
     or r11d, 200h
+xmm_check_volatile0:
+    movdqa xmm0, XMMWORD PTR [rsp+0C0h]
+    pcmpeqb xmm0, XMMWORD PTR [Pattern6]
+    pmovmskb eax, xmm0
+    cmp eax, 0FFFFh
+    jne xmm_check_volatile1
+    or r11d, 400h
+xmm_check_volatile1:
+    movdqa xmm0, XMMWORD PTR [rsp+0D0h]
+    pcmpeqb xmm0, XMMWORD PTR [Pattern7]
+    pmovmskb eax, xmm0
+    cmp eax, 0FFFFh
+    jne xmm_check_volatile2
+    or r11d, 800h
+xmm_check_volatile2:
+    movdqa xmm0, XMMWORD PTR [rsp+0E0h]
+    pcmpeqb xmm0, XMMWORD PTR [Pattern8]
+    pmovmskb eax, xmm0
+    cmp eax, 0FFFFh
+    jne xmm_check_volatile3
+    or r11d, 1000h
+xmm_check_volatile3:
+    movdqa xmm0, XMMWORD PTR [rsp+0F0h]
+    pcmpeqb xmm0, XMMWORD PTR [Pattern9]
+    pmovmskb eax, xmm0
+    cmp eax, 0FFFFh
+    jne xmm_check_volatile4
+    or r11d, 2000h
+xmm_check_volatile4:
+    movdqa xmm0, XMMWORD PTR [rsp+100h]
+    pcmpeqb xmm0, XMMWORD PTR [Pattern10]
+    pmovmskb eax, xmm0
+    cmp eax, 0FFFFh
+    jne xmm_check_volatile5
+    or r11d, 4000h
+xmm_check_volatile5:
+    movdqa xmm0, XMMWORD PTR [rsp+110h]
+    pcmpeqb xmm0, XMMWORD PTR [Pattern6]
+    pmovmskb eax, xmm0
+    cmp eax, 0FFFFh
+    jne xmm_restore
+    or r11d, 8000h
 xmm_restore:
     movdqa xmm6, XMMWORD PTR [rsp+020h]
     movdqa xmm7, XMMWORD PTR [rsp+030h]
@@ -509,7 +568,7 @@ xmm_restore:
     movdqa xmm13, XMMWORD PTR [rsp+090h]
     movdqa xmm14, XMMWORD PTR [rsp+0A0h]
     movdqa xmm15, XMMWORD PTR [rsp+0B0h]
-    add rsp, 0C8h
+    add rsp, 128h
     mov eax, r11d
     ret
 ProbeXmmPreservation ENDP

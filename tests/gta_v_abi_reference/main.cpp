@@ -83,6 +83,7 @@ extern "C" std::uint64_t ReturnU64(std::uint64_t);
 extern "C" Pod8 ReturnPod8(Pod8);
 extern "C" Pod12 ReturnPod12(std::uint32_t);
 extern "C" std::uint64_t ProbeReturnPod12(std::uint32_t, Pod12*);
+extern "C" float ReturnFloat(float);
 extern "C" double ReturnDouble(double);
 extern "C" __m128 ReturnM128(__m128);
 extern "C" std::uint32_t ProbeGprPreservation();
@@ -307,6 +308,7 @@ int main() {
         Pod12 out12{};
         const std::uint32_t pod12Value = 0x13579BDFu;
         const std::uint64_t hiddenReturn = ProbeReturnPod12(pod12Value, &out12);
+        const float outFloat = ReturnFloat(2.5f);
         const double outDouble = ReturnDouble(6.25);
 
         std::uint64_t m64Bits = 0x0FEDCBA987654321ull;
@@ -330,7 +332,7 @@ int main() {
                         out12.b == (pod12Value ^ 0x5A5A1234u) &&
                         out12.c == pod12Value + 1u &&
                         hiddenReturn == reinterpret_cast<std::uint64_t>(&out12) &&
-                        outDouble == 6.25 && returnedM64Bits == m64Bits &&
+                        outFloat == 2.5f && outDouble == 6.25 && returnedM64Bits == m64Bits &&
                         std::memcmp(inputLanes, outputLanes, sizeof(inputLanes)) == 0;
         Check("ABI-08", ok,
               "RAX/XMM0 and typed pointer returns, POD1/2/4/8, __m64, hidden pointer in RAX");
@@ -346,8 +348,8 @@ int main() {
     {
         const std::uint32_t xmmMask = ProbeXmmPreservation();
         const std::uint32_t controlMask = ProbeExtendedControlState();
-        Check("ABI-10", xmmMask == 0x3FFu && controlMask == 0x3u,
-              "XMM6-XMM15, MXCSR control bits, and x87 control word preserved");
+        Check("ABI-10", xmmMask == 0xFFFFu && controlMask == 0x3u,
+              "XMM6-XMM15 preserved; volatile XMM0-XMM5 caller-spilled; MXCSR/x87 controls preserved");
     }
 
     // ABI-11: 20-KiB stack allocation touches one byte per page; compiler must emit stack probing.
