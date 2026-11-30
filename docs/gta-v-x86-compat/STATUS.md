@@ -71,7 +71,7 @@
 - Intel documents GMA 3100 as DirectX 9.0c / Shader Model 2.0-class graphics; it does not meet the published DX10/10.1/11 GPU class ([Intel G31 specifications](https://www.intel.com/Assets/PDF/prodspec/DG31PR-tps.pdf), [Microsoft feature-level table](https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-downlevel-intro)).
 - CPU/OS distinction: the E5200 is Intel 64-capable; the current x64-native execution blocker is Windows 8.1 x86, not a 32-bit-only CPU. Intel lists VT support for the E6000 series, not E5000, so this E5200 lacks VT-x; that rules out a VT-x VM path but does not make software DBT impossible. See the added subsection and Intel/Microsoft references in M0.3.
 - No defensible local FPS estimate exists because there is no x64 execution path, Win64 API coverage, graphics path, game launch, or target gameplay benchmark. 30 FPS at 640×400 remains an aspiration, not a forecast. Remote rendering is a separate mode and must not be reported as local performance.
-- M0.3 now includes a research-only P1 x64 execution preflight: guest register/state coverage, Windows x64 ABI, PE32+ loading, guest exception/unwind emulation, Win64 API boundary inventory, and exact-binary evidence requirements. No DBT or loader code was started; the exact game build and dependencies still need to be pinned before a real instruction/API inventory can be claimed.
+- M0.3 includes a research-only P1 x64 execution preflight and a separate [ABI/unwind conformance matrix](M0.3-P1-X64-ABI-CONFORMANCE-MATRIX.md). The matrix defines deterministic argument, return, register-state, stack, callback/TLS, and unwind fixtures; it has not been executed against a guest translator. No DBT or loader code was started; exact game/dependency versions still need to be pinned before conditional ABI and instruction requirements can be classified.
 - M0.3 authorises no renderer, optimisation layer, broad x64 translation, or M1 work. The actual Windows 8.1 x86 M0.2 target-host report remains the immediate stop/go dependency.
 
 ## Evidence state
@@ -96,6 +96,7 @@
 1. On the actual Windows 8.1 x86 PC, download artifact 15323347308 from [Actions run 46294275252](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/46294275252), then follow docs/gta-v-x86-compat/M0.2-H-TARGET-HOST-RUNBOOK.md: run --probe first and --all second. Preserve the original JSON and text reports.
 2. Review target-host VA range/largest-free-region data, VM-02 commit guard outcome, memory snapshots, C++ requested-payload counters, E5200 CMPXCHG8B support, synchronization outcomes, complete-suite coverage, and zeroed cleanup ledgers.
 3. Do not start the M1 guest-memory prototype until the actual target-host report satisfies the M0.2 stop/go gate. Keep hosted CI and target-host evidence separate.
+4. Use the P1 ABI/unwind conformance matrix to prepare native x64 reference fixtures only; translated-guest execution remains blocked until the execution engine and required gates are authorised.
 
 ## Integrity rules
 

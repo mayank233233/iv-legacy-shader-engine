@@ -33,11 +33,11 @@ Hosted Windows CI workflow run #154 ([run ID 46294275252](https://github.com/may
 
 ## M0.3 research
 
-See [M0.3 — 30 FPS Feasibility Research](M0.3-30FPS-FEASIBILITY-RESEARCH.md).
+See [M0.3 — 30 FPS Feasibility Research](M0.3-30FPS-FEASIBILITY-RESEARCH.md) and the separate [P1 x64 ABI/unwind conformance matrix](M0.3-P1-X64-ABI-CONFORMANCE-MATRIX.md).
 
 The document evaluates Sodium, Lithium, FerriteCore, ImmediatelyFast, Krypton, Entity Culling, ModernFix and lessons from Pinnacle as architectural analogies. It also records adaptive workload control, profile-guided translation, state shadowing, conservative visibility, reduced render graphs and remote rendering as a separate mode.
 
-M0.3 is documentation and hypothesis triage only. It does not authorise implementation of a renderer, game-engine hooks, simulation throttling, or broad x64 translation. The game has not been launched through this compatibility layer and there is no valid FPS baseline.
+M0.3 is documentation and hypothesis triage only. The P1 ABI matrix is a test specification; no guest translator has been tested. It does not authorise implementation of a renderer, game-engine hooks, simulation throttling, or broad x64 translation. The game has not been launched through this compatibility layer and there is no valid FPS baseline.
 
 ## Required sequence
 
