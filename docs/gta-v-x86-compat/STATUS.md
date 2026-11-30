@@ -76,7 +76,7 @@
 
 ## Evidence state
 
-- Read-only process/OS/PE/VA probe: IMPLEMENTED; latest hosted x86 CI PASS (run 46294275252, #153); target Windows 8.1 x86 measurements NOT COLLECTED.
+- Read-only process/OS/PE/VA probe: IMPLEMENTED; latest hosted x86 CI PASS (run 46294275252, #154); target Windows 8.1 x86 measurements NOT COLLECTED.
 - Bounded VM-01–VM-05 reserve/commit/decommit/fragmentation/repeatability/small-block tests and zeroed VM allocation ledgers: IMPLEMENTED; hosted-runner CI PASS (run 46260079683); target-host behavior remains unmeasured.
 - Process/system memory lifecycle snapshots and the 68-MiB VM-02 commit stop threshold: IMPLEMENTED and CI-validated; target host must independently report whether this threshold permits or skips the bounded page-touch phase.
 - C++ heap metadata tracking: SCOPED implementation for global new/new[] and explicit tracked vector/string/string-stream allocators; MEM-03/MEM-04 CI PASS. It measures requested payload only and excludes raw malloc outside the tracked allocator, HeapAlloc, VirtualAlloc, allocation overhead, OS heap overhead, and report serialization/file buffers. It is not a complete process-wide profiler.
@@ -84,7 +84,7 @@
 - Synchronization: SYNC-01 SRWLOCK mutual exclusion, SYNC-02 eight stop/resume cycles with 48 scheduling-delay injections, and SYNC-03 shutdown/early-exit/invalid-event cleanup are implemented and CI PASS (run 46260079683).
 - Atomics: ATOM-01 32/64-bit CAS and contention tests plus CPUID CMPXCHG8B check implemented; the CI PE32 binary contains the expected lock cmpxchg8b instruction. Hosted-runner result is not evidence of the E5200's runtime result.
 - Windows 8.1 static import audit: run-151 PE32 binary's 109 named imports from KERNEL32 match the reviewed manifest (run 46260310961). Parser self-tests and negative drift tests pass; dynamic API source inventory also passed in the same run. Neither audit validates actual target Windows 8.1 loading.
-- Complete --all suite: hosted Windows runner PASS (run 46294275252, #153); all coverage flags true, every required test appears exactly once, every test record PASS, JSON/text parity and the dynamic API audit passed.
+- Complete --all suite: hosted Windows runner PASS (run 46294275252, #154); all coverage flags true, every required test appears exactly once, every test record PASS, JSON/text parity and the dynamic API audit passed.
 - Target-host executable artifact: host-feasibility-x86, Actions run 46294275252 (#154), artifact ID 15323347308, archive SHA-256 1a515d2b99d3950f9c1f923250de164a46e692100a6117483c885a0e9b9d3f5d, expires 2026-12-13 18:16:58 UTC.
 - Target-host process/VA, memory-pressure, synchronization, and E5200 atomic measurements: NOT COLLECTED.
 - M0.2 feasibility gate: NOT PASSED; all current PASS results are hosted-runner results.
