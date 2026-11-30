@@ -1,0 +1,103 @@
+name: GTA V P1 native x64 ABI reference fixtures
+
+on:
+  push:
+    paths:
+      - 'tests/gta_v_abi_reference/**'
+      - '.github/workflows/gta-v-abi-reference-x64.yml'
+  pull_request:
+    paths:
+      - 'tests/gta_v_abi_reference/**'
+      - '.github/workflows/gta-v-abi-reference-x64.yml'
+  workflow_dispatch:
+
+jobs:
+  native-x64-reference:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure native x64 MSVC and MASM
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Create artifact directory
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force build\p1-abi-reference | Out-Null
+
+      - name: Assemble x64 ABI fixtures
+        shell: pwsh
+        run: |
+          ml64.exe /nologo /c /Fo:build\p1-abi-reference\AbiFixtures.obj tests\gta_v_abi_reference\AbiFixtures.asm
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compile native x64 reference harness
+        shell: pwsh
+        run: |
+          cl.exe /nologo /std:c++17 /EHsc /W4 /WX /O2 /GS- /c /Fobuild\p1-abi-reference\main.obj tests\gta_v_abi_reference\main.cpp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cl.exe /nologo /Fe:build\p1-abi-reference\AbiReference.exe build\p1-abi-reference\main.obj build\p1-abi-reference\AbiFixtures.obj
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify PE32+ x64 image and emitted stack probe
+        shell: pwsh
+        run: |
+          $exe = 'build\p1-abi-reference\AbiReference.exe'
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path $exe))
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          if ($pe -lt 0x40 -or $pe + 26 -gt $bytes.Length) { throw 'Invalid PE header.' }
+          if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x00004550) { throw 'PE signature missing.' }
+          if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw 'Output is not AMD64.' }
+          if ([BitConverter]::ToUInt16($bytes, $pe + 24) -ne 0x20B) { throw 'Output is not PE32+.' }
+          $symbols = & dumpbin.exe /SYMBOLS build\p1-abi-reference\main.obj 2>&1
+          if ($LASTEXITCODE -ne 0) { throw 'dumpbin symbol inspection failed.' }
+          $symbolText = $symbols -join [Environment]::NewLine
+          if ($symbolText -notmatch '(?i)__chkstk') { throw 'LargeStackProbe object does not reference __chkstk; stack probing was not verified.' }
+          $symbols | Out-File build\p1-abi-reference\main-symbols.txt -Encoding utf8
+          Write-Host 'Verified AMD64 PE32+ and __chkstk reference in native x64 object.'
+
+      - name: Run ABI-01 through ABI-12 native reference corpus
+        shell: pwsh
+        run: |
+          $results = & build\p1-abi-reference\AbiReference.exe 2>&1
+          $exitCode = $LASTEXITCODE
+          $results | Tee-Object -FilePath build\p1-abi-reference\native-reference-results.txt
+          if ($exitCode -ne 0) { throw "Native ABI reference corpus failed with exit code $exitCode." }
+          $lines = Get-Content build\p1-abi-reference\native-reference-results.txt
+          foreach ($id in @('ABI-01','ABI-02','ABI-03','ABI-04','ABI-05','ABI-06','ABI-07','ABI-08','ABI-09','ABI-10','ABI-11','ABI-12')) {
+            if (-not ($lines | Where-Object { $_ -match "^PASS $id:" })) { throw "Missing or failed reference case: $id" }
+          }
+          if (-not ($lines | Where-Object { $_ -match '^summary: passed=12 failed=0 total=12$' })) { throw 'Reference summary does not report twelve passing cases.' }
+
+      - name: Preserve fixture disassembly and source hashes
+        shell: pwsh
+        run: |
+          $asmDis = & dumpbin.exe /DISASM build\p1-abi-reference\AbiFixtures.obj 2>&1
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture assembly disassembly failed.' }
+          $asmDis | Out-File build\p1-abi-reference\AbiFixtures-disassembly.txt -Encoding utf8
+          $cppDis = & dumpbin.exe /DISASM build\p1-abi-reference\main.obj 2>&1
+          if ($LASTEXITCODE -ne 0) { throw 'Harness object disassembly failed.' }
+          $cppDis | Out-File build\p1-abi-reference\main-disassembly.txt -Encoding utf8
+          $files = @(
+            'tests\gta_v_abi_reference\AbiFixtures.asm',
+            'tests\gta_v_abi_reference\main.cpp',
+            '.github\workflows\gta-v-abi-reference-x64.yml',
+            'build\p1-abi-reference\AbiReference.exe',
+            'build\p1-abi-reference\AbiFixtures.obj',
+            'build\p1-abi-reference\main.obj',
+            'build\p1-abi-reference\AbiFixtures-disassembly.txt',
+            'build\p1-abi-reference\main-disassembly.txt',
+            'build\p1-abi-reference\native-reference-results.txt'
+          )
+          $hashes = foreach ($file in $files) {
+            Get-FileHash $file -Algorithm SHA256 | Select-Object @{n='path';e={$file}}, Algorithm, Hash
+          }
+          $hashes | ConvertTo-Json -Depth 4 | Set-Content build\p1-abi-reference\SHA256.json -Encoding utf8
+
+      - name: Upload native x64 reference evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta-v-p1-native-x64-abi-reference
+          path: build/p1-abi-reference/
+          if-no-files-found: error
+          retention-days: 14
