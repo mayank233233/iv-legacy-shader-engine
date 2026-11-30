@@ -55,6 +55,7 @@
 - Separate full repository Windows x86 build: PASS on the same source revision `c6f8427f5b4c744f1de60e29531cb1bb5cacda1e` (Actions run `46260079662`, workflow run #574). This validates the repository's existing Windows x86 build pipeline. It is separate from the host-feasibility harness workflow and does not establish Windows 8.1 target-host compatibility.
 - Separate existing repository Windows x86 build: PASS on source `a65d6f26f688f95d5cab8e396be735ccf98a99ff` (Actions run `46294275286`, workflow run #580). Its SM2 shader compilation, x86 D3D9 probe, GTA IV telemetry ASI build, and D3D9 hook smoke test passed. This is the existing GTA IV pipeline, not a GTA V compatibility test.
 - Separate repository Windows x86 build: PASS on source `674bae000527216159e5e539e4ec3cec1c4db829` (Actions run `46448242685`, workflow run #585). This verifies the existing Windows x86 build pipeline on the same source revision as the triple-run ABI reference; it is not GTA V compatibility evidence.
+- Separate repository Windows x86 build: PASS on source `d2624e9c356fcea10c9a57eead48e3eb4a3bfaf1` (Actions run `46465884137`, workflow run #589). Its source checks, SM2 shader compilation, x86 D3D9 probe, GTA IV telemetry ASI build, D3D9 hook smoke test, output staging, and upload all passed. This is the existing GTA IV/Windows x86 pipeline, not GTA V compatibility or target-PC evidence.
 - These CI results are hosted-runner validation only. They are not measurements from the target Windows 8.1 x86 PC.
 
 ## Known target-host constraints
