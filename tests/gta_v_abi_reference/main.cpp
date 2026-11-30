@@ -257,7 +257,6 @@ int main() {
         const __m128 vector = _mm_load_ps(inputLanes);
         std::uint32_t vectorAligned = 0;
         CaptureM128(vector, reinterpret_cast<__m128*>(outputLanes), &vectorAligned);
-        _mm_empty();
 
         const bool ok = out1.a == in1.a && out2.a == in2.a && out4.a == in4.a &&
                         out8.a == in8.a && out8.b == in8.b &&
@@ -290,7 +289,6 @@ int main() {
         const __m64 returnedM64 = ReturnM64(inM64);
         std::uint64_t returnedM64Bits = 0;
         std::memcpy(&returnedM64Bits, &returnedM64, sizeof(returnedM64Bits));
-        _mm_empty();
 
         alignas(16) float inputLanes[4] = {-1.0f, 0.25f, 7.0f, 16.0f};
         alignas(16) float outputLanes[4] = {};
