@@ -15,6 +15,27 @@ CaptureFourU64 PROC
     mov QWORD PTR [rax+18h], r9
     ret
 CaptureFourU64 ENDP
+
+; ABI-01: narrow signed/unsigned values are interpreted from their declared widths.
+CaptureNarrow PROC
+    mov rax, QWORD PTR [rsp+28h]
+    movsx rcx, cl
+    mov QWORD PTR [rax+00h], rcx
+    movzx ecx, dx
+    mov QWORD PTR [rax+08h], rcx
+    movsxd r8, r8d
+    mov QWORD PTR [rax+10h], r8
+    mov QWORD PTR [rax+18h], r9
+    ret
+CaptureNarrow ENDP
+
+; ABI-01: verify a true pointer argument is preserved and dereferenced.
+CapturePointer PROC
+    mov QWORD PTR [rdx+00h], rcx
+    mov rax, QWORD PTR [rcx]
+    mov QWORD PTR [rdx+08h], rax
+    ret
+CapturePointer ENDP
 CaptureMixed PROC
     mov rax, QWORD PTR [rsp+28h]
     mov QWORD PTR [rax+00h], rcx
@@ -39,6 +60,24 @@ CaptureEightU64 PROC
     mov QWORD PTR [rax+38h], rcx
     ret
 CaptureEightU64 ENDP
+
+; ABI-03: mixed stack arguments at positions five through eight.
+CaptureEightMixed PROC
+    mov rax, QWORD PTR [rsp+48h]
+    mov QWORD PTR [rax+00h], rcx
+    movq QWORD PTR [rax+08h], xmm1
+    mov QWORD PTR [rax+10h], r8
+    movd DWORD PTR [rax+18h], xmm3
+    mov rcx, QWORD PTR [rsp+28h]
+    mov QWORD PTR [rax+20h], rcx
+    mov rcx, QWORD PTR [rsp+30h]
+    mov QWORD PTR [rax+28h], rcx
+    mov rcx, QWORD PTR [rsp+38h]
+    mov QWORD PTR [rax+30h], rcx
+    mov ecx, DWORD PTR [rsp+40h]
+    mov DWORD PTR [rax+38h], ecx
+    ret
+CaptureEightMixed ENDP
 CaptureHomeSpace PROC
     mov rax, QWORD PTR [rsp+28h]
     mov QWORD PTR [rsp+08h], rcx
@@ -55,6 +94,26 @@ CaptureHomeSpace PROC
     mov QWORD PTR [rax+18h], r9
     ret
 CaptureHomeSpace ENDP
+
+; ABI-04: the caller still provides all four home slots to a two-argument callee.
+CaptureHomeSpaceOne PROC
+    mov rax, rdx
+    mov QWORD PTR [rsp+08h], rcx
+    mov QWORD PTR [rsp+10h], rdx
+    mov r8, 3333333333333333h
+    mov r9, 4444444444444444h
+    mov QWORD PTR [rsp+18h], r8
+    mov QWORD PTR [rsp+20h], r9
+    mov rcx, QWORD PTR [rsp+08h]
+    mov rdx, QWORD PTR [rsp+10h]
+    mov r8, QWORD PTR [rsp+18h]
+    mov r9, QWORD PTR [rsp+20h]
+    mov QWORD PTR [rax+00h], rcx
+    mov QWORD PTR [rax+08h], rdx
+    mov QWORD PTR [rax+10h], r8
+    mov QWORD PTR [rax+18h], r9
+    ret
+CaptureHomeSpaceOne ENDP
 CaptureStackLayout PROC
     mov r10, QWORD PTR [rsp+30h]
     mov rax, rsp
@@ -66,16 +125,55 @@ CaptureStackLayout PROC
     mov QWORD PTR [r10+10h], rax
     ret
 CaptureStackLayout ENDP
+
+; ABI-05: make a nested call with stack arguments from an assembly caller.
+ProbeNestedStackLayout PROC FRAME
+    sub rsp, 38h
+    .allocstack 38h
+    .endprolog
+    mov QWORD PTR [rsp+20h], rcx
+    mov QWORD PTR [rsp+28h], rdx
+    mov rcx, 1111111111111111h
+    mov rdx, 2222222222222222h
+    mov r8,  3333333333333333h
+    mov r9,  4444444444444444h
+    call CaptureStackLayout
+    add rsp, 38h
+    ret
+ProbeNestedStackLayout ENDP
 CaptureVarArgs PROC
-    mov rax, QWORD PTR [rsp+28h]
+    ; Seven arguments: fixed integer, four varargs, one stack integer,
+    ; one stack floating-point value, and the output pointer.
+    mov rax, QWORD PTR [rsp+38h]
     mov QWORD PTR [rax+00h], rcx
     mov QWORD PTR [rax+08h], rdx
     mov QWORD PTR [rax+10h], r8
     mov QWORD PTR [rax+18h], r9
     movq QWORD PTR [rax+20h], xmm1
     movq QWORD PTR [rax+28h], xmm3
+    mov rcx, QWORD PTR [rsp+28h]
+    mov QWORD PTR [rax+30h], rcx
+    mov rcx, QWORD PTR [rsp+30h]
+    mov QWORD PTR [rax+38h], rcx
     ret
 CaptureVarArgs ENDP
+CapturePod1 PROC
+    mov BYTE PTR [rdx], cl
+    ret
+CapturePod1 ENDP
+CapturePod2 PROC
+    mov WORD PTR [rdx], cx
+    ret
+CapturePod2 ENDP
+CapturePod4 PROC
+    mov DWORD PTR [rdx], ecx
+    ret
+CapturePod4 ENDP
+CaptureM64 PROC
+    mov QWORD PTR [rdx], rcx
+    ret
+CaptureM64 ENDP
+
 CapturePod8 PROC
     mov QWORD PTR [rdx], rcx
     ret
@@ -87,13 +185,34 @@ CapturePod12 PROC
     mov DWORD PTR [rdx+04h], eax
     mov eax, DWORD PTR [rcx+08h]
     mov DWORD PTR [rdx+08h], eax
+    test rcx, 0Fh
+    setz BYTE PTR [r8]
     ret
 CapturePod12 ENDP
 CaptureM128 PROC
     movdqu xmm0, XMMWORD PTR [rcx]
     movdqu XMMWORD PTR [rdx], xmm0
+    test rcx, 0Fh
+    setz BYTE PTR [r8]
     ret
 CaptureM128 ENDP
+ReturnPod1 PROC
+    mov rax, rcx
+    ret
+ReturnPod1 ENDP
+ReturnPod2 PROC
+    mov rax, rcx
+    ret
+ReturnPod2 ENDP
+ReturnPod4 PROC
+    mov rax, rcx
+    ret
+ReturnPod4 ENDP
+ReturnM64 PROC
+    mov rax, rcx
+    ret
+ReturnM64 ENDP
+
 ReturnU64 PROC
     mov rax, rcx
     ret
@@ -113,6 +232,20 @@ ReturnPod12 PROC
     mov rax, rcx
     ret
 ReturnPod12 ENDP
+
+; Capture the hidden structure-result pointer returned in RAX by ReturnPod12.
+ProbeReturnPod12 PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    mov r8d, ecx
+    mov rcx, rdx
+    mov edx, r8d
+    call ReturnPod12
+    add rsp, 28h
+    ret
+ProbeReturnPod12 ENDP
+
 ReturnDouble PROC
     ret
 ReturnDouble ENDP
