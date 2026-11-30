@@ -1,10 +1,10 @@
 # Project Status — GTA V x86 Compatibility Layer
 
-**Last updated:** 2026-11-29  
+**Last updated:** 2026-11-30  
 **Repository:** `mayank233233/iv-legacy-shader-engine`  
 **Working branch:** `iv-gta-v-x86-compat`  
 **Base branch:** `main`  
-**Current phase:** M0.2-H host probe, bounded VM-01–VM-05 tests, scoped C++ heap metadata, VM API error-injection, SRWLOCK/event/shutdown tests, Interlocked/CPUID/disassembly validation, report parity and rollback-protected pair publication, static PE import audit, dynamic `GetProcAddress` source inventory, and runtime deployment checks implemented and CI-validated; target-host execution pending. M0.3 30-FPS feasibility research documented; research-only, no implementation authorised
+**Current phase:** M0.2-H host probe, bounded VM-01–VM-05 tests, scoped C++ heap metadata, VM API error-injection, SRWLOCK/event/shutdown tests, Interlocked/CPUID/disassembly validation, report parity and rollback-protected pair publication, static PE import audit, dynamic `GetProcAddress` source inventory, and runtime deployment checks implemented and CI-validated; target-host execution pending. M0.3 30-FPS feasibility research documented; native x64 ABI-01–ABI-12 reference baseline passed on hosted x64 CI; guest translation remains unimplemented and no M1/renderer work is authorised
 
 ## Verified repository actions
 
@@ -54,6 +54,7 @@
 - GitHub Actions run `46260079683` passed after report-pair rollback, directory-target rejection, and Win32 error-capture hardening.
 - Separate full repository Windows x86 build: PASS on the same source revision `c6f8427f5b4c744f1de60e29531cb1bb5cacda1e` (Actions run `46260079662`, workflow run #574). This validates the repository's existing Windows x86 build pipeline. It is separate from the host-feasibility harness workflow and does not establish Windows 8.1 target-host compatibility.
 - Separate existing repository Windows x86 build: PASS on source `a65d6f26f688f95d5cab8e396be735ccf98a99ff` (Actions run `46294275286`, workflow run #580). Its SM2 shader compilation, x86 D3D9 probe, GTA IV telemetry ASI build, and D3D9 hook smoke test passed. This is the existing GTA IV pipeline, not a GTA V compatibility test.
+- Separate repository Windows x86 build: PASS on source `3ca867f80735ca767696ee7a3e9cb1051cea0dbb` (Actions run `46447209317`, workflow run #583). This verifies the existing Windows x86 build pipeline; it is not GTA V compatibility evidence.
 - These CI results are hosted-runner validation only. They are not measurements from the target Windows 8.1 x86 PC.
 
 ## Known target-host constraints
@@ -71,11 +72,12 @@
 - Intel documents GMA 3100 as DirectX 9.0c / Shader Model 2.0-class graphics; it does not meet the published DX10/10.1/11 GPU class ([Intel G31 specifications](https://www.intel.com/Assets/PDF/prodspec/DG31PR-tps.pdf), [Microsoft feature-level table](https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-downlevel-intro)).
 - CPU/OS distinction: the E5200 is Intel 64-capable; the current x64-native execution blocker is Windows 8.1 x86, not a 32-bit-only CPU. Intel lists VT support for the E6000 series, not E5000, so this E5200 lacks VT-x; that rules out a VT-x VM path but does not make software DBT impossible. See the added subsection and Intel/Microsoft references in M0.3.
 - No defensible local FPS estimate exists because there is no x64 execution path, Win64 API coverage, graphics path, game launch, or target gameplay benchmark. 30 FPS at 640×400 remains an aspiration, not a forecast. Remote rendering is a separate mode and must not be reported as local performance.
-- M0.3 includes a research-only P1 x64 execution preflight and a separate [ABI/unwind conformance matrix](M0.3-P1-X64-ABI-CONFORMANCE-MATRIX.md). The matrix defines deterministic argument, return, register-state, stack, callback/TLS, and unwind fixtures; it has not been executed against a guest translator. No DBT or loader code was started; exact game/dependency versions still need to be pinned before conditional ABI and instruction requirements can be classified.
+- M0.3 includes a research-only P1 x64 execution preflight and a separate [ABI/unwind conformance matrix](M0.3-P1-X64-ABI-CONFORMANCE-MATRIX.md). Native x64 reference fixtures for ABI-01 through ABI-12 passed hosted workflow run #3; the matrix records their exact scope and uncovered sub-cases. ABI-13–15, guest-state, and unwind cases remain untested. No DBT or loader code was started; exact game/dependency versions still need to be pinned before conditional ABI and instruction requirements can be classified.
 - M0.3 authorises no renderer, optimisation layer, broad x64 translation, or M1 work. The actual Windows 8.1 x86 M0.2 target-host report remains the immediate stop/go dependency.
 
 ## Evidence state
 
+- Native x64 ABI reference baseline: hosted workflow run #3 (ID `46447209388`) passed the 12 concrete ABI-01–ABI-12 fixtures on Windows Server 2022 x64 with MSVC 14.44.35207 / Visual Studio 17.14.45 / Windows SDK 10.0.26100.0. Artifact ID `15391638895`, archive SHA-256 `2d96b284e0c6d342d670230959b02e91a7da02f5000f6a2a2408e8952327a086`, expires 2026-12-14 15:10:44 UTC. This is native-reference evidence only; it is not guest-translator or target-PC validation.
 - Read-only process/OS/PE/VA probe: IMPLEMENTED; latest hosted x86 CI PASS (run 46294275252, #154); target Windows 8.1 x86 measurements NOT COLLECTED.
 - Bounded VM-01–VM-05 reserve/commit/decommit/fragmentation/repeatability/small-block tests and zeroed VM allocation ledgers: IMPLEMENTED; hosted-runner CI PASS (run 46260079683); target-host behavior remains unmeasured.
 - Process/system memory lifecycle snapshots and the 68-MiB VM-02 commit stop threshold: IMPLEMENTED and CI-validated; target host must independently report whether this threshold permits or skips the bounded page-touch phase.
@@ -96,7 +98,7 @@
 1. On the actual Windows 8.1 x86 PC, download artifact 15323347308 from [Actions run 46294275252](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/46294275252), then follow docs/gta-v-x86-compat/M0.2-H-TARGET-HOST-RUNBOOK.md: run --probe first and --all second. Preserve the original JSON and text reports.
 2. Review target-host VA range/largest-free-region data, VM-02 commit guard outcome, memory snapshots, C++ requested-payload counters, E5200 CMPXCHG8B support, synchronization outcomes, complete-suite coverage, and zeroed cleanup ledgers.
 3. Do not start the M1 guest-memory prototype until the actual target-host report satisfies the M0.2 stop/go gate. Keep hosted CI and target-host evidence separate.
-4. Use the P1 ABI/unwind conformance matrix to prepare native x64 reference fixtures only; translated-guest execution remains blocked until the execution engine and required gates are authorised.
+4. Expand native x64 reference coverage for the remaining ABI-01–ABI-12 sub-cases, then prepare native unwind-oracle fixtures for UNW-01 through UNW-04. Do not call these guest tests; translated-guest execution remains blocked until the execution engine and required gates are authorised.
 
 ## Integrity rules
 

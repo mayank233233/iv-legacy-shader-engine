@@ -18,7 +18,7 @@
 | M0.1-G | Memory access semantics | Structured fault contract and restricted atomic profile documented; guest runtime implementation pending |
 | M0.1-H | Host address-space feasibility | Test plan documented; target-host measurements pending |
 | M0.2 | Host feasibility harness and stop/go gate | Harness implemented and hosted Windows x86 CI-validated; actual Windows 8.1 target-host run pending; M0.2 NOT PASSED |
-| M0.3 | 30-FPS feasibility research | Research-only document added; no runtime or renderer implementation; target remains unproven |
+| M0.3 | 30-FPS feasibility research | Research-only; native ABI-01–ABI-12 reference baseline passed on hosted x64 CI; no guest translator or renderer implementation; target remains unproven |
 | M1 | Minimal guest memory-manager prototype | BLOCKED until actual target-host M0.2 gates pass |
 
 ## M0.2 current evidence
@@ -37,7 +37,11 @@ See [M0.3 — 30 FPS Feasibility Research](M0.3-30FPS-FEASIBILITY-RESEARCH.md) a
 
 The document evaluates Sodium, Lithium, FerriteCore, ImmediatelyFast, Krypton, Entity Culling, ModernFix and lessons from Pinnacle as architectural analogies. It also records adaptive workload control, profile-guided translation, state shadowing, conservative visibility, reduced render graphs and remote rendering as a separate mode.
 
-M0.3 is documentation and hypothesis triage only. The P1 ABI matrix is a test specification; no guest translator has been tested. It does not authorise implementation of a renderer, game-engine hooks, simulation throttling, or broad x64 translation. The game has not been launched through this compatibility layer and there is no valid FPS baseline.
+M0.3 is documentation and hypothesis triage only. The native x64 reference corpus passed twelve concrete baseline fixtures, but the P1 matrix is not complete and no guest translator has been tested. This does not authorise implementation of a renderer, game-engine hooks, simulation throttling, or broad x64 translation. The game has not been launched through this compatibility layer and there is no valid FPS baseline.
+
+## Native x64 ABI reference checkpoint
+
+Hosted Windows x64 workflow run #3 ([run ID 46447209388](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/46447209388)) passed twelve concrete ABI-01–ABI-12 baseline fixtures and uploaded artifact `15391638895` (SHA-256 `2d96b284e0c6d342d670230959b02e91a7da02f5000f6a2a2408e8952327a086`). This is only the native reference side; the x86-hosted guest side, ABI-13–15, guest-state and unwind tests remain unimplemented/unrun.
 
 ## Required sequence
 
