@@ -36,6 +36,18 @@ CapturePointer PROC
     mov QWORD PTR [rdx+08h], rax
     ret
 CapturePointer ENDP
+
+; ABI-07: a C/C++ array parameter is passed as a pointer to its first element.
+CaptureArray3 PROC
+    mov QWORD PTR [rdx+00h], rcx
+    mov eax, DWORD PTR [rcx+00h]
+    mov DWORD PTR [rdx+08h], eax
+    mov eax, DWORD PTR [rcx+04h]
+    mov DWORD PTR [rdx+0Ch], eax
+    mov eax, DWORD PTR [rcx+08h]
+    mov DWORD PTR [rdx+10h], eax
+    ret
+CaptureArray3 ENDP
 CaptureMixed PROC
     mov rax, QWORD PTR [rsp+28h]
     mov QWORD PTR [rax+00h], rcx
@@ -212,6 +224,10 @@ ReturnM64 PROC
     mov rax, rcx
     ret
 ReturnM64 ENDP
+ReturnPointer PROC
+    mov rax, rcx
+    ret
+ReturnPointer ENDP
 
 ReturnU64 PROC
     mov rax, rcx
@@ -280,8 +296,8 @@ ProbeGprPreservation PROC FRAME
     .pushreg r14
     push r15
     .pushreg r15
-    sub rsp, 28h
-    .allocstack 28h
+    sub rsp, 38h
+    .allocstack 38h
     .endprolog
     mov rbx, 1111111111111111h
     mov rbp, 2222222222222222h
@@ -291,7 +307,27 @@ ProbeGprPreservation PROC FRAME
     mov r13, 6666666666666666h
     mov r14, 7777777777777777h
     mov r15, 8888888888888888h
+    ; The caller keeps two volatile values live across the call in its own frame.
+    mov r10, 0B6B6B6B6B6B6B6B6h
+    mov QWORD PTR [rsp+20h], r10
+    mov r11, 0B7B7B7B7B7B7B7B7h
+    mov QWORD PTR [rsp+28h], r11
     call ClobberVolatileGprs
+    ; Restore the caller's live volatile values from its own spill slots.
+    mov r10, QWORD PTR [rsp+20h]
+    mov r11, QWORD PTR [rsp+28h]
+    xor eax, eax
+    mov r9, 0B6B6B6B6B6B6B6B6h
+    cmp r10, r9
+    jne gpr_volatile_r11
+    or eax, 100h
+gpr_volatile_r11:
+    mov r9, 0B7B7B7B7B7B7B7B7h
+    cmp r11, r9
+    jne gpr_volatile_saved
+    or eax, 200h
+gpr_volatile_saved:
+    mov QWORD PTR [rsp+30h], rax
     xor r10d, r10d
     mov rax, 1111111111111111h
     cmp rbx, rax
@@ -333,7 +369,10 @@ gpr_check_r15:
     jne gpr_restore
     or r10d, 80h
 gpr_restore:
-    add rsp, 28h
+    mov eax, DWORD PTR [rsp+30h]
+    or r10d, eax
+gpr_restore_done:
+    add rsp, 38h
     pop r15
     pop r14
     pop r13

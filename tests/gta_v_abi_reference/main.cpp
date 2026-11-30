@@ -4,6 +4,7 @@
 #include <cstring>
 #include <xmmintrin.h>
 #include <mmintrin.h>
+#include <malloc.h>
 
 #pragma warning(disable : 4190) // C linkage pins MASM symbol names for UDT fixture functions.
 
@@ -20,6 +21,7 @@ struct NarrowCapture {
     std::uint64_t unsigned64;
 };
 struct PointerCapture { std::uint64_t address, value; };
+struct ArrayCapture { std::uint64_t address; std::uint32_t values[3]; };
 struct Capture4 { std::uint64_t values[4]; };
 struct MixedCapture {
     std::uint64_t integer0;
@@ -51,6 +53,7 @@ struct VarArgCapture {
 extern "C" void CaptureFourU64(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, Capture4*);
 extern "C" void CaptureNarrow(std::int8_t, std::uint16_t, std::int32_t, std::uint64_t, NarrowCapture*);
 extern "C" void CapturePointer(const std::uint64_t*, PointerCapture*);
+extern "C" void CaptureArray3(const std::uint32_t values[3], ArrayCapture*);
 extern "C" void CaptureMixed(std::uint64_t, double, std::uint64_t, float, MixedCapture*);
 extern "C" void CaptureEightU64(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
                                 std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
@@ -75,6 +78,7 @@ extern "C" Pod1 ReturnPod1(Pod1);
 extern "C" Pod2 ReturnPod2(Pod2);
 extern "C" Pod4 ReturnPod4(Pod4);
 extern "C" __m64 ReturnM64(__m64);
+extern "C" const std::uint64_t* ReturnPointer(const std::uint64_t*);
 extern "C" std::uint64_t ReturnU64(std::uint64_t);
 extern "C" Pod8 ReturnPod8(Pod8);
 extern "C" Pod12 ReturnPod12(std::uint32_t);
@@ -85,6 +89,18 @@ extern "C" std::uint32_t ProbeGprPreservation();
 extern "C" std::uint32_t ProbeXmmPreservation();
 extern "C" std::uint32_t ProbeExtendedControlState();
 extern "C" std::uint32_t ProbeDirectionFlag();
+
+__declspec(noinline) std::uint32_t DynamicStackProbe(std::size_t bytes, std::uint32_t seed) {
+    volatile std::uint8_t* storage = static_cast<volatile std::uint8_t*>(_alloca(bytes));
+    for (std::size_t offset = 0; offset < bytes; offset += 4096) {
+        storage[offset] = static_cast<std::uint8_t>(seed + (offset / 4096));
+    }
+    std::uint32_t sum = 0;
+    for (std::size_t offset = 0; offset < bytes; offset += 4096) {
+        sum += storage[offset];
+    }
+    return sum;
+}
 
 __declspec(noinline) std::uint32_t LargeStackProbe(std::uint32_t seed) {
     volatile std::uint8_t storage[0x5000];
@@ -241,11 +257,14 @@ int main() {
         Pod8 in8{0x11223344u, 0x55667788u}, out8{};
         Pod12 in12{0xA1B2C3D4u, 0x10293847u, 0xDEADBEEFu}, out12{};
         std::uint32_t pod12Aligned = 0;
+        const std::uint32_t arrayValues[3] = {0x11223344u, 0x55667788u, 0x90ABCDEFu};
+        ArrayCapture arrayCapture{};
         CapturePod1(in1, &out1);
         CapturePod2(in2, &out2);
         CapturePod4(in4, &out4);
         CapturePod8(in8, &out8);
         CapturePod12(in12, &out12, &pod12Aligned);
+        CaptureArray3(arrayValues, &arrayCapture);
 
         std::uint64_t m64Bits = 0x123456789ABCDEF0ull, outM64 = 0;
         __m64 inM64{};
@@ -261,11 +280,16 @@ int main() {
         const bool ok = out1.a == in1.a && out2.a == in2.a && out4.a == in4.a &&
                         out8.a == in8.a && out8.b == in8.b &&
                         out12.a == in12.a && out12.b == in12.b && out12.c == in12.c &&
-                        pod12Aligned == 1 && outM64 == m64Bits &&
+                        pod12Aligned == 1 &&
+                        arrayCapture.address == reinterpret_cast<std::uint64_t>(arrayValues) &&
+                        arrayCapture.values[0] == arrayValues[0] &&
+                        arrayCapture.values[1] == arrayValues[1] &&
+                        arrayCapture.values[2] == arrayValues[2] &&
+                        outM64 == m64Bits &&
                         std::memcmp(inputLanes, outputLanes, sizeof(inputLanes)) == 0 &&
                         vectorAligned == 1;
         Check("ABI-07", ok,
-              "1/2/4/8-byte PODs, 12-byte indirect POD, __m64, and 16-byte indirect alignment");
+              "1/2/4/8-byte PODs, 12-byte indirect POD, array pointer, __m64, and 16-byte alignment");
     }
     // ABI-08: scalar, small-POD, floating/vector and hidden-pointer aggregate returns.
     {
@@ -276,6 +300,8 @@ int main() {
         const Pod2 out2 = ReturnPod2(in2);
         const Pod4 out4 = ReturnPod4(in4);
         const std::uint64_t scalar = ReturnU64(0xCAFEBABE12345678ull);
+        std::uint64_t pointerPayload = 0x1234FEDCBA987654ull;
+        const std::uint64_t* pointerReturn = ReturnPointer(&pointerPayload);
         const Pod8 in8{0x12345678u, 0x90ABCDEFu};
         const Pod8 out8 = ReturnPod8(in8);
         Pod12 out12{};
@@ -298,6 +324,7 @@ int main() {
 
         const bool ok = out1.a == in1.a && out2.a == in2.a && out4.a == in4.a &&
                         scalar == 0xCAFEBABE12345678ull &&
+                        pointerReturn == &pointerPayload &&
                         out8.a == in8.a && out8.b == in8.b &&
                         out12.a == pod12Value &&
                         out12.b == (pod12Value ^ 0x5A5A1234u) &&
@@ -306,12 +333,13 @@ int main() {
                         outDouble == 6.25 && returnedM64Bits == m64Bits &&
                         std::memcmp(inputLanes, outputLanes, sizeof(inputLanes)) == 0;
         Check("ABI-08", ok,
-              "RAX/XMM0 returns, POD1/2/4/8, __m64, and hidden-result pointer in RAX");
+              "RAX/XMM0 and typed pointer returns, POD1/2/4/8, __m64, hidden pointer in RAX");
     }
     // ABI-09: nonvolatile GPR preservation across a callee that clobbers volatile GPRs.
     {
         const std::uint32_t mask = ProbeGprPreservation();
-        Check("ABI-09", mask == 0xFFu, "RBX/RBP/RDI/RSI/R12-R15 preserved across call");
+        Check("ABI-09", mask == 0x3FFu,
+              "nonvolatile GPR preservation plus caller-saved volatile R10/R11 values");
     }
 
     // ABI-10: nonvolatile XMM6-XMM15 low lanes, MXCSR controls, and x87 control word.
@@ -324,9 +352,11 @@ int main() {
 
     // ABI-11: 20-KiB stack allocation touches one byte per page; compiler must emit stack probing.
     {
-        const std::uint32_t sum = LargeStackProbe(7);
-        Check("ABI-11", sum == (7u + 8u + 9u + 10u + 11u),
-              "large stack frame safely probed and touched across five pages");
+        const std::uint32_t fixedSum = LargeStackProbe(7);
+        const std::uint32_t dynamicSum = DynamicStackProbe(0x5000u, 7);
+        const std::uint32_t expectedSum = 7u + 8u + 9u + 10u + 11u;
+        Check("ABI-11", fixedSum == expectedSum && dynamicSum == expectedSum,
+              "fixed and dynamic 20-KiB stack allocations probe and touch five pages");
     }
 
     // ABI-12: direction flag is clear after a call boundary.
