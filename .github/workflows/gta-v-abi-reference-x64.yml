@@ -28,7 +28,7 @@ jobs:
       - name: Assemble x64 ABI fixtures
         shell: pwsh
         run: |
-          ml64.exe /nologo /c /Fo:build\p1-abi-reference\AbiFixtures.obj tests\gta_v_abi_reference\AbiFixtures.asm
+          ml64.exe /nologo /c /Fo build\p1-abi-reference\AbiFixtures.obj tests\gta_v_abi_reference\AbiFixtures.asm
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Compile native x64 reference harness
