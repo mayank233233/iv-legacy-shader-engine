@@ -275,7 +275,7 @@ bool RunComplexFrame() {
     const bool smallAllocationOpcode =
         ContainsUnwindOpcode(basicEntry, basicImageBase, 2);
 
-    std::printf("UNW03 detail: push=%u alloc_large=%u set_frame=%u save_near=%u save_far=%u xmm_near=%u xmm_far=%u native_unwind=%u parent=%u gprs=%u xmms=%u alloc_small=%u\\n",
+    std::printf("UNW03 detail: push=%u alloc_large=%u set_frame=%u save_near=%u save_far=%u xmm_near=%u xmm_far=%u native_unwind=%u parent=%u gprs=%u xmms=%u alloc_small=%u\n",
         opcodePush, opcodeAllocLarge, opcodeSetFrame, opcodeSaveNear, opcodeSaveFar,
         opcodeXmmNear, opcodeXmmFar, nativeUnwindInvoked, parentFrameOk,
         savedGprsOk, savedXmmsOk, smallAllocationOpcode);
@@ -308,7 +308,7 @@ bool RunPrologAndEpilogCases() {
     const bool afterPopRbp = RunBasicControlPc(stack, Address(&UnwindBasicAfterPopRbp),
                                                body + 0x58, kSavedRbp, kSavedRbx);
 
-    std::printf("UNW04 detail: entry=%u after_push_rbp=%u after_push_rbx=%u after_alloc=%u body=%u epilog_start=%u after_add=%u after_pop_rbx=%u after_pop_rbp=%u\\n",
+    std::printf("UNW04 detail: entry=%u after_push_rbp=%u after_push_rbx=%u after_alloc=%u body=%u epilog_start=%u after_add=%u after_pop_rbx=%u after_pop_rbp=%u\n",
         entry, afterPushRbp, afterPushRbx, afterAllocation, bodyCase,
         epilogStart, afterAdd, afterPopRbx, afterPopRbp);
     return entry && afterPushRbp && afterPushRbx && afterAllocation &&
