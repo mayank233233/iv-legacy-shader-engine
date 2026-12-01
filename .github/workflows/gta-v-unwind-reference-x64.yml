@@ -1,0 +1,139 @@
+name: GTA V P1 native x64 unwind reference fixtures
+
+on:
+  push:
+    paths:
+      - 'tests/gta_v_unwind_reference/**'
+      - '.github/workflows/gta-v-unwind-reference-x64.yml'
+  pull_request:
+    paths:
+      - 'tests/gta_v_unwind_reference/**'
+      - '.github/workflows/gta-v-unwind-reference-x64.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-x64-unwind-reference:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure native x64 MSVC and MASM
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Create artifact directory
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force build\p1-unwind-reference | Out-Null
+
+      - name: Record native reference toolchain
+        shell: pwsh
+        run: |
+          @(
+            "SourceCommit=$(git rev-parse HEAD)"
+            "OS=$([Environment]::OSVersion.VersionString)"
+            "TargetArchitecture=$env:VSCMD_ARG_TGT_ARCH"
+            "VCToolsVersion=$env:VCToolsVersion"
+            "WindowsSDKVersion=$env:WindowsSDKVersion"
+          ) | Set-Content build\p1-unwind-reference\toolchain.txt -Encoding utf8
+
+      - name: Assemble x64 unwind fixtures
+        shell: pwsh
+        run: |
+          ml64.exe /nologo /c /Fo build\p1-unwind-reference\UnwindFixtures.obj tests\gta_v_unwind_reference\UnwindFixtures.asm
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compile native x64 unwind harness
+        shell: pwsh
+        run: |
+          cl.exe /nologo /std:c++17 /EHsc /W4 /WX /O2 /c /Fobuild\p1-unwind-reference\main.obj tests\gta_v_unwind_reference\main.cpp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cl.exe /nologo /Febuild\p1-unwind-reference\UnwindReference.exe build\p1-unwind-reference\main.obj build\p1-unwind-reference\UnwindFixtures.obj
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify AMD64 PE32+ output and fixture function-table symbols
+        shell: pwsh
+        run: |
+          $exe = 'build\p1-unwind-reference\UnwindReference.exe'
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path $exe))
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          if ($pe -lt 0x40 -or $pe + 26 -gt $bytes.Length) { throw 'Invalid PE header.' }
+          if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x00004550) { throw 'PE signature missing.' }
+          if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw 'Output is not AMD64.' }
+          if ([BitConverter]::ToUInt16($bytes, $pe + 24) -ne 0x20B) { throw 'Output is not PE32+.' }
+          $symbols = & dumpbin.exe /SYMBOLS build\p1-unwind-reference\UnwindFixtures.obj 2>&1
+          if ($LASTEXITCODE -ne 0) { throw 'Unwind fixture symbol inspection failed.' }
+          $symbolText = $symbols -join [Environment]::NewLine
+          foreach ($symbol in @('UnwindLeafBody','UnwindBasicStart','UnwindBasicBody','UnwindComplexBody')) {
+            if ($symbolText -notmatch [regex]::Escape($symbol)) { throw "Missing MASM fixture symbol: $symbol" }
+          }
+          $symbols | Out-File build\p1-unwind-reference\fixture-symbols.txt -Encoding utf8
+          Write-Host 'Verified AMD64 PE32+ image and exported unwind fixture labels.'
+
+      - name: Run UNW-01 through UNW-04 native reference corpus three times
+        shell: pwsh
+        run: |
+          $allOutput = @()
+          $baseline = $null
+          for ($iteration = 1; $iteration -le 3; $iteration++) {
+            $results = & build\p1-unwind-reference\UnwindReference.exe 2>&1
+            $exitCode = $LASTEXITCODE
+            $lines = @($results | ForEach-Object { $_.ToString() })
+            if ($exitCode -ne 0) { throw "Native unwind reference run $iteration failed with exit code $exitCode." }
+            foreach ($id in @('UNW-01','UNW-02','UNW-03','UNW-04')) {
+              if (-not ($lines | Where-Object { $_ -match "^PASS $($id):" })) { throw "Missing or failed reference case in repetition $iteration: $id" }
+            }
+            if (-not ($lines | Where-Object { $_ -match '^summary: passed=4 failed=0 total=4$' })) { throw "Reference run $iteration does not report four passing cases." }
+            $resultText = $lines -join [Environment]::NewLine
+            if ($null -eq $baseline) {
+              $baseline = $resultText
+            } elseif ($resultText -cne $baseline) {
+              throw "Native unwind reference output differed between repetitions 1 and $iteration."
+            }
+            $lines | Set-Content "build\p1-unwind-reference\native-unwind-run-$iteration.txt" -Encoding utf8
+            $allOutput += "=== Native unwind repetition $iteration ==="
+            $allOutput += $lines
+          }
+          $allOutput | Set-Content build\p1-unwind-reference\native-unwind-results.txt -Encoding utf8
+          Write-Host 'PASS: all four native unwind fixtures passed identically in three repetitions.'
+
+      - name: Preserve fixture disassembly and source hashes
+        shell: pwsh
+        run: |
+          $asmDis = & dumpbin.exe /DISASM build\p1-unwind-reference\UnwindFixtures.obj 2>&1
+          if ($LASTEXITCODE -ne 0) { throw 'Unwind fixture disassembly failed.' }
+          $asmDis | Out-File build\p1-unwind-reference\UnwindFixtures-disassembly.txt -Encoding utf8
+          $cppDis = & dumpbin.exe /DISASM build\p1-unwind-reference\main.obj 2>&1
+          if ($LASTEXITCODE -ne 0) { throw 'Unwind harness disassembly failed.' }
+          $cppDis | Out-File build\p1-unwind-reference\main-disassembly.txt -Encoding utf8
+          $files = @(
+            'tests\gta_v_unwind_reference\UnwindFixtures.asm',
+            'tests\gta_v_unwind_reference\main.cpp',
+            '.github\workflows\gta-v-unwind-reference-x64.yml',
+            'build\p1-unwind-reference\UnwindReference.exe',
+            'build\p1-unwind-reference\UnwindFixtures.obj',
+            'build\p1-unwind-reference\main.obj',
+            'build\p1-unwind-reference\UnwindFixtures-disassembly.txt',
+            'build\p1-unwind-reference\main-disassembly.txt',
+            'build\p1-unwind-reference\fixture-symbols.txt',
+            'build\p1-unwind-reference\toolchain.txt',
+            'build\p1-unwind-reference\native-unwind-results.txt',
+            'build\p1-unwind-reference\native-unwind-run-1.txt',
+            'build\p1-unwind-reference\native-unwind-run-2.txt',
+            'build\p1-unwind-reference\native-unwind-run-3.txt'
+          )
+          $hashes = foreach ($file in $files) {
+            Get-FileHash $file -Algorithm SHA256 | Select-Object @{n='path';e={$file}}, Algorithm, Hash
+          }
+          $hashes | ConvertTo-Json -Depth 4 | Set-Content build\p1-unwind-reference\SHA256.json -Encoding utf8
+
+      - name: Upload native x64 unwind reference evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta-v-p1-native-x64-unwind-reference
+          path: build/p1-unwind-reference/
+          if-no-files-found: error
+          retention-days: 14
