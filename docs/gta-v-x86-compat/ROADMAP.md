@@ -37,11 +37,13 @@ See [M0.3 — 30 FPS Feasibility Research](M0.3-30FPS-FEASIBILITY-RESEARCH.md) a
 
 The document evaluates Sodium, Lithium, FerriteCore, ImmediatelyFast, Krypton, Entity Culling, ModernFix and lessons from Pinnacle as architectural analogies. It also records adaptive workload control, profile-guided translation, state shadowing, conservative visibility, reduced render graphs and remote rendering as a separate mode.
 
-M0.3 remains feasibility research and native-reference testing only. The expanded native x64 corpus now passes representative ABI-01–ABI-12 cases three times with identical output, but the P1 matrix is not complete and no guest translator, PE32+ process loader, or guest unwinder has been tested. This does not authorise implementation of a renderer, game-engine hooks, simulation throttling, or broad x64 translation. The game has not been launched through this compatibility layer and there is no valid FPS baseline.
+M0.3 remains feasibility research and native-reference testing only. The native x64 ABI corpus passes ABI-01–ABI-12 and the native Windows unwind oracle passes UNW-01–UNW-04, each in three identical runs. The P1 matrix is still incomplete and no guest translator, PE32+ process loader, or guest unwinder has been tested. This does not authorise implementation of a renderer, game-engine hooks, simulation throttling, or broad x64 translation. The game has not been launched through this compatibility layer and there is no valid FPS baseline.
 
-## Native x64 ABI reference checkpoint
+## Native x64 reference checkpoints
 
 Hosted Windows x64 workflow run #9 ([run ID 46465884091](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/46465884091)) passed the expanded ABI-01–ABI-12 reference corpus three times with byte-identical textual output. It uploaded artifact `15399659213` (SHA-256 `65625fae015f7804395de210fea83b7caaaaab2307970d4e2fb8705a5818255c`). The artifact was downloaded and independently checked against the published digest; all packaged-file hashes matched its SHA256 manifest and all three result files were byte-identical, each reporting 12/12. This validates only the native x64 reference side. ABI-13–15, STATE-01–04, UNW-01–09 and all translated-guest behavior remain untested.
+
+Hosted Windows x64 workflow run #6 ([run ID 46633729323](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/46633729323)) passed UNW-01–UNW-04 three times with byte-identical textual output. It uploaded artifact `15480756713` (SHA-256 `7b7ccfef8bd2416f456fbf39392a70eb5e65e22a5bcb6f9b1e9c857ef8e23f58`). The ZIP digest was verified against GitHub; all 11 packaged manifest entries matched, the executable is PE32+ AMD64, and the three output files were byte-identical. The tests exercise the native Windows unwinder only; they do not test a guest unwind implementation or inject a real GTA V exception.
 
 ## Required sequence
 
