@@ -82,6 +82,8 @@ jobs:
             $results = & build\p1-unwind-reference\UnwindReference.exe 2>&1
             $exitCode = $LASTEXITCODE
             $lines = @($results | ForEach-Object { $_.ToString() })
+            Write-Host "=== Native unwind run $iteration output (exit=$exitCode) ==="
+            $lines | ForEach-Object { Write-Host $_ }
             if ($exitCode -ne 0) { throw "Native unwind reference run $iteration failed with exit code $exitCode." }
             foreach ($id in @('UNW-01','UNW-02','UNW-03','UNW-04')) {
               if (-not ($lines | Where-Object { $_ -match "^PASS $($id):" })) { throw "Missing or failed reference case in repetition $($iteration): $id" }
