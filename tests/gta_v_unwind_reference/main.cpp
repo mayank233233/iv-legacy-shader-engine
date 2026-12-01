@@ -244,20 +244,22 @@ bool RunComplexFrame() {
         return false;
     }
 
-    const bool opcodeCoverage =
-        ContainsUnwindOpcode(entry, imageBase, 0) && // PUSH_NONVOL
-        ContainsUnwindOpcode(entry, imageBase, 1) && // ALLOC_LARGE
-        ContainsUnwindOpcode(entry, imageBase, 3) && // SET_FPREG
-        ContainsUnwindOpcode(entry, imageBase, 4) && // SAVE_NONVOL
-        ContainsUnwindOpcode(entry, imageBase, 5) && // SAVE_NONVOL_FAR
-        ContainsUnwindOpcode(entry, imageBase, 8) && // SAVE_XMM128
-        ContainsUnwindOpcode(entry, imageBase, 9);   // SAVE_XMM128_FAR
+    const bool opcodePush = ContainsUnwindOpcode(entry, imageBase, 0);
+    const bool opcodeAllocLarge = ContainsUnwindOpcode(entry, imageBase, 1);
+    const bool opcodeSetFrame = ContainsUnwindOpcode(entry, imageBase, 3);
+    const bool opcodeSaveNear = ContainsUnwindOpcode(entry, imageBase, 4);
+    const bool opcodeSaveFar = ContainsUnwindOpcode(entry, imageBase, 5);
+    const bool opcodeXmmNear = ContainsUnwindOpcode(entry, imageBase, 8);
+    const bool opcodeXmmFar = ContainsUnwindOpcode(entry, imageBase, 9);
+    const bool opcodeCoverage = opcodePush && opcodeAllocLarge && opcodeSetFrame &&
+        opcodeSaveNear && opcodeSaveFar && opcodeXmmNear && opcodeXmmFar;
 
-    const bool unwindOk =
-        ApplyNativeVirtualUnwind(Address(&UnwindComplexBody), context, true) &&
-        ParentFrameMatches(context, callerRsp, kReturnMarker, kSavedRbp, kSavedRbx) &&
-        context.R12 == kSavedR12 &&
-        context.R13 == kSavedR13 &&
+    const bool nativeUnwindInvoked =
+        ApplyNativeVirtualUnwind(Address(&UnwindComplexBody), context, true);
+    const bool parentFrameOk = nativeUnwindInvoked &&
+        ParentFrameMatches(context, callerRsp, kReturnMarker, kSavedRbp, kSavedRbx);
+    const bool savedGprsOk = context.R12 == kSavedR12 && context.R13 == kSavedR13;
+    const bool savedXmmsOk =
         context.FltSave.XmmRegisters[6].Low == savedXmm6.Low &&
         context.FltSave.XmmRegisters[6].High == savedXmm6.High &&
         context.FltSave.XmmRegisters[7].Low == savedXmm7.Low &&
@@ -272,7 +274,13 @@ bool RunComplexFrame() {
     const bool smallAllocationOpcode =
         ContainsUnwindOpcode(basicEntry, basicImageBase, 2);
 
-    return opcodeCoverage && unwindOk && smallAllocationOpcode;
+    std::printf("UNW03 detail: push=%u alloc_large=%u set_frame=%u save_near=%u save_far=%u xmm_near=%u xmm_far=%u native_unwind=%u parent=%u gprs=%u xmms=%u alloc_small=%u\\n",
+        opcodePush, opcodeAllocLarge, opcodeSetFrame, opcodeSaveNear, opcodeSaveFar,
+        opcodeXmmNear, opcodeXmmFar, nativeUnwindInvoked, parentFrameOk,
+        savedGprsOk, savedXmmsOk, smallAllocationOpcode);
+
+    return opcodeCoverage && nativeUnwindInvoked && parentFrameOk &&
+        savedGprsOk && savedXmmsOk && smallAllocationOpcode;
 }
 
 bool RunPrologAndEpilogCases() {
@@ -299,6 +307,9 @@ bool RunPrologAndEpilogCases() {
     const bool afterPopRbp = RunBasicControlPc(Address(&UnwindBasicAfterPopRbp),
                                                body + 0x58, kSavedRbp, kSavedRbx);
 
+    std::printf("UNW04 detail: entry=%u after_push_rbp=%u after_push_rbx=%u after_alloc=%u body=%u epilog_start=%u after_add=%u after_pop_rbx=%u after_pop_rbp=%u\\n",
+        entry, afterPushRbp, afterPushRbx, afterAllocation, bodyCase,
+        epilogStart, afterAdd, afterPopRbx, afterPopRbp);
     return entry && afterPushRbp && afterPushRbx && afterAllocation &&
            bodyCase && epilogStart && afterAdd && afterPopRbx && afterPopRbp;
 }
