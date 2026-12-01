@@ -84,7 +84,7 @@ jobs:
             $lines = @($results | ForEach-Object { $_.ToString() })
             if ($exitCode -ne 0) { throw "Native unwind reference run $iteration failed with exit code $exitCode." }
             foreach ($id in @('UNW-01','UNW-02','UNW-03','UNW-04')) {
-              if (-not ($lines | Where-Object { $_ -match "^PASS $($id):" })) { throw "Missing or failed reference case in repetition $iteration: $id" }
+              if (-not ($lines | Where-Object { $_ -match "^PASS $($id):" })) { throw "Missing or failed reference case in repetition $($iteration): $id" }
             }
             if (-not ($lines | Where-Object { $_ -match '^summary: passed=4 failed=0 total=4$' })) { throw "Reference run $iteration does not report four passing cases." }
             $resultText = $lines -join [Environment]::NewLine
