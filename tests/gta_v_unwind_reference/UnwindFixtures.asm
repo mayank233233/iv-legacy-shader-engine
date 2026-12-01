@@ -54,25 +54,25 @@ UnwindComplexFrame PROC FRAME
     .pushreg rbp
     push rbx
     .pushreg rbx
-    sub rsp, 5008h
-    .allocstack 5008h
+    sub rsp, 110008h
+    .allocstack 110008h
 
     mov QWORD PTR [rsp+100h], r12
     .savereg r12, 100h
-    mov QWORD PTR [rsp+2000h], r13
-    .savereg r13, 2000h
+    mov QWORD PTR [rsp+80000h], r13
+    .savereg r13, 80000h
 
     movdqa XMMWORD PTR [rsp+300h], xmm6
     .savexmm128 xmm6, 300h
-    movdqa XMMWORD PTR [rsp+3000h], xmm7
-    .savexmm128 xmm7, 3000h
+    movdqa XMMWORD PTR [rsp+100000h], xmm7
+    .savexmm128 xmm7, 100000h
 
     lea rbp, [rsp+20h]
     .setframe rbp, 20h
     .endprolog
 UnwindComplexBody LABEL BYTE
     nop
-    add rsp, 5008h
+    add rsp, 110008h
     pop rbx
     pop rbp
     ret

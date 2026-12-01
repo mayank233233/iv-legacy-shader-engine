@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 extern "C" void UnwindLeafBody();
 extern "C" void UnwindBasicStart();
@@ -149,9 +150,8 @@ bool RunBasicBodyFrame() {
                               kSavedRbp, kSavedRbx);
 }
 
-bool RunBasicControlPc(DWORD64 controlPc, DWORD64 currentRsp,
+bool RunBasicControlPc(const BasicStack& stack, DWORD64 controlPc, DWORD64 currentRsp,
                        DWORD64 currentRbp, DWORD64 currentRbx) {
-    BasicStack stack;
     CONTEXT context{};
     InitializeContext(context, controlPc, currentRsp);
     context.Rbp = currentRbp;
@@ -213,9 +213,10 @@ bool ContainsUnwindOpcode(PRUNTIME_FUNCTION entry, DWORD64 imageBase,
 }
 
 bool RunComplexFrame() {
-    alignas(16) std::array<std::uint8_t, 0x7000> stack{};
+    // Keep this >1-MiB synthetic guest stack on the heap, not the process stack.
+    std::vector<std::uint8_t> stack(0x112000);
     const DWORD64 bodyRsp = AlignUp16(Address(stack.data() + 0x100));
-    const DWORD64 callerRsp = bodyRsp + 0x5018;
+    const DWORD64 callerRsp = bodyRsp + 0x110018;
 
     const M128A savedXmm6{0x0123456789ABCDEFull,
                           static_cast<LONGLONG>(0x1029384756ABCDEFll)};
@@ -223,11 +224,11 @@ bool RunComplexFrame() {
                           static_cast<LONGLONG>(0x8877665544332211ull)};
 
     Store64(bodyRsp + 0x100, kSavedR12);
-    Store64(bodyRsp + 0x2000, kSavedR13);
+    Store64(bodyRsp + 0x80000, kSavedR13);
     StoreM128(bodyRsp + 0x300, savedXmm6);
-    StoreM128(bodyRsp + 0x3000, savedXmm7);
-    Store64(bodyRsp + 0x5008, kSavedRbx);
-    Store64(bodyRsp + 0x5010, kSavedRbp);
+    StoreM128(bodyRsp + 0x100000, savedXmm7);
+    Store64(bodyRsp + 0x110008, kSavedRbx);
+    Store64(bodyRsp + 0x110010, kSavedRbp);
     Store64(callerRsp, kReturnMarker);
 
     CONTEXT context{};
@@ -288,23 +289,23 @@ bool RunPrologAndEpilogCases() {
     const DWORD64 body = stack.bodyRsp;
     const DWORD64 caller = stack.callerRsp;
 
-    const bool entry = RunBasicControlPc(Address(&UnwindBasicStart), caller,
+    const bool entry = RunBasicControlPc(stack, Address(&UnwindBasicStart), caller,
                                          kSavedRbp, kSavedRbx);
-    const bool afterPushRbp = RunBasicControlPc(Address(&UnwindBasicAfterPushRbp),
+    const bool afterPushRbp = RunBasicControlPc(stack, Address(&UnwindBasicAfterPushRbp),
                                                 caller - 8, kBadRegister, kSavedRbx);
-    const bool afterPushRbx = RunBasicControlPc(Address(&UnwindBasicAfterPushRbx),
+    const bool afterPushRbx = RunBasicControlPc(stack, Address(&UnwindBasicAfterPushRbx),
                                                 caller - 16, kBadRegister, kBadRegister);
-    const bool afterAllocation = RunBasicControlPc(Address(&UnwindBasicAfterAlloc),
+    const bool afterAllocation = RunBasicControlPc(stack, Address(&UnwindBasicAfterAlloc),
                                                    body, kBadRegister, kBadRegister);
-    const bool bodyCase = RunBasicControlPc(Address(&UnwindBasicBody),
+    const bool bodyCase = RunBasicControlPc(stack, Address(&UnwindBasicBody),
                                             body, body + 0x20, kBadRegister);
-    const bool epilogStart = RunBasicControlPc(Address(&UnwindBasicEpilogStart),
+    const bool epilogStart = RunBasicControlPc(stack, Address(&UnwindBasicEpilogStart),
                                                body, body + 0x20, kBadRegister);
-    const bool afterAdd = RunBasicControlPc(Address(&UnwindBasicAfterAdd),
+    const bool afterAdd = RunBasicControlPc(stack, Address(&UnwindBasicAfterAdd),
                                             body + 0x48, body + 0x20, kBadRegister);
-    const bool afterPopRbx = RunBasicControlPc(Address(&UnwindBasicAfterPopRbx),
+    const bool afterPopRbx = RunBasicControlPc(stack, Address(&UnwindBasicAfterPopRbx),
                                                body + 0x50, body + 0x20, kSavedRbx);
-    const bool afterPopRbp = RunBasicControlPc(Address(&UnwindBasicAfterPopRbp),
+    const bool afterPopRbp = RunBasicControlPc(stack, Address(&UnwindBasicAfterPopRbp),
                                                body + 0x58, kSavedRbp, kSavedRbx);
 
     std::printf("UNW04 detail: entry=%u after_push_rbp=%u after_push_rbx=%u after_alloc=%u body=%u epilog_start=%u after_add=%u after_pop_rbx=%u after_pop_rbp=%u\\n",
