@@ -110,7 +110,6 @@ jobs:
             $allOutput += "=== Native reference repetition $iteration ==="
             $allOutput += $lines
           }
-            'build\\p1-abi-reference\\toolchain.txt',
           $allOutput | Set-Content build\p1-abi-reference\native-reference-results.txt -Encoding utf8
           Write-Host 'PASS: all twelve native ABI fixtures passed identically in three repetitions.'
       - name: Preserve fixture disassembly and source hashes
