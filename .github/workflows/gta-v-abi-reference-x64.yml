@@ -54,7 +54,6 @@ jobs:
             "CxxCompileFlags=/nologo /std:c++17 /EHsc /W4 /WX /O2 /GS- /c"
             "LinkCommand=cl.exe /nologo /Fe:AbiReference.exe main.obj AbiFixtures.obj"
           )
-          $lines | Set-Content build\p1-abi-reference\toolchain.txt -Encoding utf8
 
       - name: Assemble x64 ABI fixtures
         shell: pwsh
@@ -132,6 +131,7 @@ jobs:
             'build\p1-abi-reference\main.obj',
             'build\p1-abi-reference\AbiFixtures-disassembly.txt',
             'build\p1-abi-reference\main-disassembly.txt',
+            'build\p1-abi-reference\toolchain.txt',
             'build\p1-abi-reference\native-reference-results.txt',
             'build\p1-abi-reference\native-reference-run-1.txt',
             'build\p1-abi-reference\native-reference-run-2.txt',
