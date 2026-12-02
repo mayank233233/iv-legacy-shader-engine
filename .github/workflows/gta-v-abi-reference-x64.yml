@@ -11,6 +11,9 @@ on:
       - '.github/workflows/gta-v-abi-reference-x64.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   native-x64-reference:
     runs-on: windows-2022
@@ -24,6 +27,34 @@ jobs:
       - name: Create artifact directory
         shell: pwsh
         run: New-Item -ItemType Directory -Force build\p1-abi-reference | Out-Null
+
+      - name: Record native x64 toolchain and build configuration
+        shell: pwsh
+        run: |
+          $cl = (Get-Command cl.exe -ErrorAction Stop).Source
+          $ml64 = (Get-Command ml64.exe -ErrorAction Stop).Source
+          $linker = (Get-Command link.exe -ErrorAction Stop).Source
+          $os = Get-CimInstance -ClassName Win32_OperatingSystem
+          $lines = @(
+            "SourceCommit=$(git rev-parse HEAD)"
+            "OSCaption=$($os.Caption)"
+            "OSVersion=$($os.Version)"
+            "OSBuild=$($os.BuildNumber)"
+            "PowerShellVersion=$($PSVersionTable.PSVersion)"
+            "TargetArchitecture=$env:VSCMD_ARG_TGT_ARCH"
+            "VCToolsVersion=$env:VCToolsVersion"
+            "WindowsSDKVersion=$env:WindowsSDKVersion"
+            "CLPath=$cl"
+            "CLFileVersion=$((Get-Item $cl).VersionInfo.FileVersion)"
+            "ML64Path=$ml64"
+            "ML64FileVersion=$((Get-Item $ml64).VersionInfo.FileVersion)"
+            "LinkPath=$linker"
+            "LinkFileVersion=$((Get-Item $linker).VersionInfo.FileVersion)"
+            "AssemblerFlags=/nologo /c"
+            "CxxCompileFlags=/nologo /std:c++17 /EHsc /W4 /WX /O2 /GS- /c"
+            "LinkCommand=cl.exe /nologo /Fe:AbiReference.exe main.obj AbiFixtures.obj"
+          )
+          $lines | Set-Content build\p1-abi-reference\toolchain.txt -Encoding utf8
 
       - name: Assemble x64 ABI fixtures
         shell: pwsh
@@ -80,6 +111,7 @@ jobs:
             $allOutput += "=== Native reference repetition $iteration ==="
             $allOutput += $lines
           }
+            'build\\p1-abi-reference\\toolchain.txt',
           $allOutput | Set-Content build\p1-abi-reference\native-reference-results.txt -Encoding utf8
           Write-Host 'PASS: all twelve native ABI fixtures passed identically in three repetitions.'
       - name: Preserve fixture disassembly and source hashes
