@@ -323,6 +323,7 @@ public:
     static constexpr std::size_t kImageSize = 0x1000;
     static constexpr ULONG kPrimaryUnwindRva = 0x200;
     static constexpr ULONG kChainUnwindRva = 0x220;
+    static constexpr ULONG kSecondChainUnwindRva = 0x280;
     static constexpr ULONG kExceptionUnwindRva = 0x240;
     static constexpr ULONG kTerminationUnwindRva = 0x260;
     static constexpr ULONG kExceptionHandlerRva = 0x500;
@@ -330,7 +331,7 @@ public:
     static constexpr DWORD kExceptionLanguageData = 0xE11ECAFEu;
     static constexpr DWORD kTerminationLanguageData = 0x7E2A1A7Eu;
     std::uint8_t* image = nullptr;
-    std::array<RUNTIME_FUNCTION, 4> entries{};
+    std::array<RUNTIME_FUNCTION, 5> entries{};
     bool registered = false;
 
     DynamicUnwindFixture() = default;
@@ -361,8 +362,9 @@ public:
 
         entries[0] = {0x100, 0x110, kPrimaryUnwindRva};
         entries[1] = {0x120, 0x130, kChainUnwindRva};
-        entries[2] = {0x140, 0x150, kExceptionUnwindRva};
-        entries[3] = {0x160, 0x170, kTerminationUnwindRva};
+        entries[2] = {0x130, 0x140, kSecondChainUnwindRva};
+        entries[3] = {0x140, 0x150, kExceptionUnwindRva};
+        entries[4] = {0x160, 0x170, kTerminationUnwindRva};
 
         std::uint8_t* primary = image + kPrimaryUnwindRva;
         primary[0] = 0x01; primary[1] = 1; primary[2] = 1; primary[3] = 0;
@@ -372,6 +374,11 @@ public:
         chained[0] = static_cast<std::uint8_t>(0x01u | (UNW_FLAG_CHAININFO << 3));
         chained[1] = 0; chained[2] = 0; chained[3] = 0;
         std::memcpy(chained + 4, &entries[0], sizeof(RUNTIME_FUNCTION));
+
+        std::uint8_t* chainedTwice = image + kSecondChainUnwindRva;
+        chainedTwice[0] = static_cast<std::uint8_t>(0x01u | (UNW_FLAG_CHAININFO << 3));
+        chainedTwice[1] = 0; chainedTwice[2] = 0; chainedTwice[3] = 0;
+        std::memcpy(chainedTwice + 4, &entries[1], sizeof(RUNTIME_FUNCTION));
 
         WriteHandlerRecord(image + kExceptionUnwindRva, UNW_FLAG_EHANDLER,
                            kExceptionHandlerRva, kExceptionLanguageData);
@@ -391,13 +398,13 @@ bool RunChainedInfo() {
     const DWORD64 currentRsp = callerRsp - sizeof(DWORD64);
     Store64(currentRsp, kSavedRbx);
     Store64(callerRsp, kReturnMarker);
-    const DWORD64 controlPc = Address(fixture.image + 0x125);
+    const DWORD64 controlPc = Address(fixture.image + 0x135);
     DWORD64 imageBase = 0;
     PRUNTIME_FUNCTION entry = RtlLookupFunctionEntry(controlPc, &imageBase, nullptr);
     const bool lookupOk = entry != nullptr && imageBase == Address(fixture.image) &&
-        entry->BeginAddress == fixture.entries[1].BeginAddress &&
-        entry->EndAddress == fixture.entries[1].EndAddress &&
-        entry->UnwindData == fixture.entries[1].UnwindData;
+        entry->BeginAddress == fixture.entries[2].BeginAddress &&
+        entry->EndAddress == fixture.entries[2].EndAddress &&
+        entry->UnwindData == fixture.entries[2].UnwindData;
     CONTEXT context{};
     InitializeContext(context, controlPc, currentRsp);
     context.Rbx = kBadRegister; context.Rbp = kSavedRbp;
@@ -440,7 +447,7 @@ bool RunOneHandlerMetadataCase(DynamicUnwindFixture& fixture, std::size_t entryI
     if (handlerData != nullptr) {
         std::memcpy(&actualLanguageData, handlerData, sizeof(actualLanguageData));
     }
-    const ULONG expectedUnwindRva = entryIndex == 2
+    const ULONG expectedUnwindRva = entryIndex == 3
         ? DynamicUnwindFixture::kExceptionUnwindRva
         : DynamicUnwindFixture::kTerminationUnwindRva;
     return entryOk &&
@@ -454,10 +461,10 @@ bool RunHandlerMetadataCases() {
     DynamicUnwindFixture fixture;
     if (!fixture.Initialize()) return false;
     const bool exceptionHandler = RunOneHandlerMetadataCase(
-        fixture, 2, 0x145, DynamicUnwindFixture::kExceptionHandlerRva,
+        fixture, 3, 0x145, DynamicUnwindFixture::kExceptionHandlerRva,
         DynamicUnwindFixture::kExceptionLanguageData, UNW_FLAG_EHANDLER);
     const bool terminationHandler = RunOneHandlerMetadataCase(
-        fixture, 3, 0x165, DynamicUnwindFixture::kTerminationHandlerRva,
+        fixture, 4, 0x165, DynamicUnwindFixture::kTerminationHandlerRva,
         DynamicUnwindFixture::kTerminationLanguageData, UNW_FLAG_UHANDLER);
     std::printf("UNW06 detail: ehandler=%u uhandler=%u\n",
                 exceptionHandler, terminationHandler);
@@ -713,7 +720,7 @@ int main() {
     Check("UNW-04", RunPrologAndEpilogCases(),
           "native unwind matches nine prolog/body/epilog control-PC states");
     Check("UNW-05", RunChainedInfo(),
-          "native virtual unwind follows a registered UNW_FLAG_CHAININFO record");
+          "native virtual unwind follows two linked UNW_FLAG_CHAININFO records");
     Check("UNW-06", RunHandlerMetadataCases(),
           "native virtual unwind returns EHANDLER/UHANDLER routines and language data");
     Check("UNW-08", RunMalformedMetadataCases(),
