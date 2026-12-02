@@ -131,6 +131,7 @@ jobs:
             'build\p1-abi-reference\main.obj',
             'build\p1-abi-reference\AbiFixtures-disassembly.txt',
             'build\p1-abi-reference\main-disassembly.txt',
+            'build\p1-abi-reference\main-symbols.txt',
             'build\p1-abi-reference\toolchain.txt',
             'build\p1-abi-reference\native-reference-results.txt',
             'build\p1-abi-reference\native-reference-run-1.txt',
