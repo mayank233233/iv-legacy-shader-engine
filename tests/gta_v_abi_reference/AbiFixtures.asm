@@ -611,20 +611,30 @@ x87_check_done:
     add rsp, 48h
     ret
 ProbeExtendedControlState ENDP
-SetAndClearDirectionFlag PROC
+; Simulated guest code deliberately leaves DF set at the guest-to-host boundary.
+SetDirectionFlag PROC
     std
-    cld
     ret
-SetAndClearDirectionFlag ENDP
+SetDirectionFlag ENDP
 ProbeDirectionFlag PROC FRAME
     sub rsp, 28h
     .allocstack 28h
     .endprolog
-    call SetAndClearDirectionFlag
+    call SetDirectionFlag
+    ; Capture the guest-visible DF before the host boundary sanitizes it.
     pushfq
     pop rax
     shr rax, 10
     and eax, 01h
+    shl eax, 01h
+    mov r10d, eax
+    ; The native service-call bridge must never inherit a set direction flag.
+    cld
+    pushfq
+    pop rax
+    shr rax, 10
+    and eax, 01h
+    or eax, r10d
     add rsp, 28h
     ret
 ProbeDirectionFlag ENDP

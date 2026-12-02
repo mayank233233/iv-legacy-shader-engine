@@ -361,10 +361,11 @@ int main() {
               "fixed and dynamic 20-KiB stack allocations probe and touch five pages");
     }
 
-    // ABI-12: direction flag is clear after a call boundary.
+    // ABI-12: a simulated guest callee returns with DF set; the host service boundary must clear it.
     {
         const std::uint32_t df = ProbeDirectionFlag();
-        Check("ABI-12", df == 0u, "DF is clear after the service-call boundary");
+        Check("ABI-12", df == 0x2u,
+              "DF is set on guest return and clear after the host service-call boundary");
     }
 
     std::printf("summary: passed=%u failed=%u total=12\n", 12u - g_failures, g_failures);
