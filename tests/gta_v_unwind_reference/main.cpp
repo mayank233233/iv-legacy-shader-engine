@@ -315,6 +315,155 @@ bool RunPrologAndEpilogCases() {
            bodyCase && epilogStart && afterAdd && afterPopRbx && afterPopRbp;
 }
 
+
+// Dynamic native x64 function-table fixtures for chain and handler metadata.
+// These are test-oracle records only; no guest function table is installed.
+class DynamicUnwindFixture {
+public:
+    static constexpr std::size_t kImageSize = 0x1000;
+    static constexpr ULONG kPrimaryUnwindRva = 0x200;
+    static constexpr ULONG kChainUnwindRva = 0x220;
+    static constexpr ULONG kExceptionUnwindRva = 0x240;
+    static constexpr ULONG kTerminationUnwindRva = 0x260;
+    static constexpr ULONG kExceptionHandlerRva = 0x500;
+    static constexpr ULONG kTerminationHandlerRva = 0x510;
+    static constexpr DWORD kExceptionLanguageData = 0xE11ECAFEu;
+    static constexpr DWORD kTerminationLanguageData = 0x7E2A1A7Eu;
+    std::uint8_t* image = nullptr;
+    std::array<RUNTIME_FUNCTION, 4> entries{};
+    bool registered = false;
+
+    DynamicUnwindFixture() = default;
+    DynamicUnwindFixture(const DynamicUnwindFixture&) = delete;
+    DynamicUnwindFixture& operator=(const DynamicUnwindFixture&) = delete;
+    ~DynamicUnwindFixture() {
+        if (registered) (void)RtlDeleteFunctionTable(entries.data());
+        if (image != nullptr) (void)VirtualFree(image, 0, MEM_RELEASE);
+    }
+
+    static void WriteHandlerRecord(std::uint8_t* record, std::uint8_t flags,
+                                   ULONG handlerRva, DWORD languageData) {
+        record[0] = static_cast<std::uint8_t>(0x01u | (flags << 3));
+        record[1] = 0; record[2] = 0; record[3] = 0;
+        std::memcpy(record + 4, &handlerRva, sizeof(handlerRva));
+        std::memcpy(record + 8, &languageData, sizeof(languageData));
+    }
+
+    bool Initialize() {
+        image = static_cast<std::uint8_t*>(VirtualAlloc(
+            nullptr, kImageSize, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+        if (image == nullptr) return false;
+        std::memset(image, 0x90, kImageSize);
+        image[0x10F] = 0xC3; image[0x12F] = 0xC3;
+        image[0x14F] = 0xC3; image[0x16F] = 0xC3;
+        image[kExceptionHandlerRva] = 0xC3;
+        image[kTerminationHandlerRva] = 0xC3;
+
+        entries[0] = {0x100, 0x110, kPrimaryUnwindRva};
+        entries[1] = {0x120, 0x130, kChainUnwindRva};
+        entries[2] = {0x140, 0x150, kExceptionUnwindRva};
+        entries[3] = {0x160, 0x170, kTerminationUnwindRva};
+
+        std::uint8_t* primary = image + kPrimaryUnwindRva;
+        primary[0] = 0x01; primary[1] = 1; primary[2] = 1; primary[3] = 0;
+        primary[4] = 1; primary[5] = 0x30; // UWOP_PUSH_NONVOL RBX.
+
+        std::uint8_t* chained = image + kChainUnwindRva;
+        chained[0] = static_cast<std::uint8_t>(0x01u | (UNW_FLAG_CHAININFO << 3));
+        chained[1] = 0; chained[2] = 0; chained[3] = 0;
+        std::memcpy(chained + 4, &entries[0], sizeof(RUNTIME_FUNCTION));
+
+        WriteHandlerRecord(image + kExceptionUnwindRva, UNW_FLAG_EHANDLER,
+                           kExceptionHandlerRva, kExceptionLanguageData);
+        WriteHandlerRecord(image + kTerminationUnwindRva, UNW_FLAG_UHANDLER,
+                           kTerminationHandlerRva, kTerminationLanguageData);
+        registered = RtlAddFunctionTable(
+            entries.data(), static_cast<DWORD>(entries.size()), Address(image)) != FALSE;
+        return registered;
+    }
+};
+
+bool RunChainedInfo() {
+    DynamicUnwindFixture fixture;
+    if (!fixture.Initialize()) return false;
+    alignas(16) std::array<std::uint8_t, 0x100> stack{};
+    const DWORD64 callerRsp = AlignUp16(Address(stack.data() + 0x40));
+    const DWORD64 currentRsp = callerRsp - sizeof(DWORD64);
+    Store64(currentRsp, kSavedRbx);
+    Store64(callerRsp, kReturnMarker);
+    const DWORD64 controlPc = Address(fixture.image + 0x125);
+    DWORD64 imageBase = 0;
+    PRUNTIME_FUNCTION entry = RtlLookupFunctionEntry(controlPc, &imageBase, nullptr);
+    const bool lookupOk = entry != nullptr && imageBase == Address(fixture.image) &&
+        entry->BeginAddress == fixture.entries[1].BeginAddress &&
+        entry->EndAddress == fixture.entries[1].EndAddress &&
+        entry->UnwindData == fixture.entries[1].UnwindData;
+    CONTEXT context{};
+    InitializeContext(context, controlPc, currentRsp);
+    context.Rbx = kBadRegister; context.Rbp = kSavedRbp;
+    PVOID handlerData = nullptr;
+    DWORD64 establisherFrame = 0;
+    if (lookupOk) {
+        (void)RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, controlPc,
+                               entry, &context, &handlerData, &establisherFrame, nullptr);
+    }
+    const bool passed = lookupOk && handlerData == nullptr &&
+        context.Rip == kReturnMarker && context.Rsp == callerRsp + sizeof(DWORD64) &&
+        context.Rbx == kSavedRbx && context.Rbp == kSavedRbp;
+    std::printf("UNW05 detail: lookup=%u unwind=%u handler_data_null=%u rbx_restored=%u rsp_restored=%u\n",
+        lookupOk, passed, handlerData == nullptr,
+        context.Rbx == kSavedRbx, context.Rsp == callerRsp + sizeof(DWORD64));
+    return passed;
+}
+
+bool RunOneHandlerMetadataCase(DynamicUnwindFixture& fixture, std::size_t entryIndex,
+                               DWORD64 controlOffset, ULONG handlerRva,
+                               DWORD expectedLanguageData, DWORD handlerFlag) {
+    alignas(16) std::array<std::uint8_t, 0x100> stack{};
+    const DWORD64 currentRsp = AlignUp16(Address(stack.data() + 0x40));
+    Store64(currentRsp, kReturnMarker);
+    const DWORD64 controlPc = Address(fixture.image + controlOffset);
+    DWORD64 imageBase = 0;
+    PRUNTIME_FUNCTION entry = RtlLookupFunctionEntry(controlPc, &imageBase, nullptr);
+    const bool entryOk = entry != nullptr && imageBase == Address(fixture.image) &&
+        entry->BeginAddress == fixture.entries[entryIndex].BeginAddress;
+    CONTEXT context{};
+    InitializeContext(context, controlPc, currentRsp);
+    PVOID handlerData = nullptr;
+    DWORD64 establisherFrame = 0;
+    PEXCEPTION_ROUTINE handler = nullptr;
+    if (entryOk) {
+        handler = RtlVirtualUnwind(handlerFlag, imageBase, controlPc,
+                                   entry, &context, &handlerData, &establisherFrame, nullptr);
+    }
+    DWORD actualLanguageData = 0;
+    if (handlerData != nullptr) {
+        std::memcpy(&actualLanguageData, handlerData, sizeof(actualLanguageData));
+    }
+    const ULONG expectedUnwindRva = entryIndex == 2
+        ? DynamicUnwindFixture::kExceptionUnwindRva
+        : DynamicUnwindFixture::kTerminationUnwindRva;
+    return entryOk &&
+        Address(reinterpret_cast<const void*>(handler)) == Address(fixture.image + handlerRva) &&
+        handlerData == fixture.image + expectedUnwindRva + 8 &&
+        actualLanguageData == expectedLanguageData &&
+        context.Rip == kReturnMarker && context.Rsp == currentRsp + sizeof(DWORD64);
+}
+
+bool RunHandlerMetadataCases() {
+    DynamicUnwindFixture fixture;
+    if (!fixture.Initialize()) return false;
+    const bool exceptionHandler = RunOneHandlerMetadataCase(
+        fixture, 2, 0x145, DynamicUnwindFixture::kExceptionHandlerRva,
+        DynamicUnwindFixture::kExceptionLanguageData, UNW_FLAG_EHANDLER);
+    const bool terminationHandler = RunOneHandlerMetadataCase(
+        fixture, 3, 0x165, DynamicUnwindFixture::kTerminationHandlerRva,
+        DynamicUnwindFixture::kTerminationLanguageData, UNW_FLAG_UHANDLER);
+    std::printf("UNW06 detail: ehandler=%u uhandler=%u\n",
+                exceptionHandler, terminationHandler);
+    return exceptionHandler && terminationHandler;
+}
+
 } // namespace
 
 int main() {
@@ -331,7 +480,11 @@ int main() {
           "actual xdata contains required unwind opcodes and restores GPR/XMM save locations");
     Check("UNW-04", RunPrologAndEpilogCases(),
           "native unwind matches nine prolog/body/epilog control-PC states");
+    Check("UNW-05", RunChainedInfo(),
+          "native virtual unwind follows a registered UNW_FLAG_CHAININFO record");
+    Check("UNW-06", RunHandlerMetadataCases(),
+          "native virtual unwind returns EHANDLER/UHANDLER routines and language data");
 
-    std::printf("summary: passed=%u failed=%u total=4\n", 4u - g_failures, g_failures);
+    std::printf("summary: passed=%u failed=%u total=6\n", 6u - g_failures, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
