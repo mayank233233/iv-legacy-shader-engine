@@ -464,6 +464,238 @@ bool RunHandlerMetadataCases() {
     return exceptionHandler && terminationHandler;
 }
 
+
+// Bounded test-only validators exercise metadata rejection paths. They do not
+// perform stack walking or dispatch handlers and are not the guest unwinder.
+bool IsNonvolatileGprForUnwind(unsigned reg) {
+    return reg == 3 || reg == 5 || reg == 6 || reg == 7 ||
+           (reg >= 12 && reg <= 15);
+}
+
+bool ValidateUnwindV1Shape(const std::uint8_t* bytes, std::size_t size,
+                           std::size_t functionLength, std::size_t imageSize) {
+    if (bytes == nullptr || size < 4) return false;
+    const std::uint8_t version = bytes[0] & 0x07u;
+    const std::uint8_t flags = bytes[0] >> 3;
+    if (version != 1 || (flags & ~0x07u) != 0 ||
+        ((flags & UNW_FLAG_CHAININFO) != 0 &&
+         (flags & (UNW_FLAG_EHANDLER | UNW_FLAG_UHANDLER)) != 0)) {
+        return false;
+    }
+
+    const std::size_t prologSize = bytes[1];
+    const std::size_t countOfCodes = bytes[2];
+    const std::uint8_t frameRegister = bytes[3] & 0x0Fu;
+    const std::uint8_t frameOffset = bytes[3] >> 4;
+    if (prologSize > functionLength ||
+        (frameRegister == 0 && frameOffset != 0) ||
+        (frameRegister != 0 && !IsNonvolatileGprForUnwind(frameRegister))) {
+        return false;
+    }
+
+    const std::size_t alignedSlots = (countOfCodes + 1u) & ~std::size_t(1u);
+    const std::size_t suffixOffset = 4u + alignedSlots * sizeof(USHORT);
+    if (suffixOffset > size) return false;
+
+    std::size_t slotIndex = 0;
+    unsigned previousCodeOffset = 0x100u;
+    while (slotIndex < countOfCodes) {
+        const std::size_t index = 4u + slotIndex * sizeof(USHORT);
+        const std::uint8_t codeOffset = bytes[index];
+        const std::uint8_t opAndInfo = bytes[index + 1u];
+        const unsigned opcode = opAndInfo & 0x0Fu;
+        const unsigned opInfo = opAndInfo >> 4;
+        if (codeOffset == 0 || codeOffset > prologSize ||
+            codeOffset >= previousCodeOffset) return false;
+        previousCodeOffset = codeOffset;
+
+        std::size_t slotsUsed = 1;
+        switch (opcode) {
+        case 0: // UWOP_PUSH_NONVOL
+            if (!IsNonvolatileGprForUnwind(opInfo)) return false;
+            break;
+        case 1: // UWOP_ALLOC_LARGE
+            if (opInfo == 0) slotsUsed = 2;
+            else if (opInfo == 1) slotsUsed = 3;
+            else return false;
+            break;
+        case 2: // UWOP_ALLOC_SMALL
+            break;
+        case 3: // UWOP_SET_FPREG
+            if (opInfo != 0 || frameRegister == 0) return false;
+            break;
+        case 4: // UWOP_SAVE_NONVOL
+        case 5: // UWOP_SAVE_NONVOL_FAR
+            if (!IsNonvolatileGprForUnwind(opInfo)) return false;
+            slotsUsed = opcode == 4 ? 2 : 3;
+            break;
+        case 8: // UWOP_SAVE_XMM128
+        case 9: // UWOP_SAVE_XMM128_FAR
+            if (opInfo < 6 || opInfo > 15) return false;
+            slotsUsed = opcode == 8 ? 2 : 3;
+            break;
+        case 10: // UWOP_PUSH_MACHFRAME
+            if (opInfo > 1) return false;
+            break;
+        default:
+            return false; // Reserved or non-v1 opcode.
+        }
+        if (slotsUsed > countOfCodes - slotIndex) return false;
+        slotIndex += slotsUsed;
+    }
+
+    if ((flags & UNW_FLAG_CHAININFO) != 0) {
+        if (suffixOffset + sizeof(RUNTIME_FUNCTION) > size) return false;
+        RUNTIME_FUNCTION chained{};
+        std::memcpy(&chained, bytes + suffixOffset, sizeof(chained));
+        if (chained.BeginAddress >= chained.EndAddress ||
+            chained.EndAddress > imageSize ||
+            chained.UnwindData >= imageSize ||
+            (chained.UnwindData & 0x03u) != 0) return false;
+    } else if ((flags & (UNW_FLAG_EHANDLER | UNW_FLAG_UHANDLER)) != 0) {
+        if (suffixOffset + sizeof(ULONG) > size) return false;
+        ULONG handlerRva = 0;
+        std::memcpy(&handlerRva, bytes + suffixOffset, sizeof(handlerRva));
+        if (handlerRva == 0 || handlerRva >= imageSize) return false;
+    }
+    return true;
+}
+
+bool ValidateRuntimeFunctionTable(const RUNTIME_FUNCTION* entries,
+                                  std::size_t count, std::size_t imageSize) {
+    if (entries == nullptr || count == 0) return false;
+    for (std::size_t i = 0; i < count; ++i) {
+        const RUNTIME_FUNCTION& entry = entries[i];
+        if (entry.BeginAddress >= entry.EndAddress ||
+            entry.EndAddress > imageSize ||
+            entry.UnwindData >= imageSize ||
+            (entry.UnwindData & 0x03u) != 0) return false;
+        if (i != 0) {
+            const RUNTIME_FUNCTION& previous = entries[i - 1];
+            if (previous.BeginAddress >= entry.BeginAddress ||
+                previous.EndAddress > entry.BeginAddress) return false;
+        }
+    }
+    return true;
+}
+
+bool ValidateChainGraph(const std::uint8_t* image, std::size_t imageSize,
+                        const RUNTIME_FUNCTION* entries, std::size_t count) {
+    if (image == nullptr ||
+        !ValidateRuntimeFunctionTable(entries, count, imageSize)) return false;
+
+    for (std::size_t start = 0; start < count; ++start) {
+        std::vector<bool> visited(count, false);
+        std::size_t current = start;
+        for (std::size_t depth = 0; depth <= count; ++depth) {
+            if (visited[current]) return false;
+            visited[current] = true;
+            const RUNTIME_FUNCTION& entry = entries[current];
+            const std::size_t unwindRva = entry.UnwindData;
+            if (!ValidateUnwindV1Shape(image + unwindRva,
+                    imageSize - unwindRva, entry.EndAddress - entry.BeginAddress,
+                    imageSize)) return false;
+
+            const std::uint8_t flags = image[unwindRva] >> 3;
+            if ((flags & UNW_FLAG_CHAININFO) == 0) break;
+
+            const std::size_t suffixOffset =
+                4u + (((image[unwindRva + 2u] + 1u) & ~1u) * sizeof(USHORT));
+            RUNTIME_FUNCTION target{};
+            std::memcpy(&target, image + unwindRva + suffixOffset, sizeof(target));
+            std::size_t next = count;
+            for (std::size_t i = 0; i < count; ++i) {
+                if (entries[i].BeginAddress == target.BeginAddress &&
+                    entries[i].EndAddress == target.EndAddress &&
+                    entries[i].UnwindData == target.UnwindData) {
+                    next = i;
+                    break;
+                }
+            }
+            if (next == count) return false;
+            current = next;
+            if (depth == count) return false;
+        }
+    }
+    return true;
+}
+
+bool RunMalformedMetadataCases() {
+    const std::uint8_t validPush[] = {0x01, 0x01, 0x01, 0x00, 0x01, 0x30, 0x00, 0x00};
+    const std::uint8_t badVersion[] = {0x00, 0x01, 0x01, 0x00, 0x01, 0x30, 0x00, 0x00};
+    const std::uint8_t truncatedCode[] = {0x01, 0x01, 0x01, 0x00, 0x01};
+    const std::uint8_t truncatedLargeAlloc[] = {0x01, 0x01, 0x02, 0x00, 0x01, 0x01, 0x00, 0x00};
+    const std::uint8_t reservedOpcode[] = {0x01, 0x01, 0x01, 0x00, 0x01, 0x60, 0x00, 0x00};
+    const std::uint8_t handlerWithoutRva[] = {0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    const std::uint8_t handlerOutsideImage[] = {0x09, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00};
+    const std::uint8_t shortChain[] = {0x21, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00};
+    const std::uint8_t validHandler[] = {0x09, 0x00, 0x00, 0x00, 0x50, 0x00, 0x00, 0x00};
+
+    const bool validAccepted =
+        ValidateUnwindV1Shape(validPush, sizeof(validPush), 1, 0x1000) &&
+        ValidateUnwindV1Shape(validHandler, sizeof(validHandler), 1, 0x1000);
+    const bool badVersionRejected =
+        !ValidateUnwindV1Shape(badVersion, sizeof(badVersion), 1, 0x1000);
+    const bool truncatedHeaderRejected =
+        !ValidateUnwindV1Shape(validPush, 3, 1, 0x1000);
+    const bool truncatedCodeRejected =
+        !ValidateUnwindV1Shape(truncatedCode, sizeof(truncatedCode), 1, 0x1000);
+    const bool truncatedOperandRejected =
+        !ValidateUnwindV1Shape(truncatedLargeAlloc, sizeof(truncatedLargeAlloc), 1, 0x1000);
+    const bool reservedOpcodeRejected =
+        !ValidateUnwindV1Shape(reservedOpcode, sizeof(reservedOpcode), 1, 0x1000);
+    const bool handlerRvaRejected =
+        !ValidateUnwindV1Shape(handlerWithoutRva, sizeof(handlerWithoutRva), 1, 0x1000);
+    const bool handlerBoundsRejected =
+        !ValidateUnwindV1Shape(handlerOutsideImage, sizeof(handlerOutsideImage), 1, 0x1000);
+    const bool chainBoundsRejected =
+        !ValidateUnwindV1Shape(shortChain, sizeof(shortChain), 1, 0x1000);
+
+    const RUNTIME_FUNCTION validTable[] = {{0x100, 0x110, 0x200}, {0x120, 0x130, 0x220}};
+    const RUNTIME_FUNCTION reversedRange[] = {{0x110, 0x100, 0x200}};
+    const RUNTIME_FUNCTION outOfImage[] = {{0x100, 0x1200, 0x200}};
+    const RUNTIME_FUNCTION overlapping[] = {{0x100, 0x130, 0x200}, {0x120, 0x140, 0x220}};
+    const RUNTIME_FUNCTION unsorted[] = {{0x120, 0x130, 0x220}, {0x100, 0x110, 0x200}};
+    const RUNTIME_FUNCTION unalignedUnwind[] = {{0x100, 0x110, 0x201}};
+    const bool validTableAccepted = ValidateRuntimeFunctionTable(validTable, 2, 0x1000);
+    const bool reversedRejected = !ValidateRuntimeFunctionTable(reversedRange, 1, 0x1000);
+    const bool outOfImageRejected = !ValidateRuntimeFunctionTable(outOfImage, 1, 0x1000);
+    const bool overlapRejected = !ValidateRuntimeFunctionTable(overlapping, 2, 0x1000);
+    const bool unsortedRejected = !ValidateRuntimeFunctionTable(unsorted, 2, 0x1000);
+    const bool unalignedRejected = !ValidateRuntimeFunctionTable(unalignedUnwind, 1, 0x1000);
+
+    std::array<std::uint8_t, 0x400> chainImage{};
+    chainImage[0x200] = 0x01; // Primary version-1 record, no operations.
+    chainImage[0x220] = static_cast<std::uint8_t>(0x01u | (UNW_FLAG_CHAININFO << 3));
+    const RUNTIME_FUNCTION graphTable[] = {{0x100, 0x110, 0x200}, {0x120, 0x130, 0x220}};
+    std::memcpy(chainImage.data() + 0x224, &graphTable[0], sizeof(RUNTIME_FUNCTION));
+    const bool validChainAccepted =
+        ValidateChainGraph(chainImage.data(), chainImage.size(), graphTable, 2);
+
+    std::array<std::uint8_t, 0x400> cycleImage{};
+    cycleImage[0x200] = static_cast<std::uint8_t>(0x01u | (UNW_FLAG_CHAININFO << 3));
+    cycleImage[0x220] = static_cast<std::uint8_t>(0x01u | (UNW_FLAG_CHAININFO << 3));
+    const RUNTIME_FUNCTION cycleTable[] = {{0x100, 0x110, 0x200}, {0x120, 0x130, 0x220}};
+    std::memcpy(cycleImage.data() + 0x204, &cycleTable[1], sizeof(RUNTIME_FUNCTION));
+    std::memcpy(cycleImage.data() + 0x224, &cycleTable[0], sizeof(RUNTIME_FUNCTION));
+    const bool cycleRejected = !ValidateChainGraph(
+        cycleImage.data(), cycleImage.size(), cycleTable, 2);
+
+    std::printf("UNW08 detail: valid=%u bad_version=%u short_header=%u short_code=%u short_operand=%u reserved_opcode=%u bad_handler=%u handler_bounds=%u short_chain=%u valid_table=%u reversed=%u out_of_image=%u overlapping=%u unsorted=%u unaligned=%u valid_chain=%u cycle=%u\n",
+        validAccepted, badVersionRejected, truncatedHeaderRejected, truncatedCodeRejected,
+        truncatedOperandRejected, reservedOpcodeRejected, handlerRvaRejected,
+        handlerBoundsRejected, chainBoundsRejected, validTableAccepted, reversedRejected,
+        outOfImageRejected, overlapRejected, unsortedRejected, unalignedRejected,
+        validChainAccepted, cycleRejected);
+
+    return validAccepted && badVersionRejected && truncatedHeaderRejected &&
+        truncatedCodeRejected && truncatedOperandRejected && reservedOpcodeRejected &&
+        handlerRvaRejected && handlerBoundsRejected && chainBoundsRejected &&
+        validTableAccepted && reversedRejected && outOfImageRejected &&
+        overlapRejected && unsortedRejected && unalignedRejected &&
+        validChainAccepted && cycleRejected;
+}
+
 } // namespace
 
 int main() {
@@ -484,7 +716,9 @@ int main() {
           "native virtual unwind follows a registered UNW_FLAG_CHAININFO record");
     Check("UNW-06", RunHandlerMetadataCases(),
           "native virtual unwind returns EHANDLER/UHANDLER routines and language data");
+    Check("UNW-08", RunMalformedMetadataCases(),
+          "test-only bounded v1 shape checks reject malformed records, ranges and chain cycles");
 
-    std::printf("summary: passed=%u failed=%u total=6\n", 6u - g_failures, g_failures);
+    std::printf("summary: passed=%u failed=%u total=7\n", 7u - g_failures, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

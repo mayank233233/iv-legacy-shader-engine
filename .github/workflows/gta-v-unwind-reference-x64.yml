@@ -85,10 +85,10 @@ jobs:
             Write-Host "=== Native unwind run $iteration output (exit=$exitCode) ==="
             $lines | ForEach-Object { Write-Host $_ }
             if ($exitCode -ne 0) { throw "Native unwind reference run $iteration failed with exit code $exitCode." }
-            foreach ($id in @('UNW-01','UNW-02','UNW-03','UNW-04','UNW-05','UNW-06')) {
+            foreach ($id in @('UNW-01','UNW-02','UNW-03','UNW-04','UNW-05','UNW-06','UNW-08')) {
               if (-not ($lines | Where-Object { $_ -match "^PASS $($id):" })) { throw "Missing or failed reference case in repetition $($iteration): $id" }
             }
-            if (-not ($lines | Where-Object { $_ -match '^summary: passed=6 failed=0 total=6$' })) { throw "Reference run $iteration does not report four passing cases." }
+            if (-not ($lines | Where-Object { $_ -match '^summary: passed=7 failed=0 total=7$' })) { throw "Reference run $iteration does not report four passing cases." }
             $resultText = $lines -join [Environment]::NewLine
             if ($null -eq $baseline) {
               $baseline = $resultText
@@ -100,7 +100,7 @@ jobs:
             $allOutput += $lines
           }
           $allOutput | Set-Content build\p1-unwind-reference\native-unwind-results.txt -Encoding utf8
-          Write-Host 'PASS: all six native unwind reference cases passed identically in three repetitions.'
+          Write-Host 'PASS: all seven native unwind reference checks passed identically in three repetitions.'
 
       - name: Preserve fixture disassembly and source hashes
         shell: pwsh
