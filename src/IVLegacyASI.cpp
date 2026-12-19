@@ -205,6 +205,7 @@ namespace
     BOOL g_captureShaderBytecode = FALSE;
     DWORD g_captureMaxFiles = 1024;
     BOOL g_shaderFallbacksEnabled = FALSE;
+    BOOL g_sm2CompatibilityModeEnabled = FALSE;
     wchar_t g_shaderFallbackIniPath[MAX_PATH] = {};
     volatile LONG g_shaderFallbackAppliedCount = 0;
     volatile LONG g_shaderFallbackMissCount = 0;
@@ -390,6 +391,35 @@ namespace
 
         InterlockedExchange(&g_logLock, 0);
         OutputDebugStringA(line);
+    }
+
+    // Expose a virtual SM3 profile only to reach GTA IV's shader submission
+    // path. The game is then given explicitly approved SM2 replacements.
+    // This does not add SM3 execution support to the physical GPU.
+    void ApplySM2CompatibilityCaps(D3DCAPS9* caps, const char* source)
+    {
+        if (!g_sm2CompatibilityModeEnabled || !caps)
+            return;
+
+        const DWORD nativeVertexVersion = caps->VertexShaderVersion;
+        const DWORD nativePixelVersion = caps->PixelShaderVersion;
+        if (nativeVertexVersion >= D3DVS_VERSION(3, 0) &&
+            nativePixelVersion >= D3DPS_VERSION(3, 0))
+            return;
+
+        caps->VertexShaderVersion = D3DVS_VERSION(3, 0);
+        caps->PixelShaderVersion = D3DPS_VERSION(3, 0);
+        Log(
+            "SM2_COMPAT_CAPS_REPORTED source=%s native_vs=0x%08lX native_ps=0x%08lX "
+            "reported_vs=0x%08lX reported_ps=0x%08lX fallback_maps=%u bytecode_capture=%u "
+            "warning=virtual_only_not_hardware_support",
+            source ? source : "unknown",
+            static_cast<unsigned long>(nativeVertexVersion),
+            static_cast<unsigned long>(nativePixelVersion),
+            static_cast<unsigned long>(caps->VertexShaderVersion),
+            static_cast<unsigned long>(caps->PixelShaderVersion),
+            g_shaderFallbacksEnabled ? 1U : 0U,
+            g_captureShaderBytecode ? 1U : 0U);
     }
 
     enum
@@ -1959,6 +1989,9 @@ namespace
         const HRESULT hr =
             g_realD3D9GetDeviceCaps(self, adapter, deviceType, caps);
 
+        if (SUCCEEDED(hr) && caps)
+            ApplySM2CompatibilityCaps(caps, "IDirect3D9");
+
         if (SUCCEEDED(hr) && caps &&
             InterlockedIncrement(&g_capsLogCount) <= 32)
         {
@@ -2108,6 +2141,8 @@ namespace
             return D3DERR_INVALIDCALL;
 
         const HRESULT hr = g_realDeviceGetDeviceCaps(self, caps);
+        if (SUCCEEDED(hr) && caps)
+            ApplySM2CompatibilityCaps(caps, "IDirect3DDevice9");
         if (SUCCEEDED(hr) && caps)
         {
             Log(
@@ -5095,6 +5130,18 @@ namespace
         g_captureShaderBytecode =
             GetPrivateProfileIntW(
                 L"General", L"CaptureShaderBytecode", 0, g_iniPath) != 0;
+        g_sm2CompatibilityModeEnabled =
+            GetPrivateProfileIntW(
+                L"General", L"EnableSM2CompatibilityMode", 0, g_iniPath) != 0;
+        if (g_sm2CompatibilityModeEnabled)
+        {
+            g_telemetryEnabled = TRUE;
+            g_captureShaderBytecode = TRUE;
+            Log(
+                "SM2_COMPATIBILITY_MODE_ENABLED virtual_caps=vs_3_0,ps_3_0 "
+                "native_shader_hardware_unchanged=1 bytecode_capture=1 "
+                "requires_strict_gtaiv_1_0_0_0=1");
+        }
         g_captureMaxFiles = GetPrivateProfileIntW(
             L"General", L"CaptureMaxFiles", 1024, g_iniPath);
         g_drawTelemetryEnabled =
@@ -5240,6 +5287,12 @@ namespace
         const BOOL strictVersion =
             GetPrivateProfileIntW(
                 L"General", L"StrictGTAIV100", 1, g_iniPath) != 0;
+
+        if (!strictVersion && g_sm2CompatibilityModeEnabled)
+        {
+            g_sm2CompatibilityModeEnabled = FALSE;
+            Log("SM2_COMPATIBILITY_MODE_DISABLED reason=strict_version_gate_disabled");
+        }
 
         if (!strictVersion && g_shaderFallbacksEnabled)
         {
