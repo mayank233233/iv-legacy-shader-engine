@@ -947,7 +947,9 @@ int main()
     WritePrivateProfileStringW(
         L"General", L"StrictGTAIV100", L"1", iniPath);
     WritePrivateProfileStringW(
-        L"General", L"CaptureShaderBytecode", L"1", iniPath);
+        L"General", L"EnableSM2CompatibilityMode", L"1", iniPath);
+    WritePrivateProfileStringW(
+        L"General", L"CaptureShaderBytecode", L"0", iniPath);
     WritePrivateProfileStringW(
         L"General", L"CaptureMaxFiles", L"16", iniPath);
     WritePrivateProfileStringW(
@@ -1064,6 +1066,10 @@ int main()
 
     D3DCAPS9 caps = {};
     const HRESULT capsHr = d3d->GetDeviceCaps(0, D3DDEVTYPE_HAL, &caps);
+    if (FAILED(capsHr) ||
+        caps.VertexShaderVersion != D3DVS_VERSION(3, 0) ||
+        caps.PixelShaderVersion != D3DPS_VERSION(3, 0))
+        return Fail("Opt-in SM2 compatibility mode did not expose the virtual SM3 capability profile");
     const HRESULT formatHr = d3d->CheckDeviceFormat(
         0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8,
         D3DUSAGE_RENDERTARGET, D3DRTYPE_TEXTURE, D3DFMT_A8R8G8B8);
@@ -1100,6 +1106,10 @@ int main()
 
     D3DCAPS9 deviceCaps = {};
     const HRESULT deviceCapsHr = device->GetDeviceCaps(&deviceCaps);
+    if (FAILED(deviceCapsHr) ||
+        deviceCaps.VertexShaderVersion != D3DVS_VERSION(3, 0) ||
+        deviceCaps.PixelShaderVersion != D3DPS_VERSION(3, 0))
+        return Fail("IDirect3DDevice9 did not retain the virtual SM3 capability profile");
 
     HRESULT resetHr = device->Reset(&parameters);
     if (InterlockedCompareExchange(&g_fakeGetRenderTargetCount, 0, 0) < 8 ||
@@ -1676,6 +1686,11 @@ int main()
     if (!HasText("D3D9_GET_DEVICE_CAPS") ||
         !HasText("HWTransformAndLight=1"))
         return Fail("IDirect3D9 capability audit did not record the synthetic HW T&L bit");
+    if (!HasText("SM2_COMPATIBILITY_MODE_ENABLED") ||
+        !HasText("SM2_COMPAT_CAPS_REPORTED source=IDirect3D9") ||
+        !HasText("SM2_COMPAT_CAPS_REPORTED source=IDirect3DDevice9") ||
+        !HasText("warning=virtual_only_not_hardware_support"))
+        return Fail("Opt-in SM2 compatibility capability reporting was not logged");
     if (!HasText("D3D9_CHECK_DEVICE_FORMAT"))
         return Fail("IDirect3D9::CheckDeviceFormat hook was not observed");
     if (!HasText("D3D9_CHECK_DEPTH_MATCH"))
