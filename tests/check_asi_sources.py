@@ -517,10 +517,18 @@ for marker in expected_draw_test_markers:
         fail(f"synthetic D3D9 draw telemetry coverage is missing: {marker}")
 
 
-if "caps->PixelShaderVersion =" in source or "caps->VertexShaderVersion =" in source:
-    fail("telemetry plugin must not spoof shader-model capabilities")
+if "caps->PixelShaderVersion = D3DPS_VERSION(3, 0)" not in source:
+    fail("SM2 mode must set only the explicit virtual pixel-shader-version field")
+if "caps->VertexShaderVersion = D3DVS_VERSION(3, 0)" not in source:
+    fail("SM2 mode must set only the explicit virtual vertex-shader-version field")
+if "if (!g_sm2CompatibilityModeEnabled || !caps)" not in source:
+    fail("virtual capability reporting must remain behind the opt-in compatibility-mode gate")
+if '"EnableSM2CompatibilityMode", 0, g_iniPath' not in source:
+    fail("SM2 compatibility mode must remain disabled by default")
+if "g_captureShaderBytecode = TRUE;" not in source:
+    fail("SM2 compatibility mode must automatically capture the source shader bytecode")
 
 if "/LD" not in build or "IVLegacyASI.asi" not in build or "version.lib" not in build:
     fail("ASI build script must produce a version-resource-enabled x86 DLL")
 
-print("PASS: game-loaded ASI source, target gate, D3D9 telemetry hooks and no-cap-spoof rule")
+print("PASS: game-loaded ASI source, target gate, D3D9 telemetry, opt-in virtual SM3 caps and automatic shader capture")
