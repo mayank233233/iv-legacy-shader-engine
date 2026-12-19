@@ -1,6 +1,5 @@
 #!/usr/bin/env python
-"""Read-only inventory of BioShock INI sections and keys. Python 2.7+ / 3."""
-from __future__ import print_function
+"""Read-only inventory of BioShock INI sections and keys. Requires Python 3."""
 import io
 import os
 import sys
@@ -23,7 +22,6 @@ def main():
         content = raw.decode("utf-8-sig")
     except Exception:
         content = raw.decode("cp1252", "replace")
-    section = ""
     count = 0
     for number, line in enumerate(content.splitlines(), 1):
         value = line.strip()
