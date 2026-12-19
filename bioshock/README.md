@@ -26,7 +26,7 @@ The historical BioShock Shader Model 2.0 / Asankel Fix is a research lead. It is
 1. Install the original BioShock (2007) release from a legitimate source. This project contains no game files or cracks.
 2. Run once, exit normally, and locate the generated BioShock.ini.
 3. Back up the INI yourself before experimenting.
-4. Run: python tools/inspect_bioshock_ini.py "C:\path\to\BioShock.ini"
+4. With Python 3 installed, run: python tools/inspect_bioshock_ini.py "C:\path\to\BioShock.ini"
 5. Record baseline results using: python tools/benchmark_log.py
 6. Change one setting at a time through the game's own menus or a verified documented INI key. Do not paste guessed keys into the configuration.
 
