@@ -2,7 +2,15 @@
 
 **Target:** 32-bit Windows, Direct3D 9, Shader Model `vs_2_0` / `ps_2_0`.
 
-Prototype 0.5.8-alpha combines the standalone D3D9 probe, experimental Win32/x86 telemetry ASI, restricted offline PS3/VS3-to-SM2 bytecode downlevelers, explicitly approved hash-mapped PS2/VS2 fallback hooks, and opt-in D3D9 optimisation experiments. The GMA Edition development branch adds per-draw viewport/render-target auditing plus independently gated scalar-state, resource-binding and shader-constant caches. The intended game target is the **original PC release, GTAIV.exe file version 1.0.0.0**. The ASI validates that exact version by default. This remains an experimental compatibility foundation, not a playable compatibility fix: it does not spoof device capabilities, translate arbitrary SM3 shaders, implement low-resolution rendering, or establish that GTA IV can launch or render correctly on Intel GMA 3100.
+Prototype 0.5.8-alpha combines the standalone D3D9 probe, experimental Win32/x86 telemetry ASI, restricted offline PS3/VS3-to-SM2 bytecode downlevelers, explicitly approved hash-mapped PS2/VS2 fallback hooks, and opt-in D3D9 optimisation experiments. The GMA Edition development branch adds per-draw viewport/render-target auditing plus independently gated scalar-state, resource-binding and shader-constant caches. The intended game target is the **original PC release, GTAIV.exe file version 1.0.0.0**. The ASI validates that exact version by default. The experimental SM2 compatibility mode can optionally expose virtual SM3 version fields to pass the game's shader-version gate and force source-bytecode capture, while retaining only explicitly approved hash-mapped PS2/VS2 fallbacks. This is a controlled capability shim, not hardware support: it does not translate arbitrary SM3 shaders, and unsupported shaders can still stop startup. It remains unverified in real GTA IV on Intel GMA 3100 and is not yet a playable compatibility fix.
+
+## Experimental SM2 compatibility mode
+
+`EnableSM2CompatibilityMode=1` is an opt-in discovery/fallback mode for the original **GTAIV.exe 1.0.0.0** target. It reports virtual VS 3.0 / PS 3.0 version fields through both D3D9 capability-query interfaces, while preserving all other real adapter caps. This only attempts to move the game's startup path far enough to submit shaders; it does not make the GPU execute SM3.
+
+When enabled, the ASI also enables D3D9 telemetry and source shader-bytecode capture. Each submitted shader is saved even when the physical driver rejects shader creation. Only a separately audited and explicitly hash-mapped VS2/PS2 replacement is accepted by the existing fallback hooks. No generic fallback is generated or installed automatically. If a source shader cannot be safely lowered, the original creation attempt remains and may fail.
+
+The mode is automatically disabled if strict GTA IV 1.0.0.0 validation is disabled. Use `docs/GMA3100_SM2_COMPATIBILITY.md` for the experimental capture workflow and `profiles/gma3100-lowest.commandline.txt` for the lowest-load launch settings.
 
 ## Project contents
 
