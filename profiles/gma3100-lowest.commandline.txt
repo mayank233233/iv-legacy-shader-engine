@@ -1,0 +1,9 @@
+-width 640
+-height 480
+-renderquality 0
+-texturequality 0
+-shadowdensity 0
+-shadowquality 0
+-viewdistance 1
+-detailquality 1
+-novblank
