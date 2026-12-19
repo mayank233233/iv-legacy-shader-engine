@@ -1,6 +1,5 @@
 #!/usr/bin/env python
-"""Append manually observed BioShock test results to CSV. Python 2.7+ / 3."""
-from __future__ import print_function
+"""Append manually observed BioShock test results to CSV. Requires Python 3."""
 import csv
 import os
 import sys
