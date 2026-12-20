@@ -1,7 +1,7 @@
 # GMA Edition renderer prototype
 
 **Development branch:** `feature/gma-edition-renderer-prototype`  
-**Target:** GTA IV PC 1.0.0.0, Win32/D3D9, Pentium Dual-Core E5200, Intel GMA 3100, 3 GB RAM, Windows 8.1 x86.
+**Target:** GTA IV PC 1.0.4.0, Win32/D3D9, Pentium Dual-Core E5200, Intel GMA 3100, 3 GB RAM, Windows 8.1 x86.
 
 ## Scope and acceptance rule
 
@@ -23,7 +23,7 @@ CaptureDrawTelemetry=0
 CaptureDrawMaxCalls=4096
 EnableFrameProfiler=0
 FrameProfilerWindowFrames=120
-StrictGTAIV100=1
+StrictGTAIV1040=1
 ```
 
 All three optimisation caches are independently opt-in and default OFF:
@@ -32,7 +32,7 @@ All three optimisation caches are independently opt-in and default OFF:
 - **`EnableBindingCache`** covers `SetTexture`, `SetStreamSource` (buffer, offset and stride), `SetStreamSourceFreq` (divider), `SetIndices`, `SetVertexShader`, `SetPixelShader`, `SetVertexDeclaration` / `SetFVF`, and `SetViewport`. Pointer-based bindings compare the actual object pointer; stream and viewport state include their additional parameters.
 - **`EnableShaderConstantCache`** covers VS and PS float, integer and boolean constant setters. Float ranges are shadowed for up to 256 registers per stage; integer and boolean ranges are shadowed for up to 16 registers per stage. Equality is byte-exact over the submitted register range.
 
-The binding and shader-constant caches share a single-device/single-thread guard. They are disabled when state-block APIs are used, when a multithreaded D3D9 device is requested, when strict GTA IV 1.0.0.0 mode is disabled, or when an unexpected device/thread is encountered. A Reset attempt and failed Present invalidate their shadows rather than permanently disabling the caches. The scalar state cache has its own lock/thread checks and state-block fallback. These protections are conservative safeguards, not proof that every external device-state mutation is covered.
+The binding and shader-constant caches share a single-device/single-thread guard. They are disabled when state-block APIs are used, when a multithreaded D3D9 device is requested, when strict GTA IV 1.0.4.0 mode is disabled, or when an unexpected device/thread is encountered. A Reset attempt and failed Present invalidate their shadows rather than permanently disabling the caches. The scalar state cache has its own lock/thread checks and state-block fallback. These protections are conservative safeguards, not proof that every external device-state mutation is covered.
 
 `StateCacheReportFrames` controls the reporting interval (1–600 successful-Present frames; default 120). The logs use `D3D9_STATE_CACHE_WINDOW`, `D3D9_BINDING_CACHE_WINDOW` and `D3D9_SHADER_CONSTANT_CACHE_WINDOW`. The corresponding analyzers count forwarded and skipped calls. A high skip rate is not an FPS measurement: the comparisons, thread checks, bookkeeping and cache maintenance can cost more than the avoided D3D9 calls.
 
@@ -85,7 +85,7 @@ After collecting `IVLegacy.log`, `IVLegacyCaptures` and (optionally) `IVLegacyCo
 py -3 tools\validate_gma_capture.py IVLegacy.log IVLegacyCaptures --constants IVLegacyConstants --json gma_capture_validation.json
 ```
 
-The validator requires the original GTA IV 1.0.0.0 executable, the expected Intel PCI identity (8086:29C2), non-synthetic adapter/driver strings, completed ASI/D3D9 hooks, a successful D3D9 device creation, enabled shader/draw capture, successful draws, parseable VS and PS bytecode, and at least one successful draw whose vertex-shader hash resolves to vertex bytecode and whose pixel-shader hash resolves to pixel bytecode at the declared profiles. A regression fixture deliberately swaps the shader-stage records and must be rejected. It also runs the existing read-only paired-shader audit and reports its candidate count.
+The validator requires the original GTA IV 1.0.4.0 executable, the expected Intel PCI identity (8086:29C2), non-synthetic adapter/driver strings, completed ASI/D3D9 hooks, a successful D3D9 device creation, enabled shader/draw capture, successful draws, parseable VS and PS bytecode, and at least one successful draw whose vertex-shader hash resolves to vertex bytecode and whose pixel-shader hash resolves to pixel bytecode at the declared profiles. A regression fixture deliberately swaps the shader-stage records and must be rejected. It also runs the existing read-only paired-shader audit and reports its candidate count.
 
 A `ready_for_pair_review` result means the capture is suitable for manual shader-pair investigation. It does **not** approve bytecode, certify driver acceptance, prove visual equivalence, or write runtime mappings. The validator always reports `runtime_map_approval=not_performed`. A zero candidate count is a legitimate result: the captured pair may use unsupported instructions, layouts, caps or material state.
 
@@ -147,5 +147,5 @@ Use the same executable, save, route, camera, weather, time and game settings. W
 - Earlier integrated Windows x86 workflow baseline: [run #45101202585](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/45101202585), on code commit `9765a43665565e4c48c2c69f79603c62072a33a6`; both `build` and `vertex-audit` jobs passed.
 - The passing workflow validates the tested x86 build, synthetic D3D9 hook/runtime tests, source checks and offline audit self-tests. It does not run GTA IV or the physical GMA 3100. The performance analyzer self-test verifies parsing and comparison math only; it does not contain physical-hardware timing data.
 - Follow-up CI run [#45145510926](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/45145510926), triggered by the example INI template update (`e3d44902de286f72dc32077fe5f9ae8ecfffa43e`), has now passed both `vertex-audit` and Windows `build`. This verifies the updated template against the full automated workflow; it remains synthetic CI, not a GTA IV/GMA 3100 gameplay test.
-- No real GTA IV 1.0.0.0 gameplay capture, image-equivalence test, physical driver validation, in-game frame-time benchmark or genuine 30 FPS result has been established.
+- No real GTA IV 1.0.4.0 gameplay capture, image-equivalence test, physical driver validation, in-game frame-time benchmark or genuine 30 FPS result has been established.
 - The long-term target remains 30 genuinely rendered FPS, not a promise or result.
