@@ -1,5 +1,8 @@
 # GMA 3100 GTA IV Compatibility and Optimization Research
 
+> **Historical baseline:** this document was written for GTA IV 1.0.0.0. For the separate 1.0.4.0 research branch, use `docs/GTAIV_1040_GMA3100_COMPATIBILITY_RESEARCH.md`. Its version gate, inspector, capture validator and SWVP test status supersede the old 1.0.0.0-specific implementation notes below.
+
+
 **Target game:** Grand Theft Auto IV PC 1.0.0.0  
 **Target machine:** ASUS P5KPL-AM IN; Intel GMA 3100 (PCI VEN_8086 / DEV_29C2); Pentium Dual-Core E5200 2.50 GHz; 3 GB DDR2; Windows 8.1 32-bit; 1440×900  
 **Objective:** an installable, game-loaded compatibility/optimization mod, with a long-term 30 FPS target.  
