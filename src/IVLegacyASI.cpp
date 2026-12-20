@@ -73,7 +73,6 @@ namespace
         kDeviceGetTextureSlot = 64,
         kDeviceGetTextureStageStateSlot = 66,
         kDeviceGetSamplerStateSlot = 68,
-        kDeviceGetRenderStateSlot = 58,
         kDeviceGetVertexDeclarationSlot = 88,
         kDeviceGetFVFSlot = 90,
         kDeviceGetVertexShaderSlot = 93,
