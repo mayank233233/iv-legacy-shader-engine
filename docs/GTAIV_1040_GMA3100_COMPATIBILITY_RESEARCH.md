@@ -691,7 +691,7 @@ The first build attempt that included the readback failures falsely reported mis
 
 #### Structured analyzer support
 
-`tools/analyze_asi_log.py` now parses `D3D9_STATE_READBACK` lines into `d3d9_state_readback_events`, preserving sequence, API name, raw query arguments/output metadata, HRESULT, success state and source log line. `tests/check_asi_log_analyzer.py` includes success and failure fixtures for `GetFVF` and `GetPixelShaderConstantF`. The corresponding analyzer CI is pending on the latest test commit at the time this note was written.
+`tools/analyze_asi_log.py` now parses `D3D9_STATE_READBACK` lines into `d3d9_state_readback_events`, preserving sequence, API name, raw query arguments/output metadata, HRESULT, success state and source log line. `tests/check_asi_log_analyzer.py` includes success and failure fixtures for `GetFVF` and `GetPixelShaderConstantF`. The analyzer regression fixture and runtime-smoke checks both passed in Windows x86 run [#50640470511](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/50640470511), commit `711f7ff12b6451cef7a8fb20a3d202a211a229a8`. Its build job completed successfully, as did the paired vertex audit.
 
 #### Scope caveat
 
