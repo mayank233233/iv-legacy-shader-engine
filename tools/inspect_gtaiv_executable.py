@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only PE32 import inspection for the original GTA IV 1.0.0.0 executable.
+"""Read-only PE32 import inspection for the GTA IV 1.0.4.0 executable.
 
 The tool reports whether GTAIV.exe directly imports d3d9.dll!Direct3DCreate9
 through its normal or delay-import table. That evidence is relevant to the
@@ -384,8 +384,8 @@ def inspect_file(path: Path) -> dict[str, Any]:
         ],
         "file_version": file_version,
         "file_version_status": version_status,
-        "expected_original_version": "1.0.0.0",
-        "is_original_version_by_resource": file_version == "1.0.0.0",
+        "expected_target_version": "1.0.4.0",
+        "is_expected_target_version": file_version == "1.0.4.0",
         "normal_import_count": len(normal),
         "delay_import_count": len(delay),
         "imports_d3d9_dll": [
@@ -479,7 +479,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", nargs="?", type=Path)
     parser.add_argument("--json", type=Path, help="Write the full JSON inspection report")
-    parser.add_argument("--require-version", default="1.0.0.0")
+    parser.add_argument("--require-version", default="1.0.4.0")
     parser.add_argument("--skip-version-check", action="store_true",
                         help="Only inspect PE/import data; do not require a Windows file-version resource")
     parser.add_argument("--self-test", action="store_true")
@@ -519,7 +519,7 @@ def main() -> int:
     if not args.skip_version_check:
         if report["file_version"] is None:
             print(
-                "ERROR: original 1.0.0.0 file version could not be verified. "
+                "ERROR: target 1.0.4.0 file version could not be verified. "
                 "Run this utility on Windows or use --skip-version-check for import-only inspection.",
                 file=sys.stderr,
             )
