@@ -1986,8 +1986,10 @@ namespace
 
     // Log failed HRESULTs from installed D3D9 hooks without changing the
     // original call's return value. The first entry is the first failure
-    // observed as a hooked method returns, not proof that the game treated it
-    // as fatal. Capability-query failures are intentionally excluded.
+    // observed among instrumented calls, not proof that the game treated it
+    // as fatal. CheckDeviceType/CheckDeviceFormat/CheckDepthStencilMatch
+    // candidate-support results stay in their dedicated logs because a
+    // failure for one tested format may be an ordinary capability rejection.
     void TraceD3D9ApiFailure(
         const char* api,
         const void* callerAddress,
