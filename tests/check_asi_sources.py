@@ -744,6 +744,28 @@ for hook_name in api_result_hooks:
 
 # BeginScene, EndScene and Clear are separate from the existing draw wrappers.
 # Confirm the SDK slot numbers, original methods, and opt-in vtable installation.
+# Internal telemetry snapshots must bypass the live hooked vtable; otherwise
+# the ASI's own GetRenderTarget/GetDepthStencilSurface/GetViewport calls can be
+# misreported as GTA IV failures and steal the first-failure marker.
+surface_capture_start = source.find("void CaptureCurrentSurfaceState(")
+surface_capture_end = source.find("void AcquireViewportSnapshotLock(", surface_capture_start)
+if surface_capture_start < 0 or surface_capture_end <= surface_capture_start:
+    fail("could not locate internal surface-state snapshot helper")
+surface_capture = source[surface_capture_start:surface_capture_end]
+for marker in ("g_realDeviceGetRenderTarget", "g_realDeviceGetDepthStencilSurface"):
+    if marker not in surface_capture:
+        fail(f"surface snapshot must use saved original {marker}")
+if "vtable[kDeviceGetRenderTargetSlot]" in surface_capture or "vtable[kDeviceGetDepthStencilSurfaceSlot]" in surface_capture:
+    fail("surface snapshot must not call through the live hooked vtable")
+
+viewport_capture_start = source.find("BOOL CaptureCurrentViewport(")
+viewport_capture_end = source.find("BOOL FormatObservedViewportSnapshot(", viewport_capture_start)
+if viewport_capture_start < 0 or viewport_capture_end <= viewport_capture_start:
+    fail("could not locate internal viewport snapshot helper")
+viewport_capture = source[viewport_capture_start:viewport_capture_end]
+if "g_realDeviceGetViewport" not in viewport_capture or "device->GetViewport(" in viewport_capture:
+    fail("viewport snapshot must use the saved original method, not the hooked vtable")
+
 for marker in (
     "kDeviceBeginSceneSlot = 41",
     "kDeviceEndSceneSlot = 42",
