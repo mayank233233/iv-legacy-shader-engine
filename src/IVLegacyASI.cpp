@@ -67,6 +67,16 @@ namespace
         kDeviceBeginSceneSlot = 41,
         kDeviceEndSceneSlot = 42,
         kDeviceClearSlot = 43,
+        kDeviceSetTransformSlot = 44,
+        kDeviceGetTransformSlot = 45,
+        kDeviceMultiplyTransformSlot = 46,
+        kDeviceGetTextureSlot = 64,
+        kDeviceGetTextureStageStateSlot = 66,
+        kDeviceGetSamplerStateSlot = 68,
+        kDeviceSetScissorRectSlot = 75,
+        kDeviceGetScissorRectSlot = 76,
+        kDeviceSetSoftwareVertexProcessingSlot = 77,
+        kDeviceGetSoftwareVertexProcessingSlot = 78,
         kDeviceCreateVertexShaderSlot = 91,
         kDeviceSetVertexShaderSlot = 92,
         kDeviceCreatePixelShaderSlot = 106,
@@ -307,6 +317,22 @@ namespace
     typedef HRESULT (WINAPI* DeviceEndSceneFn)(IDirect3DDevice9*);
     typedef HRESULT (WINAPI* DeviceClearFn)(
         IDirect3DDevice9*, DWORD, const D3DRECT*, DWORD, D3DCOLOR, float, DWORD);
+    typedef HRESULT (WINAPI* DeviceSetTransformFn)(
+        IDirect3DDevice9*, D3DTRANSFORMSTATETYPE, const D3DMATRIX*);
+    typedef HRESULT (WINAPI* DeviceGetTransformFn)(
+        IDirect3DDevice9*, D3DTRANSFORMSTATETYPE, D3DMATRIX*);
+    typedef HRESULT (WINAPI* DeviceMultiplyTransformFn)(
+        IDirect3DDevice9*, D3DTRANSFORMSTATETYPE, const D3DMATRIX*);
+    typedef HRESULT (WINAPI* DeviceGetTextureFn)(
+        IDirect3DDevice9*, DWORD, IDirect3DBaseTexture9**);
+    typedef HRESULT (WINAPI* DeviceGetTextureStageStateFn)(
+        IDirect3DDevice9*, DWORD, D3DTEXTURESTAGESTATETYPE, DWORD*);
+    typedef HRESULT (WINAPI* DeviceGetSamplerStateFn)(
+        IDirect3DDevice9*, DWORD, D3DSAMPLERSTATETYPE, DWORD*);
+    typedef HRESULT (WINAPI* DeviceSetScissorRectFn)(IDirect3DDevice9*, const RECT*);
+    typedef HRESULT (WINAPI* DeviceGetScissorRectFn)(IDirect3DDevice9*, RECT*);
+    typedef HRESULT (WINAPI* DeviceSetSoftwareVertexProcessingFn)(IDirect3DDevice9*, BOOL);
+    typedef BOOL (WINAPI* DeviceGetSoftwareVertexProcessingFn)(IDirect3DDevice9*);
     typedef HRESULT (WINAPI* DeviceUpdateSurfaceFn)(
         IDirect3DDevice9*, IDirect3DSurface9*, const RECT*, IDirect3DSurface9*, const POINT*);
     typedef HRESULT (WINAPI* DeviceUpdateTextureFn)(
@@ -432,6 +458,16 @@ namespace
     DeviceBeginSceneFn g_realDeviceBeginScene = NULL;
     DeviceEndSceneFn g_realDeviceEndScene = NULL;
     DeviceClearFn g_realDeviceClear = NULL;
+    DeviceSetTransformFn g_realDeviceSetTransform = NULL;
+    DeviceGetTransformFn g_realDeviceGetTransform = NULL;
+    DeviceMultiplyTransformFn g_realDeviceMultiplyTransform = NULL;
+    DeviceGetTextureFn g_realDeviceGetTexture = NULL;
+    DeviceGetTextureStageStateFn g_realDeviceGetTextureStageState = NULL;
+    DeviceGetSamplerStateFn g_realDeviceGetSamplerState = NULL;
+    DeviceSetScissorRectFn g_realDeviceSetScissorRect = NULL;
+    DeviceGetScissorRectFn g_realDeviceGetScissorRect = NULL;
+    DeviceSetSoftwareVertexProcessingFn g_realDeviceSetSoftwareVertexProcessing = NULL;
+    DeviceGetSoftwareVertexProcessingFn g_realDeviceGetSoftwareVertexProcessing = NULL;
     DeviceUpdateSurfaceFn g_realDeviceUpdateSurface = NULL;
     DeviceUpdateTextureFn g_realDeviceUpdateTexture = NULL;
     DeviceGetRenderTargetDataFn g_realDeviceGetRenderTargetData = NULL;
@@ -2704,6 +2740,143 @@ namespace
         return hr;
     }
 
+
+
+    HRESULT WINAPI HookDeviceSetTransform(
+        IDirect3DDevice9* self, D3DTRANSFORMSTATETYPE state, const D3DMATRIX* matrix)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceSetTransform
+            ? g_realDeviceSetTransform(self, state, matrix) : D3DERR_INVALIDCALL;
+        TraceD3D9ApiFailure("IDirect3DDevice9::SetTransform", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetTransform(
+        IDirect3DDevice9* self, D3DTRANSFORMSTATETYPE state, D3DMATRIX* matrix)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetTransform
+            ? g_realDeviceGetTransform(self, state, matrix) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+            Log("D3D9_DEVICE_QUERY seq=%ld api=GetTransform state=%u output=%p hr=0x%08lX",
+                sequence, static_cast<unsigned>(state), matrix, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetTransform", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceMultiplyTransform(
+        IDirect3DDevice9* self, D3DTRANSFORMSTATETYPE state, const D3DMATRIX* matrix)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceMultiplyTransform
+            ? g_realDeviceMultiplyTransform(self, state, matrix) : D3DERR_INVALIDCALL;
+        TraceD3D9ApiFailure("IDirect3DDevice9::MultiplyTransform", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetTexture(
+        IDirect3DDevice9* self, DWORD stage, IDirect3DBaseTexture9** texture)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetTexture
+            ? g_realDeviceGetTexture(self, stage, texture) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+            Log("D3D9_DEVICE_QUERY seq=%ld api=GetTexture stage=%lu output=%p hr=0x%08lX",
+                sequence, static_cast<unsigned long>(stage), texture, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetTexture", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetTextureStageState(
+        IDirect3DDevice9* self,
+        DWORD stage,
+        D3DTEXTURESTAGESTATETYPE state,
+        DWORD* value)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetTextureStageState
+            ? g_realDeviceGetTextureStageState(self, stage, state, value)
+            : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=GetTextureStageState stage=%lu state=%u "
+                "output=%p hr=0x%08lX",
+                sequence, static_cast<unsigned long>(stage), static_cast<unsigned>(state),
+                value, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure(
+            "IDirect3DDevice9::GetTextureStageState", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetSamplerState(
+        IDirect3DDevice9* self,
+        DWORD sampler,
+        D3DSAMPLERSTATETYPE state,
+        DWORD* value)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetSamplerState
+            ? g_realDeviceGetSamplerState(self, sampler, state, value)
+            : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=GetSamplerState sampler=%lu state=%u "
+                "output=%p hr=0x%08lX",
+                sequence, static_cast<unsigned long>(sampler), static_cast<unsigned>(state),
+                value, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetSamplerState", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceSetScissorRect(IDirect3DDevice9* self, const RECT* rect)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceSetScissorRect
+            ? g_realDeviceSetScissorRect(self, rect) : D3DERR_INVALIDCALL;
+        TraceD3D9ApiFailure("IDirect3DDevice9::SetScissorRect", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetScissorRect(IDirect3DDevice9* self, RECT* rect)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetScissorRect
+            ? g_realDeviceGetScissorRect(self, rect) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+            Log("D3D9_DEVICE_QUERY seq=%ld api=GetScissorRect output=%p hr=0x%08lX",
+                sequence, rect, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetScissorRect", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceSetSoftwareVertexProcessing(
+        IDirect3DDevice9* self, BOOL softwareProcessing)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceSetSoftwareVertexProcessing
+            ? g_realDeviceSetSoftwareVertexProcessing(self, softwareProcessing)
+            : D3DERR_INVALIDCALL;
+        Log(
+            "D3D9_SOFTWARE_VERTEX_PROCESSING requested=%u hr=0x%08lX",
+            softwareProcessing ? 1U : 0U, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure(
+            "IDirect3DDevice9::SetSoftwareVertexProcessing", callerAddress, hr);
+        return hr;
+    }
+
+    BOOL WINAPI HookDeviceGetSoftwareVertexProcessing(IDirect3DDevice9* self)
+    {
+        const BOOL enabled = g_realDeviceGetSoftwareVertexProcessing
+            ? g_realDeviceGetSoftwareVertexProcessing(self) : FALSE;
+        Log("D3D9_SOFTWARE_VERTEX_PROCESSING_CURRENT enabled=%u", enabled ? 1U : 0U);
+        return enabled;
+    }
 
     HRESULT WINAPI HookDeviceEvictManagedResources(IDirect3DDevice9* self)
     {
@@ -5799,6 +5972,26 @@ namespace
             reinterpret_cast<DeviceEndSceneFn>(original[kDeviceEndSceneSlot]);
         g_realDeviceClear =
             reinterpret_cast<DeviceClearFn>(original[kDeviceClearSlot]);
+        g_realDeviceSetTransform =
+            reinterpret_cast<DeviceSetTransformFn>(original[kDeviceSetTransformSlot]);
+        g_realDeviceGetTransform =
+            reinterpret_cast<DeviceGetTransformFn>(original[kDeviceGetTransformSlot]);
+        g_realDeviceMultiplyTransform =
+            reinterpret_cast<DeviceMultiplyTransformFn>(original[kDeviceMultiplyTransformSlot]);
+        g_realDeviceGetTexture =
+            reinterpret_cast<DeviceGetTextureFn>(original[kDeviceGetTextureSlot]);
+        g_realDeviceGetTextureStageState =
+            reinterpret_cast<DeviceGetTextureStageStateFn>(original[kDeviceGetTextureStageStateSlot]);
+        g_realDeviceGetSamplerState =
+            reinterpret_cast<DeviceGetSamplerStateFn>(original[kDeviceGetSamplerStateSlot]);
+        g_realDeviceSetScissorRect =
+            reinterpret_cast<DeviceSetScissorRectFn>(original[kDeviceSetScissorRectSlot]);
+        g_realDeviceGetScissorRect =
+            reinterpret_cast<DeviceGetScissorRectFn>(original[kDeviceGetScissorRectSlot]);
+        g_realDeviceSetSoftwareVertexProcessing =
+            reinterpret_cast<DeviceSetSoftwareVertexProcessingFn>(original[kDeviceSetSoftwareVertexProcessingSlot]);
+        g_realDeviceGetSoftwareVertexProcessing =
+            reinterpret_cast<DeviceGetSoftwareVertexProcessingFn>(original[kDeviceGetSoftwareVertexProcessingSlot]);
         g_realDeviceUpdateSurface =
             reinterpret_cast<DeviceUpdateSurfaceFn>(original[kDeviceUpdateSurfaceSlot]);
         g_realDeviceUpdateTexture =
@@ -5941,6 +6134,26 @@ namespace
         }
         if (g_drawTelemetryEnabled)
         {
+            hooked[kDeviceSetTransformSlot] =
+                reinterpret_cast<void*>(HookDeviceSetTransform);
+            hooked[kDeviceGetTransformSlot] =
+                reinterpret_cast<void*>(HookDeviceGetTransform);
+            hooked[kDeviceMultiplyTransformSlot] =
+                reinterpret_cast<void*>(HookDeviceMultiplyTransform);
+            hooked[kDeviceGetTextureSlot] =
+                reinterpret_cast<void*>(HookDeviceGetTexture);
+            hooked[kDeviceGetTextureStageStateSlot] =
+                reinterpret_cast<void*>(HookDeviceGetTextureStageState);
+            hooked[kDeviceGetSamplerStateSlot] =
+                reinterpret_cast<void*>(HookDeviceGetSamplerState);
+            hooked[kDeviceSetScissorRectSlot] =
+                reinterpret_cast<void*>(HookDeviceSetScissorRect);
+            hooked[kDeviceGetScissorRectSlot] =
+                reinterpret_cast<void*>(HookDeviceGetScissorRect);
+            hooked[kDeviceSetSoftwareVertexProcessingSlot] =
+                reinterpret_cast<void*>(HookDeviceSetSoftwareVertexProcessing);
+            hooked[kDeviceGetSoftwareVertexProcessingSlot] =
+                reinterpret_cast<void*>(HookDeviceGetSoftwareVertexProcessing);
             hooked[kDeviceEvictManagedResourcesSlot] =
                 reinterpret_cast<void*>(HookDeviceEvictManagedResources);
             hooked[kDeviceGetDirect3DSlot] =
