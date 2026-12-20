@@ -1013,6 +1013,8 @@ int main()
         L"General", L"CaptureShaderConstantMaxRecords", L"6", iniPath);
     WritePrivateProfileStringW(
         L"General", L"EnableShaderFallbacks", L"1", iniPath);
+    WritePrivateProfileStringW(
+        L"General", L"BypassSpecularEnableOnce", L"1", iniPath);
 
     const wchar_t* fallbackFolder = L"build\\bin\\IVLegacyFallbacks";
     if (!CreateDirectoryW(fallbackFolder, NULL) &&
@@ -1352,6 +1354,33 @@ int main()
         0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
     const HRESULT setRenderStateHr = device->SetRenderState(
         D3DRS_ALPHABLENDENABLE, TRUE);
+
+    const LONG specularCallsBeforeBypass =
+        InterlockedCompareExchange(&g_fakeSetRenderStateCalls, 0, 0);
+    const HRESULT specularBypassHr = device->SetRenderState(
+        D3DRS_SPECULARENABLE, TRUE);
+    const LONG specularCallsAfterBypass =
+        InterlockedCompareExchange(&g_fakeSetRenderStateCalls, 0, 0);
+    const HRESULT specularForwardHr = device->SetRenderState(
+        D3DRS_SPECULARENABLE, TRUE);
+    const LONG specularCallsAfterForward =
+        InterlockedCompareExchange(&g_fakeSetRenderStateCalls, 0, 0);
+    const HRESULT specularCachedHr = device->SetRenderState(
+        D3DRS_SPECULARENABLE, TRUE);
+    const LONG specularCallsAfterCache =
+        InterlockedCompareExchange(&g_fakeSetRenderStateCalls, 0, 0);
+    if (specularBypassHr != D3D_OK ||
+        specularCallsAfterBypass != specularCallsBeforeBypass)
+        return Fail("specular state bypass did not suppress exactly the first matching original call");
+    if (specularForwardHr != D3D_OK ||
+        specularCallsAfterForward != specularCallsBeforeBypass + 1)
+        return Fail("one-shot specular bypass incorrectly suppressed the second matching call");
+    if (specularCachedHr != D3D_OK ||
+        specularCallsAfterCache != specularCallsAfterForward)
+        return Fail("specular state cache did not observe the forwarded second call");
+    if (!WaitForLog("SET_RENDER_STATE_BYPASSED", 5000))
+        return Fail("one-shot specular bypass event was not logged");
+
     const HRESULT setTextureStageStateHr = device->SetTextureStageState(
         0, D3DTSS_COLOROP, D3DTOP_MODULATE);
 
