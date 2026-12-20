@@ -7,6 +7,7 @@
 [General]
 StrictGTAIV1040=1
 EnableSM2CompatibilityMode=0
+EnablePS30CapabilityProbe=0
 EnableSoftwareVertexProcessingRetry=0
 EnableRedundantStateCache=0
 EnableBindingCache=0
