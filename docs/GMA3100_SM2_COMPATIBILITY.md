@@ -2,7 +2,7 @@
 
 ## Target and constraints
 
-This branch targets the original 32-bit PC release, `GTAIV.exe` file version `1.0.0.0`, on Windows x86 with Intel GMA 3100 (8086:29C2). The GMA 3100 exposes Shader Model 2.0 hardware capabilities. A compatibility layer cannot add native SM3 instructions, extra shader registers, render targets, or missing hardware features.
+This branch targets the original 32-bit PC release, `GTAIV.exe` file version `1.0.4.0`, on Windows x86 with Intel GMA 3100 (8086:29C2). The GMA 3100 exposes Shader Model 2.0 hardware capabilities. A compatibility layer cannot add native SM3 instructions, extra shader registers, render targets, or missing hardware features.
 
 Rockstar's published error-code mapping distinguishes `DD3D50` (DirectX 9 video card required) from `DD3D60` (Shader Model 3.0 or higher required). When the code and displayed text disagree, capture the exact dialog and D3D9 report rather than assuming either diagnosis.
 
@@ -13,7 +13,7 @@ Rockstar's published error-code mapping distinguishes `DD3D50` (DirectX 9 video 
 - All other hardware capability fields remain the real driver values.
 - The override is applied to both `IDirect3D9::GetDeviceCaps` and `IDirect3DDevice9::GetDeviceCaps`.
 - Enabling the mode forces D3D9 telemetry and source shader-bytecode capture, including bytecode submitted to shader creation when the hardware driver rejects it.
-- The override is disabled when strict GTA IV 1.0.0.0 validation is disabled.
+- The override is disabled when strict GTA IV 1.0.4.0 validation is disabled.
 - The existing runtime fallback continues to accept only explicit source-hash mappings to validated `vs_2_0` / `ps_2_0` bytecode.
 
 ## What it does not implement
@@ -28,11 +28,11 @@ The first run is a **capture run**, not the final performance configuration. A s
 
 ## First-run configuration
 
-Back up any existing `IVLegacy.ini`. Use the 32-bit ASI only with the exact original 1.0.0.0 executable and a working ASI loader. In the game's `IVLegacy.ini`, set:
+Back up any existing `IVLegacy.ini`. Use the 32-bit ASI only with the exact original 1.0.4.0 executable and a working ASI loader. In the game's `IVLegacy.ini`, set:
 
 ```ini
 [General]
-StrictGTAIV100=1
+StrictGTAIV1040=1
 EnableSM2CompatibilityMode=1
 EnableShaderFallbacks=0
 CaptureShaderBytecode=1
