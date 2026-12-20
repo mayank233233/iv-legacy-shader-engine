@@ -1484,20 +1484,16 @@ namespace
         if (!g_drawTelemetryEnabled || !device)
             return;
 
-        void*** objectVTable = reinterpret_cast<void***>(device);
-        if (!objectVTable || !*objectVTable)
-            return;
-
-        void** vtable = *objectVTable;
-        DeviceGetRenderTargetFn getRenderTarget =
-            reinterpret_cast<DeviceGetRenderTargetFn>(
-                vtable[kDeviceGetRenderTargetSlot]);
+        // Use the saved original COM entry points, not the live hooked vtable.
+        // This function is ASI-owned telemetry; routing its own snapshot reads
+        // through the public wrappers would misclassify diagnostic queries as
+        // game-originated D3D9 calls and could pollute the first-failure trace.
+        DeviceGetRenderTargetFn getRenderTarget = g_realDeviceGetRenderTarget;
         DeviceGetDepthStencilSurfaceFn getDepthStencilSurface =
-            reinterpret_cast<DeviceGetDepthStencilSurfaceFn>(
-                vtable[kDeviceGetDepthStencilSurfaceSlot]);
+            g_realDeviceGetDepthStencilSurface;
 
         // Synthetic D3D9 test devices and unusual proxy devices may not
-        // implement these slots. Do not dereference null vtable entries.
+        // implement these slots. Do not call null original methods.
         if (getRenderTarget)
         {
             for (DWORD index = 0; index < _countof(g_renderTargetSnapshots); ++index)
@@ -1596,7 +1592,11 @@ namespace
         BOOL queryCompleted = FALSE;
         __try
         {
-            hr = device->GetViewport(&viewport);
+            // As above, keep the ASI's own observation out of the game-call
+            // trace by bypassing the vtable wrapper for this internal read.
+            hr = g_realDeviceGetViewport
+                ? g_realDeviceGetViewport(device, &viewport)
+                : D3DERR_INVALIDCALL;
             queryCompleted = TRUE;
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
