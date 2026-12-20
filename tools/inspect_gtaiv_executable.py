@@ -457,6 +457,35 @@ def _synthetic_pe32() -> bytes:
     return bytes(data)
 
 
+
+def _synthetic_delay_pe32(rva_based: bool = True) -> bytes:
+    data = bytearray(_synthetic_pe32())
+    optional = 0x98
+    delay_rva = 0x1100
+    struct.pack_into(
+        "<II", data, optional + 96 + IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT * 8,
+        delay_rva, 64
+    )
+
+    # Delay descriptor and null terminator. Exercise both documented field
+    # encodings: RVA-based descriptors and legacy VA-based descriptors.
+    image_base = 0x400000
+    def field(rva: int) -> int:
+        return rva if rva_based else image_base + rva
+
+    struct.pack_into(
+        "<IIIIIIII", data, 0x300,
+        1 if rva_based else 0,
+        field(0x1128), 0, field(0x1160), field(0x1140), 0, 0, 0
+    )
+    data[0x328:0x331] = b"d3d9.dll\\0"
+    struct.pack_into("<II", data, 0x340, 0x1180, 0)
+    struct.pack_into("<II", data, 0x360, 0x1180, 0)
+    struct.pack_into("<H", data, 0x380, 0)
+    data[0x382:0x392] = b"Direct3DCreate9\\0"
+    return bytes(data)
+
+
 def _self_test() -> None:
     pe = PE32Image(_synthetic_pe32())
     imports = pe.normal_imports()
@@ -464,6 +493,14 @@ def _self_test() -> None:
     assert imports[0]["dll"].lower() == "d3d9.dll"
     assert imports[0]["name"] == "Direct3DCreate9"
     assert imports[0]["table"] == "normal"
+
+    for rva_based in (True, False):
+        delay_pe = PE32Image(_synthetic_delay_pe32(rva_based))
+        delay_imports = delay_pe.delay_imports()
+        assert len(delay_imports) == 1
+        assert delay_imports[0]["dll"].lower() == "d3d9.dll"
+        assert delay_imports[0]["name"] == "Direct3DCreate9"
+        assert delay_imports[0]["table"] == "delay"
 
     try:
         PE32Image(b"not a PE file")
