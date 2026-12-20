@@ -1,0 +1,28 @@
+name: PS 2.0 input DCL regression
+
+on:
+  push:
+    paths:
+      - 'tools/repair_ps20_input_dcl.py'
+      - 'tests/check_ps20_input_dcl.py'
+      - '.github/workflows/ps20-input-dcl.yml'
+  pull_request:
+    paths:
+      - 'tools/repair_ps20_input_dcl.py'
+      - 'tests/check_ps20_input_dcl.py'
+      - '.github/workflows/ps20-input-dcl.yml'
+  workflow_dispatch:
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile and run DCL regression tests
+        run: |
+          python -m py_compile tools/repair_ps20_input_dcl.py tests/check_ps20_input_dcl.py
+          python tools/repair_ps20_input_dcl.py --self-test
+          python tests/check_ps20_input_dcl.py
