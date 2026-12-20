@@ -58,4 +58,14 @@ for key, value in required_profile_settings.items():
 
 require("EnablePS30CapabilityProbe=0" in example,
         "general example must keep the PS3.0 probe disabled by default")
+
+require('"CaptureMaterialStateMaxRecords", 4096, g_iniPath' in source,
+        "material-state trace limit must default to a finite value")
+require("g_materialStateLogMaxRecords > 4096" in source,
+        "material-state trace limit must be clamped")
+require("CaptureMaterialStateMaxRecords=256" in profile,
+        "probe profile must cap material-state records at 256")
+require("CaptureDrawTelemetry=1" in profile and "CaptureDrawMaxCalls=32" in profile,
+        "probe profile must enable only a bounded draw/state trace")
+
 print("PASS: opt-in PS3.0 pixel-only probe, substitution disabled, bytecode capture enabled")
