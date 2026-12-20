@@ -478,11 +478,11 @@ def _synthetic_delay_pe32(rva_based: bool = True) -> bytes:
         1 if rva_based else 0,
         field(0x1128), 0, field(0x1160), field(0x1140), 0, 0, 0
     )
-    data[0x328:0x331] = b"d3d9.dll\\0"
+    data[0x328:0x331] = b"d3d9.dll\0"
     struct.pack_into("<II", data, 0x340, 0x1180, 0)
     struct.pack_into("<II", data, 0x360, 0x1180, 0)
     struct.pack_into("<H", data, 0x380, 0)
-    data[0x382:0x392] = b"Direct3DCreate9\\0"
+    data[0x382:0x392] = b"Direct3DCreate9\0"
     return bytes(data)
 
 
