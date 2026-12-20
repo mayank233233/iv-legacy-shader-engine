@@ -51,6 +51,11 @@ required_source_markers = (
     "D3D9_GET_ADAPTER_DISPLAY_MODE",
     "D3D9_CHECK_DEVICE_TYPE",
     "D3D9_GET_DEVICE_CAPS_NATIVE",
+    "DEVICE_GET_DEVICE_CAPS_NATIVE",
+    "DEVICE_GET_DEVICE_CAPS_RETURNED",
+    "GetMainExecutableRva",
+    "_ReturnAddress()",
+    "caller_rva=0x%08lX",
     "kD3D9GetAdapterDisplayModeSlot = 8",
     "kD3D9CheckDeviceTypeSlot = 9",
     "HookD3D9GetAdapterDisplayMode",
@@ -269,6 +274,21 @@ native_log = caps_hook.find("D3D9_GET_DEVICE_CAPS_NATIVE")
 compat_override = caps_hook.find('ApplySM2CompatibilityCaps(caps, "IDirect3D9")')
 if native_log < 0 or compat_override < 0 or native_log > compat_override:
     fail("native IDirect3D9 caps must be logged before optional virtual capability changes")
+
+device_caps_start = source.find("HRESULT WINAPI HookDeviceGetDeviceCaps(")
+device_caps_end = source.find("HRESULT WINAPI HookDeviceReset(", device_caps_start)
+if device_caps_start < 0 or device_caps_end <= device_caps_start:
+    fail("could not locate the IDirect3DDevice9 capability hook")
+device_caps_hook = source[device_caps_start:device_caps_end]
+caller_capture = device_caps_hook.find("_ReturnAddress()")
+native_snapshot = device_caps_hook.find("const D3DCAPS9 nativeCaps = *caps;")
+compat_override = device_caps_hook.find('ApplySM2CompatibilityCaps(caps, "IDirect3DDevice9")')
+native_log = device_caps_hook.find("DEVICE_GET_DEVICE_CAPS_NATIVE")
+returned_log = device_caps_hook.find("DEVICE_GET_DEVICE_CAPS_RETURNED")
+if min(caller_capture, native_snapshot, compat_override, native_log, returned_log) < 0:
+    fail("device GetDeviceCaps must log caller, native caps and returned caps")
+if not (caller_capture < native_snapshot < compat_override < native_log < returned_log):
+    fail("device GetDeviceCaps must snapshot native caps before virtualization and log native before returned values")
 
 if 'extern "C" __declspec(dllexport) void InitializeASI()' not in source:
     fail("ASI must directly export the C-linkage InitializeASI entry point")
