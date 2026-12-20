@@ -41,6 +41,13 @@ namespace
         kDevicePresentSlot = 17,
         kDeviceCreateRenderTargetSlot = 28,
         kDeviceCreateDepthStencilSurfaceSlot = 29,
+        kDeviceUpdateSurfaceSlot = 30,
+        kDeviceUpdateTextureSlot = 31,
+        kDeviceGetRenderTargetDataSlot = 32,
+        kDeviceGetFrontBufferDataSlot = 33,
+        kDeviceStretchRectSlot = 34,
+        kDeviceColorFillSlot = 35,
+        kDeviceCreateOffscreenPlainSurfaceSlot = 36,
         kDeviceSetViewportSlot = 47,
         kDeviceSetRenderTargetSlot = 37,
         kDeviceGetRenderTargetSlot = 38,
@@ -112,8 +119,10 @@ namespace
     volatile LONG g_d3d9ApiFailureCount = 0;
     volatile LONG g_d3d9FirstApiFailureLogged = 0;
     volatile LONG g_sceneApiLogCount = 0;
+    volatile LONG g_resourceTransferLogCount = 0;
     static const LONG kSetRenderStateTraceMaxRecords = 64;
     static const LONG kSceneApiTraceMaxRecords = 256;
+    static const LONG kResourceTransferTraceMaxRecords = 256;
     volatile LONG g_specularEnableBypassUsed = 0;
     BOOL g_specularEnableBypassOnceEnabled = FALSE;
     DWORD g_materialStateLogMaxRecords = 4096;
@@ -259,6 +268,22 @@ namespace
     typedef HRESULT (WINAPI* DeviceEndSceneFn)(IDirect3DDevice9*);
     typedef HRESULT (WINAPI* DeviceClearFn)(
         IDirect3DDevice9*, DWORD, const D3DRECT*, DWORD, D3DCOLOR, float, DWORD);
+    typedef HRESULT (WINAPI* DeviceUpdateSurfaceFn)(
+        IDirect3DDevice9*, IDirect3DSurface9*, const RECT*, IDirect3DSurface9*, const POINT*);
+    typedef HRESULT (WINAPI* DeviceUpdateTextureFn)(
+        IDirect3DDevice9*, IDirect3DBaseTexture9*, IDirect3DBaseTexture9*);
+    typedef HRESULT (WINAPI* DeviceGetRenderTargetDataFn)(
+        IDirect3DDevice9*, IDirect3DSurface9*, IDirect3DSurface9*);
+    typedef HRESULT (WINAPI* DeviceGetFrontBufferDataFn)(
+        IDirect3DDevice9*, UINT, IDirect3DSurface9*);
+    typedef HRESULT (WINAPI* DeviceStretchRectFn)(
+        IDirect3DDevice9*, IDirect3DSurface9*, const RECT*,
+        IDirect3DSurface9*, const RECT*, D3DTEXTUREFILTERTYPE);
+    typedef HRESULT (WINAPI* DeviceColorFillFn)(
+        IDirect3DDevice9*, IDirect3DSurface9*, const RECT*, D3DCOLOR);
+    typedef HRESULT (WINAPI* DeviceCreateOffscreenPlainSurfaceFn)(
+        IDirect3DDevice9*, UINT, UINT, D3DFORMAT, D3DPOOL,
+        IDirect3DSurface9**, HANDLE*);
     typedef HRESULT (WINAPI* DeviceSetViewportFn)(
         IDirect3DDevice9*, const D3DVIEWPORT9*);
     typedef HRESULT (WINAPI* DeviceCreateRenderTargetFn)(
@@ -353,6 +378,13 @@ namespace
     DeviceBeginSceneFn g_realDeviceBeginScene = NULL;
     DeviceEndSceneFn g_realDeviceEndScene = NULL;
     DeviceClearFn g_realDeviceClear = NULL;
+    DeviceUpdateSurfaceFn g_realDeviceUpdateSurface = NULL;
+    DeviceUpdateTextureFn g_realDeviceUpdateTexture = NULL;
+    DeviceGetRenderTargetDataFn g_realDeviceGetRenderTargetData = NULL;
+    DeviceGetFrontBufferDataFn g_realDeviceGetFrontBufferData = NULL;
+    DeviceStretchRectFn g_realDeviceStretchRect = NULL;
+    DeviceColorFillFn g_realDeviceColorFill = NULL;
+    DeviceCreateOffscreenPlainSurfaceFn g_realDeviceCreateOffscreenPlainSurface = NULL;
     DeviceSetViewportFn g_realDeviceSetViewport = NULL;
     DeviceCreateRenderTargetFn g_realDeviceCreateRenderTarget = NULL;
     DeviceCreateDepthStencilSurfaceFn g_realDeviceCreateDepthStencilSurface = NULL;
@@ -2550,6 +2582,170 @@ namespace
                 sequence,
                 static_cast<unsigned long>(hr));
         }
+        return hr;
+    }
+
+
+    HRESULT WINAPI HookDeviceUpdateSurface(
+        IDirect3DDevice9* self,
+        IDirect3DSurface9* sourceSurface,
+        const RECT* sourceRect,
+        IDirect3DSurface9* destinationSurface,
+        const POINT* destinationPoint)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceUpdateSurface
+            ? g_realDeviceUpdateSurface(
+                self, sourceSurface, sourceRect, destinationSurface, destinationPoint)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_RESOURCE_TRANSFER seq=%ld api=UpdateSurface src=%p src_rect=%p "
+                "dst=%p dst_point=%p hr=0x%08lX",
+                sequence, sourceSurface, sourceRect, destinationSurface, destinationPoint,
+                static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure("IDirect3DDevice9::UpdateSurface", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceUpdateTexture(
+        IDirect3DDevice9* self,
+        IDirect3DBaseTexture9* sourceTexture,
+        IDirect3DBaseTexture9* destinationTexture)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceUpdateTexture
+            ? g_realDeviceUpdateTexture(self, sourceTexture, destinationTexture)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_RESOURCE_TRANSFER seq=%ld api=UpdateTexture src=%p dst=%p hr=0x%08lX",
+                sequence, sourceTexture, destinationTexture, static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure("IDirect3DDevice9::UpdateTexture", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetRenderTargetData(
+        IDirect3DDevice9* self,
+        IDirect3DSurface9* renderTarget,
+        IDirect3DSurface9* destinationSurface)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceGetRenderTargetData
+            ? g_realDeviceGetRenderTargetData(self, renderTarget, destinationSurface)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_RESOURCE_TRANSFER seq=%ld api=GetRenderTargetData src=%p dst=%p hr=0x%08lX",
+                sequence, renderTarget, destinationSurface, static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetRenderTargetData", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetFrontBufferData(
+        IDirect3DDevice9* self,
+        UINT swapChain,
+        IDirect3DSurface9* destinationSurface)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceGetFrontBufferData
+            ? g_realDeviceGetFrontBufferData(self, swapChain, destinationSurface)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_RESOURCE_TRANSFER seq=%ld api=GetFrontBufferData swap_chain=%u dst=%p hr=0x%08lX",
+                sequence, swapChain, destinationSurface, static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetFrontBufferData", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceStretchRect(
+        IDirect3DDevice9* self,
+        IDirect3DSurface9* sourceSurface,
+        const RECT* sourceRect,
+        IDirect3DSurface9* destinationSurface,
+        const RECT* destinationRect,
+        D3DTEXTUREFILTERTYPE filter)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceStretchRect
+            ? g_realDeviceStretchRect(
+                self, sourceSurface, sourceRect, destinationSurface, destinationRect, filter)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_RESOURCE_TRANSFER seq=%ld api=StretchRect src=%p src_rect=%p "
+                "dst=%p dst_rect=%p filter=%u hr=0x%08lX",
+                sequence, sourceSurface, sourceRect, destinationSurface, destinationRect,
+                static_cast<unsigned>(filter), static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure("IDirect3DDevice9::StretchRect", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceColorFill(
+        IDirect3DDevice9* self,
+        IDirect3DSurface9* surface,
+        const RECT* rect,
+        D3DCOLOR color)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceColorFill
+            ? g_realDeviceColorFill(self, surface, rect, color)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_RESOURCE_TRANSFER seq=%ld api=ColorFill surface=%p rect=%p "
+                "color=0x%08lX hr=0x%08lX",
+                sequence, surface, rect, static_cast<unsigned long>(color),
+                static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure("IDirect3DDevice9::ColorFill", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceCreateOffscreenPlainSurface(
+        IDirect3DDevice9* self,
+        UINT width,
+        UINT height,
+        D3DFORMAT format,
+        D3DPOOL pool,
+        IDirect3DSurface9** surface,
+        HANDLE* sharedHandle)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceCreateOffscreenPlainSurface
+            ? g_realDeviceCreateOffscreenPlainSurface(
+                self, width, height, format, pool, surface, sharedHandle)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_RESOURCE_TRANSFER seq=%ld api=CreateOffscreenPlainSurface "
+                "width=%u height=%u format=%u pool=%u surface=%p hr=0x%08lX",
+                sequence, width, height, static_cast<unsigned>(format),
+                static_cast<unsigned>(pool), surface ? *surface : NULL,
+                static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure(
+            "IDirect3DDevice9::CreateOffscreenPlainSurface", callerAddress, hr);
         return hr;
     }
 
@@ -5188,6 +5384,20 @@ namespace
             reinterpret_cast<DeviceEndSceneFn>(original[kDeviceEndSceneSlot]);
         g_realDeviceClear =
             reinterpret_cast<DeviceClearFn>(original[kDeviceClearSlot]);
+        g_realDeviceUpdateSurface =
+            reinterpret_cast<DeviceUpdateSurfaceFn>(original[kDeviceUpdateSurfaceSlot]);
+        g_realDeviceUpdateTexture =
+            reinterpret_cast<DeviceUpdateTextureFn>(original[kDeviceUpdateTextureSlot]);
+        g_realDeviceGetRenderTargetData =
+            reinterpret_cast<DeviceGetRenderTargetDataFn>(original[kDeviceGetRenderTargetDataSlot]);
+        g_realDeviceGetFrontBufferData =
+            reinterpret_cast<DeviceGetFrontBufferDataFn>(original[kDeviceGetFrontBufferDataSlot]);
+        g_realDeviceStretchRect =
+            reinterpret_cast<DeviceStretchRectFn>(original[kDeviceStretchRectSlot]);
+        g_realDeviceColorFill =
+            reinterpret_cast<DeviceColorFillFn>(original[kDeviceColorFillSlot]);
+        g_realDeviceCreateOffscreenPlainSurface =
+            reinterpret_cast<DeviceCreateOffscreenPlainSurfaceFn>(original[kDeviceCreateOffscreenPlainSurfaceSlot]);
         g_realDeviceSetViewport = reinterpret_cast<DeviceSetViewportFn>(original[kDeviceSetViewportSlot]);
         g_realDeviceCreateRenderTarget =
             reinterpret_cast<DeviceCreateRenderTargetFn>(original[kDeviceCreateRenderTargetSlot]);
@@ -5313,6 +5523,14 @@ namespace
             hooked[kDeviceBeginSceneSlot] = reinterpret_cast<void*>(HookDeviceBeginScene);
             hooked[kDeviceEndSceneSlot] = reinterpret_cast<void*>(HookDeviceEndScene);
             hooked[kDeviceClearSlot] = reinterpret_cast<void*>(HookDeviceClear);
+            hooked[kDeviceUpdateSurfaceSlot] = reinterpret_cast<void*>(HookDeviceUpdateSurface);
+            hooked[kDeviceUpdateTextureSlot] = reinterpret_cast<void*>(HookDeviceUpdateTexture);
+            hooked[kDeviceGetRenderTargetDataSlot] = reinterpret_cast<void*>(HookDeviceGetRenderTargetData);
+            hooked[kDeviceGetFrontBufferDataSlot] = reinterpret_cast<void*>(HookDeviceGetFrontBufferData);
+            hooked[kDeviceStretchRectSlot] = reinterpret_cast<void*>(HookDeviceStretchRect);
+            hooked[kDeviceColorFillSlot] = reinterpret_cast<void*>(HookDeviceColorFill);
+            hooked[kDeviceCreateOffscreenPlainSurfaceSlot] =
+                reinterpret_cast<void*>(HookDeviceCreateOffscreenPlainSurface);
             hooked[kDeviceSetViewportSlot] = reinterpret_cast<void*>(HookDeviceSetViewport);
             hooked[kDeviceSetVertexShaderSlot] = reinterpret_cast<void*>(HookDeviceSetVertexShader);
             hooked[kDeviceSetPixelShaderSlot] = reinterpret_cast<void*>(HookDeviceSetPixelShader);
