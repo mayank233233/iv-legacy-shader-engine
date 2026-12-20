@@ -15,6 +15,9 @@ def main() -> None:
 [11:59:59.9906] D3D9_CHECK_DEVICE_TYPE adapter=0 type=1 adapter_format=22 backbuffer_format=22 windowed=1 hr=0x00000000
 [11:59:59.9907] D3D9_CHECK_DEVICE_TYPE adapter=0 type=1 adapter_format=22 backbuffer_format=75 windowed=1 hr=0x8876086A
 [11:59:59.991] D3D9_GET_DEVICE_CAPS adapter=0 type=1 VS=0xFFFE0200 PS=0xFFFF0200 MaxSimTextures=2 MaxTextureStages=2 MaxRTs=1 MaxVSConst=96 VS20Temps=12 VS20DynamicFlow=0 VS20StaticFlow=1 PS20Caps=0x00000000 PS20Temps=12 PS20Slots=96 PS20DynamicFlow=0 PS20StaticFlow=0
+[11:59:59.9911] D3D9_GET_DEVICE_CAPS_NATIVE adapter=0 type=1 native_vs=0xFFFE0200 native_ps=0xFFFF0200 MaxSimTextures=2 MaxTextureStages=2 MaxRTs=1 MaxVSConst=96 VS20Temps=12 VS20DynamicFlow=0 VS20StaticFlow=1 PS20Caps=0x00000000 PS20Temps=12 PS20Slots=96 PS20DynamicFlow=0 PS20StaticFlow=0
+[11:59:59.9912] DEVICE_GET_DEVICE_CAPS_NATIVE hr=0x00000000 caller=0x00C65EAD caller_rva=0x00005EAD native_vs=0xFFFE0200 native_ps=0xFFFF0200 native_devcaps=0x00000000 native_hw_tnl=0 native_ps20_caps=0x00000000 native_ps20_temps=12 native_ps20_slots=96
+[11:59:59.9913] DEVICE_GET_DEVICE_CAPS_RETURNED hr=0x00000000 caller=0x00C65EAD caller_rva=0x00005EAD returned_vs=0xFFFE0300 returned_ps=0xFFFF0300 returned_devcaps=0x00000000 returned_hw_tnl=0 returned_ps20_caps=0x00000000 returned_ps20_temps=12 returned_ps20_slots=96
 [11:59:59.992] D3D9_CHECK_DEVICE_FORMAT adapter=0 type=1 adapter_format=22 usage=0x00000001 resource_type=3 check_format=21 hr=0x00000000
 [11:59:59.993] D3D9_CHECK_DEVICE_FORMAT adapter=0 type=1 adapter_format=22 usage=0x00000001 resource_type=3 check_format=75 hr=0x8876086A
 [11:59:59.994] D3D9_CHECK_DEPTH_MATCH adapter=0 type=1 adapter_format=22 render_format=21 depth_format=75 hr=0x00000000
@@ -108,6 +111,19 @@ def main() -> None:
     assert report["device_capability_snapshots"][0]["vertex_shader"]["profile"] == "vs_2_0"
     assert report["device_capability_snapshots"][0]["pixel_shader"]["profile"] == "ps_2_0"
     assert report["device_capability_snapshots"][0]["max_simultaneous_render_targets"] == 1
+    native_d3d9_caps = report["device_capability_snapshots"][1]
+    assert native_d3d9_caps["source"] == "d3d9_adapter_query"
+    assert native_d3d9_caps["stage"] == "native"
+    assert native_d3d9_caps["pixel_shader"]["profile"] == "ps_2_0"
+    native_device_caps = report["device_capability_snapshots"][2]
+    assert native_device_caps["stage"] == "native"
+    assert native_device_caps["caller_va"] == 0x00C65EAD
+    assert native_device_caps["caller_rva"] == 0x00005EAD
+    assert native_device_caps["pixel_shader"]["profile"] == "ps_2_0"
+    returned_device_caps = report["device_capability_snapshots"][3]
+    assert returned_device_caps["stage"] == "caller_visible"
+    assert returned_device_caps["pixel_shader"]["profile"] == "ps_3_0"
+    assert returned_device_caps["caller_rva"] == 0x00005EAD
     assert report["device_format_checks"]["count"] == 2
     assert report["device_format_checks"]["supported_count"] == 1
     assert report["device_format_checks"]["unsupported_count"] == 1
