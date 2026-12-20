@@ -233,7 +233,10 @@ required_source_markers = (
     "HookDeviceDrawIndexedPrimitiveUP",
     "SHADER_CAPTURE_ENABLED",
     "SHADER_CAPTURED",
-    "StrictGTAIV100",
+    "StrictGTAIV1040",
+    "EnableSoftwareVertexProcessingRetry",
+    "D3D9_CREATE_DEVICE_SWVP_RETRY",
+    "D3D9_CREATE_DEVICE_SWVP_RETRY_RESULT",
     "EnableD3D9Telemetry",
     "HookD3D9Import",
 
@@ -527,6 +530,12 @@ if '"EnableSM2CompatibilityMode", 0, g_iniPath' not in source:
     fail("SM2 compatibility mode must remain disabled by default")
 if "g_captureShaderBytecode = TRUE;" not in source:
     fail("SM2 compatibility mode must automatically capture the source shader bytecode")
+if "build != 4 || revision != 0" not in source or "TARGET_VERSION_GATE passed=1.0.4.0" not in source:
+    fail("runtime target gate must require GTA IV 1.0.4.0 exactly")
+if "hr == D3DERR_NOTAVAILABLE" not in source or "D3DDEVCAPS_HWTRANSFORMANDLIGHT" not in source:
+    fail("SWVP retry must be limited to unavailable HW-VP on adapters without HW T&L")
+if "D3DCREATE_PUREDEVICE" not in source:
+    fail("SWVP retry must not strip or override a pure-device request")
 
 if "/LD" not in build or "IVLegacyASI.asi" not in build or "version.lib" not in build:
     fail("ASI build script must produce a version-resource-enabled x86 DLL")
