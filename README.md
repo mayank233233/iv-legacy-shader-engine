@@ -2,15 +2,15 @@
 
 **Target:** 32-bit Windows, Direct3D 9, Shader Model `vs_2_0` / `ps_2_0`.
 
-Prototype 0.5.8-alpha combines the standalone D3D9 probe, experimental Win32/x86 telemetry ASI, restricted offline PS3/VS3-to-SM2 bytecode downlevelers, explicitly approved hash-mapped PS2/VS2 fallback hooks, and opt-in D3D9 optimisation experiments. The GMA Edition development branch adds per-draw viewport/render-target auditing plus independently gated scalar-state, resource-binding and shader-constant caches. The intended game target is the **original PC release, GTAIV.exe file version 1.0.0.0**. The ASI validates that exact version by default. The experimental SM2 compatibility mode can optionally expose virtual SM3 version fields to pass the game's shader-version gate and force source-bytecode capture, while retaining only explicitly approved hash-mapped PS2/VS2 fallbacks. This is a controlled capability shim, not hardware support: it does not translate arbitrary SM3 shaders, and unsupported shaders can still stop startup. It remains unverified in real GTA IV on Intel GMA 3100 and is not yet a playable compatibility fix.
+Prototype 0.5.8-alpha combines the standalone D3D9 probe, experimental Win32/x86 telemetry ASI, restricted offline PS3/VS3-to-SM2 bytecode downlevelers, explicitly approved hash-mapped PS2/VS2 fallback hooks, and opt-in D3D9 optimisation experiments. The GMA Edition development branch adds per-draw viewport/render-target auditing plus independently gated scalar-state, resource-binding and shader-constant caches. The intended game target is the **original PC release, GTAIV.exe file version 1.0.4.0**. The ASI validates that exact version by default. The experimental SM2 compatibility mode can optionally expose virtual SM3 version fields to pass the game's shader-version gate and force source-bytecode capture, while retaining only explicitly approved hash-mapped PS2/VS2 fallbacks. This is a controlled capability shim, not hardware support: it does not translate arbitrary SM3 shaders, and unsupported shaders can still stop startup. It remains unverified in real GTA IV on Intel GMA 3100 and is not yet a playable compatibility fix.
 
 ## Experimental SM2 compatibility mode
 
-`EnableSM2CompatibilityMode=1` is an opt-in discovery/fallback mode for the original **GTAIV.exe 1.0.0.0** target. It reports virtual VS 3.0 / PS 3.0 version fields through both D3D9 capability-query interfaces, while preserving all other real adapter caps. This only attempts to move the game's startup path far enough to submit shaders; it does not make the GPU execute SM3.
+`EnableSM2CompatibilityMode=1` is an opt-in discovery/fallback mode for the original **GTAIV.exe 1.0.4.0** target. It reports virtual VS 3.0 / PS 3.0 version fields through both D3D9 capability-query interfaces, while preserving all other real adapter caps. This only attempts to move the game's startup path far enough to submit shaders; it does not make the GPU execute SM3.
 
 When enabled, the ASI also enables D3D9 telemetry and source shader-bytecode capture. Each submitted shader is saved even when the physical driver rejects shader creation. Only a separately audited and explicitly hash-mapped VS2/PS2 replacement is accepted by the existing fallback hooks. No generic fallback is generated or installed automatically. If a source shader cannot be safely lowered, the original creation attempt remains and may fail.
 
-The mode is automatically disabled if strict GTA IV 1.0.0.0 validation is disabled. Use `docs/GMA3100_SM2_COMPATIBILITY.md` for the experimental capture workflow and `profiles/gma3100-lowest.commandline.txt` for the lowest-load launch settings.
+The mode is automatically disabled if strict GTA IV 1.0.4.0 validation is disabled. Use `docs/GMA3100_SM2_COMPATIBILITY.md` for the experimental capture workflow and `profiles/gma3100-lowest.commandline.txt` for the lowest-load launch settings.
 
 ## Project contents
 
@@ -23,7 +23,7 @@ The mode is automatically disabled if strict GTA IV 1.0.0.0 validation is disabl
 | `shaders/flat_lod_vs20.hlsl` | Position/vertex-colour transform for flat distant geometry |
 | `shaders/flat_lod_ps20.hlsl` | Texture-free vertex-colour/fog pass |
 | `src/D3D9ShaderProbe.cpp` | Standalone x86 D3D9 capability, shader-creation, draw/present and readback probe |
-| `src/IVLegacyASI.cpp` | Experimental GTA IV 1.0.0.0 x86 ASI; D3D9 telemetry/profiling, opt-in scalar-state/binding/constant caches, per-draw viewport capture and explicit hash-mapped PS2/VS2 shader fallback hooks |
+| `src/IVLegacyASI.cpp` | Experimental GTA IV 1.0.4.0 x86 ASI; D3D9 telemetry/profiling, opt-in scalar-state/binding/constant caches, per-draw viewport capture and explicit hash-mapped PS2/VS2 shader fallback hooks |
 | `build/compile_shaders.bat` | FXC compilation and assembly-listing generation for all six shaders |
 | `build/build_probe.bat` | x86 MSVC standalone-probe build |
 | `build/build_asi.bat` | x86 MSVC ASI/DLL build |
@@ -60,7 +60,7 @@ Three independent caches are disabled by default:
 - `EnableBindingCache=0`: textures, vertex streams (including offset/stride), stream-frequency dividers, index buffers, VS/PS objects, vertex declaration/FVF and viewport.
 - `EnableShaderConstantCache=0`: VS/PS float, integer and boolean register ranges.
 
-State-block APIs disable the caches because they can mutate tracked state outside the intercepted setter calls. Binding and shader-constant caches also require strict GTA IV 1.0.0.0 mode and a single-threaded, single-device path. Reset attempts and failed Presents invalidate shadow state. All three switches remain OFF unless deliberately benchmarking this branch.
+State-block APIs disable the caches because they can mutate tracked state outside the intercepted setter calls. Binding and shader-constant caches also require strict GTA IV 1.0.4.0 mode and a single-threaded, single-device path. Reset attempts and failed Presents invalidate shadow state. All three switches remain OFF unless deliberately benchmarking this branch.
 
 With `CaptureDrawTelemetry=1`, each captured draw includes its render-target/depth and viewport context. `tools/audit_gma_edition_render_path.py` uses only successful `Draw*` submissions as render-path evidence, lists failed draws separately, and fails closed on null RT0/depth pointers or incomplete descriptors. Its positive pair status confirms only depth extent coverage and matching MSAA type/quality; format compatibility remains unverified. It does not verify `CheckDepthStencilMatch`, classify the main scene target or implement redirection. The draw-time GetViewport query and detailed logging add overhead, so telemetry should be disabled for clean timing runs.
 
@@ -92,7 +92,7 @@ See [GMA Edition prototype status](docs/GMA_EDITION_PROTOTYPE.md), [optimization
 ## v0.5.6-alpha changes
 
 - Added an opt-in D3D9 state cache for repeated `SetRenderState`, `SetTextureStageState` and `SetSamplerState` calls. It skips only a consecutive setter whose last call on the same device succeeded with the identical state/value.
-- The cache is **disabled by default** (`EnableRedundantStateCache=0`). Enable it only for controlled tests with the matching GTA IV 1.0.0.0 build and retain a way to remove the ASI.
+- The cache is **disabled by default** (`EnableRedundantStateCache=0`). Enable it only for controlled tests with the matching GTA IV 1.0.4.0 build and retain a way to remove the ASI.
 - State shadows are invalidated after successful `Reset`, failed `Present` and a newly hooked device. The cache disables itself permanently for that process as soon as `CreateStateBlock`, `BeginStateBlock` or `EndStateBlock` is used, because applying a D3D9 state block would bypass the tracked setters. It also disables permanently if the tracked setters and `Present` are observed on different threads.
 - Per-window forwarded/skipped counters are logged by successful Presents. Set `StateCacheReportFrames` to control the reporting interval (1–600, default 120).
 - The Windows synthetic runtime test covers duplicate suppression, counter output, Reset invalidation and the state-block safety fallback.
@@ -148,7 +148,7 @@ After one diagnostic GTA IV run, validate the three output folders before runnin
 py -3 tools\validate_gma_capture.py IVLegacy.log IVLegacyCaptures --constants IVLegacyConstants --json gma_capture_validation.json
 ```
 
-Only `ready_for_pair_review` means the log is a non-synthetic GTA IV 1.0.0.0 session on the expected Intel PCI ID (8086:29C2), with successful D3D9 setup/draws and captured VS+PS bytecode linked to at least one successful draw. Any other status prints the blockers. This is a capture-quality gate, not a shader approval or runtime compatibility claim; it never writes fallback mappings. A manual pair audit and visual/driver validation are still required.
+Only `ready_for_pair_review` means the log is a non-synthetic GTA IV 1.0.4.0 session on the expected Intel PCI ID (8086:29C2), with successful D3D9 setup/draws and captured VS+PS bytecode linked to at least one successful draw. Any other status prints the blockers. This is a capture-quality gate, not a shader approval or runtime compatibility claim; it never writes fallback mappings. A manual pair audit and visual/driver validation are still required.
 
 Run its regression checks with:
 
@@ -241,18 +241,18 @@ This remains input-state telemetry only. It does not prove that a real GTA IV ve
 
 **The audit tool is not a general SM3 translator.** A passing structural audit is only a candidate for further validation; it does not prove visual equivalence or driver acceptance. The two captures in CI are synthetic SM2 test shaders. The audit reports zero eligible conversions for them: the pixel shader is already SM2 and the vertex shader is outside the pixel-only tool's scope.
 
-The original GTA IV 1.0.0.0 executable and GMA 3100 driver have still not been tested. The ASI does not yet replace any GTA IV shader.
+The original GTA IV 1.0.4.0 executable and GMA 3100 driver have still not been tested. The ASI does not yet replace any GTA IV shader.
 
 ## v0.4-alpha changes
 
-- Added a Win32/x86 ASI module with a strict-by-default GTAIV.exe file-version gate for the original PC 1.0.0.0 build.
+- Added a Win32/x86 ASI module with a strict-by-default GTAIV.exe file-version gate for the original PC 1.0.4.0 build.
 - Added a main-executable IAT hook for direct d3d9.dll!Direct3DCreate9 imports, then per-object IDirect3D9 and IDirect3DDevice9 vtable instrumentation.
 - Records adapter PCI identity, D3D9 capability queries, format checks, device creation, render/depth surface operations, Reset and failed Present calls.
 - Observes both shader creation and shader binding. The shader creation hooks capture SM2/SM3 bytecode only when CaptureShaderBytecode=1 is explicitly enabled in IVLegacy.ini; capture has a configurable hard file cap and is disabled by default.
 - Added an offline token-stream inventory tool for compiled/captured shader bytecode.
 - Added a synthetic 32-bit GTAIV.exe test host. Windows x86 CI passes the ASI runtime smoke test and inventories two synthetic SM2 shaders.
 
-The ASI has **not** been loaded into the actual GTA IV 1.0.0.0 executable. Its main-executable IAT assumption and load timing still need to be checked against that binary. It does not yet replace shaders or provide an SM3-to-SM2 compatibility path.
+The ASI has **not** been loaded into the actual GTA IV 1.0.4.0 executable. Its main-executable IAT assumption and load timing still need to be checked against that binary. It does not yet replace shaders or provide an SM3-to-SM2 compatibility path.
 
 ## v0.3 changes
 
@@ -334,19 +334,19 @@ All runtime captures and hardware values in CI are synthetic fake-COM test data,
 ## Known limitations
 
 - No GTA IV executable, game assets, proprietary bytecode, material definitions or render-state interfaces are included or reverse-engineered.
-- The x86 ASI is an experimental telemetry plugin for the original PC GTAIV.exe 1.0.0.0 build. It hooks only a direct d3d9.dll!Direct3DCreate9 import in the main executable; it is not a complete D3D9 proxy and does not intercept all GetProcAddress, delay-load, or secondary-module paths. The actual GTA IV import table has not yet been verified.
+- The x86 ASI is an experimental telemetry plugin for the original PC GTAIV.exe 1.0.4.0 build. It hooks only a direct d3d9.dll!Direct3DCreate9 import in the main executable; it is not a complete D3D9 proxy and does not intercept all GetProcAddress, delay-load, or secondary-module paths. The actual GTA IV import table has not yet been verified.
 - No SM3-to-SM2 replacement is integrated into the ASI, no complete shader-family library exists, and no working reduced renderer exists. The offline downlevel tool supports only a restricted pixel-shader subset and must not be treated as a general translator.
 - No exact reference-image comparison, shader correctness oracle, frame-time benchmark, performance tuning or device-loss/reset handling exists.
 - The patterned texture and non-identity matrix cases exercise more paths than v0.2 but do not independently prove every UV, matrix or normal-transform result.
 - Hardware VP may be unavailable or rejected by the driver. The software-VP and hardware-VP results must remain separate.
 - A hosted Windows build does not emulate the target GMA 3100 driver.
-- No claim is made that GTA IV v1.0.0.0 will launch, render correctly, or achieve 30 FPS on GMA 3100.
+- No claim is made that GTA IV v1.0.4.0 will launch, render correctly, or achieve 30 FPS on GMA 3100.
 
 ## Research and next development direction
 
 The full platform and rendering analysis is in [docs/GMA3100_GTAIV_RESEARCH_AND_ARCHITECTURE.md](docs/GMA3100_GTAIV_RESEARCH_AND_ARCHITECTURE.md). It covers the GMA 3100 SM2.0 limits, GTA IV shader evidence, the GTA IV and Minecraft optimization references, the proposed game-loaded ASI/D3D9 architecture, shader fallback strategy, risks and release gates.
 
-The x86 ASI telemetry foundation passed the synthetic Windows x86 CI test. It validates the host as GTAIV.exe file version 1.0.0.0, exports and invokes InitializeASI in the synthetic test, installs a main-executable IAT hook for Direct3DCreate9, and observes adapter identity, caps, format checks, device creation, render/depth surfaces, Reset, Present failures and shader creation/binding. Opt-in draw telemetry links draw records to active shader-object addresses; bytecode capture and draw telemetry are disabled by default. The plugin does not spoof shader capabilities and does not yet inject shader replacements into GTA IV.
+The x86 ASI telemetry foundation passed the synthetic Windows x86 CI test. It validates the host as GTAIV.exe file version 1.0.4.0, exports and invokes InitializeASI in the synthetic test, installs a main-executable IAT hook for Direct3DCreate9, and observes adapter identity, caps, format checks, device creation, render/depth surfaces, Reset, Present failures and shader creation/binding. Opt-in draw telemetry links draw records to active shader-object addresses; bytecode capture and draw telemetry are disabled by default. The plugin does not spoof shader capabilities and does not yet inject shader replacements into GTA IV.
 
 For an eventual check of the **actual original executable**, the read-only inspector can be run against a local copy:
 ```bat
@@ -356,7 +356,7 @@ It reports PE architecture, file version, normal/delay imports and whether a dir
 
 Next steps:
 
-1. Verify the original GTA IV 1.0.0.0 executable's D3D9 import path and actual plugin load mechanism.
+1. Verify the original GTA IV 1.0.4.0 executable's D3D9 import path and actual plugin load mechanism.
 2. Capture actual game shader bytecode plus the device's true shader caps, render-target formats and draw/shader bindings.
 3. Map real runtime shader hashes to the public disassembly/metadata inventory and separate vertex/pixel variants.
 4. Expand the offline audit only when an instruction, register, sampler and interface rule is backed by D3D9 specification and test cases; keep unsupported features as explicit rejections.
