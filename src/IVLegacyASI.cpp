@@ -102,7 +102,10 @@ namespace
         kDeviceSetIndicesSlot = 104,
         kDeviceCreateVertexBufferSlot = 26,
         kDeviceCreateIndexBufferSlot = 27,
-        kDeviceCreateQuerySlot = 115
+        kDeviceDrawRectPatchSlot = 115,
+        kDeviceDrawTriPatchSlot = 116,
+        kDeviceDeletePatchSlot = 117,
+        kDeviceCreateQuerySlot = 118
     };
 
     HANDLE g_logFile = INVALID_HANDLE_VALUE;
