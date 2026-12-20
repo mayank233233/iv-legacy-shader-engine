@@ -264,7 +264,7 @@ The research branch now adds `EnablePS30CapabilityProbe`, disabled by default. W
 
 This is strictly a startup diagnostic. It does not implement PS3 execution on the GMA 3100. The first submitted PS3 shader may still fail in the driver's real `CreatePixelShader` call; that failure and its bytecode should now be logged/captured instead of being hidden behind the earlier capability gate.
 
-The ready-to-use profile is `profiles/gtaiv-1040-gma3100-ps30-probe.ini`. The CI artifact also includes the existing lowest-settings command-line profile. All caches, draw telemetry and frame profiling are disabled in the probe profile to avoid adding measurement overhead or changing rendering state during diagnosis.
+The ready-to-use profile is `profiles/gtaiv-1040-gma3100-ps30-probe.ini`. It enables bounded state/draw tracing (256 material-state records and 32 draw records) so the first post-gate D3D9 calls are visible. Frame profiling and all state/binding/constant caches remain disabled. This trace is diagnostic only and is not a performance measurement.
 
 ### Performance and feasibility
 
@@ -286,3 +286,7 @@ The lowest-settings command-line profile targets 640×480, minimum render/textur
 - GTA IV shader decompilation: https://github.com/robi29/GTA-IV-Shaders
 - ZolikaPatch supported-version reference: https://zolika.dev/mods/ivpatch
 - Rockstar current PC system requirements: https://support.rockstargames.com/articles/7BOteXZsOSvgaEsyzz743i/grand-theft-auto-iv-pc-system-requirements
+
+### Post-gate trace update
+
+The disassembly at RVA `0x5F0D` shows a call through `IDirect3DDevice9::SetRenderState` (vtable slot 57), with render-state value `0x1D` and value `1`. The previous probe profile left draw/material telemetry disabled, so this call could execute without an associated log entry. The probe profile now enables bounded state/draw telemetry to expose subsequent D3D9 activity without turning on the frame profiler or correctness-sensitive caches. The target-PC log supplied after the first probe ends at the returned PS 3.0 caps; it does not yet demonstrate a shader-creation call or a specific subsequent failure.
