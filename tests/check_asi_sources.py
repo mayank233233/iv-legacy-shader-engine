@@ -904,7 +904,7 @@ for marker in (
         fail(f"state readback logger is missing {marker}")
 for hook_name in state_readback_hooks:
     start = source.find(f"HRESULT WINAPI {hook_name}(")
-    end = source.find("\\n    }\\n", start)
+    end = source.find("\n    }\n", start)
     if start < 0 or end < 0 or "LogStateReadbackEvent(callerAddress," not in source[start:end]:
         fail(f"{hook_name} must record caller VA/RVA on successful and failed reads")
 
