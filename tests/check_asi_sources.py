@@ -704,6 +704,8 @@ for marker in (
     "D3D9_API_FAILURE",
     "D3D9_API_FIRST_FAILURE",
     "caller_rva=0x%08lX",
+    "QueryPerformanceCounter(&failureQpc)",
+    "qpc_ticks=%I64d",
     "g_d3d9FirstApiFailureLogged",
 ):
     if marker not in failure_trace:
