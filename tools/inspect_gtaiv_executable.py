@@ -146,6 +146,16 @@ class PE32Image:
                 return offset
         raise PEFormatError(f"RVA 0x{rva:X} is not mapped by any section")
 
+    def section_for_rva(self, rva: int) -> str | None:
+        """Return the section name containing an RVA, or 'headers'/None."""
+        if 0 <= rva < self.size_of_headers:
+            return "headers"
+        for section in self.sections:
+            extent = max(section.virtual_size, section.raw_size)
+            if section.virtual_address <= rva < section.virtual_address + extent:
+                return section.name
+        return None
+
     def read_c_string(self, rva: int, max_length: int = 4096) -> str:
         offset = self.rva_to_offset(rva, 1)
         end = min(len(self.data), offset + max_length)
@@ -180,6 +190,7 @@ class PE32Image:
                     "hint": None,
                     "lookup_rva": lookup_rva,
                     "iat_rva": iat_entry_rva,
+                    "thunk_index": index,
                 })
             else:
                 name_offset = self.rva_to_offset(thunk, 3)
@@ -193,6 +204,7 @@ class PE32Image:
                     "ordinal": None,
                     "lookup_rva": lookup_rva,
                     "iat_rva": iat_entry_rva,
+                    "thunk_index": index,
                 })
         raise PEFormatError(
             f"thunk table at RVA 0x{names_rva:X} has no null terminator within {max_thunks} entries"
@@ -226,6 +238,11 @@ class PE32Image:
                     "dll": dll,
                     "table": "normal",
                     "descriptor_index": index,
+                    "descriptor_rva": desc_rva,
+                    "original_first_thunk_rva": oft,
+                    "first_thunk_rva": first_thunk,
+                    "lookup_table_rva": lookup_rva,
+                    "iat_table_rva": first_thunk,
                 })
                 imports.append(item)
         if not found_terminator:
@@ -264,16 +281,84 @@ class PE32Image:
             if name_rva == 0:
                 raise PEFormatError(f"delay-import descriptor {index} has no DLL name")
             dll = self.read_c_string(name_rva)
+            descriptor_rva = rva + index * 32
             for item in self._read_thunks(int_rva, iat_rva):
                 item.update({
                     "dll": dll,
                     "table": "delay",
                     "descriptor_index": index,
+                    "descriptor_rva": descriptor_rva,
+                    "first_thunk_rva": iat_rva,
+                    "lookup_table_rva": int_rva,
+                    "iat_table_rva": iat_rva,
                 })
                 imports.append(item)
         if not found_terminator:
             raise PEFormatError("delay-import descriptor table has no null terminator")
         return imports
+
+
+def build_import_mapping(pe: PE32Image, item: dict[str, Any]) -> dict[str, Any]:
+    """Describe the lookup-entry to IAT-slot mapping for one imported symbol."""
+    lookup_rva = item.get("lookup_rva")
+    iat_slot_rva = item.get("iat_rva")
+    lookup_table_rva = item.get("lookup_table_rva")
+    iat_table_rva = item.get("iat_table_rva")
+    thunk_index = item.get("thunk_index")
+
+    expected_iat_slot = (
+        iat_table_rva + thunk_index * 4
+        if iat_table_rva is not None and thunk_index is not None
+        else None
+    )
+    formula_matches = (
+        iat_slot_rva == expected_iat_slot
+        if iat_slot_rva is not None and expected_iat_slot is not None
+        else None
+    )
+
+    def hex_or_none(value: int | None) -> str | None:
+        return f"0x{value:08X}" if value is not None else None
+
+    return {
+        "dll": item["dll"],
+        "name": item.get("name"),
+        "ordinal": item.get("ordinal"),
+        "table": item["table"],
+        "descriptor_index": item.get("descriptor_index"),
+        "descriptor_rva": hex_or_none(item.get("descriptor_rva")),
+        "original_first_thunk_rva": hex_or_none(
+            item.get("original_first_thunk_rva")
+        ),
+        "first_thunk_rva": hex_or_none(item.get("first_thunk_rva")),
+        "lookup_table_rva": hex_or_none(lookup_table_rva),
+        "lookup_entry_index": thunk_index,
+        "lookup_entry_rva": hex_or_none(lookup_rva),
+        "lookup_entry_section": (
+            pe.section_for_rva(lookup_rva) if lookup_rva is not None else None
+        ),
+        "iat_table_rva": hex_or_none(iat_table_rva),
+        "iat_slot_rva": hex_or_none(iat_slot_rva),
+        "iat_slot_preferred_va": (
+            hex_or_none(pe.image_base + iat_slot_rva)
+            if iat_slot_rva is not None else None
+        ),
+        "iat_slot_section": (
+            pe.section_for_rva(iat_slot_rva)
+            if iat_slot_rva is not None else None
+        ),
+        "iat_slot_formula_expected_rva": hex_or_none(expected_iat_slot),
+        "iat_slot_formula_matches": formula_matches,
+        "mapping_status": (
+            "validated_same_descriptor_and_thunk_index"
+            if formula_matches else
+            "incomplete_or_inconsistent_mapping"
+        ),
+        "note": (
+            "Preferred VA uses the PE image base; the runtime VA may differ "
+            "if the image is relocated."
+        ),
+    }
 
 
 def get_windows_file_version(path: Path) -> tuple[str | None, str]:
@@ -358,6 +443,9 @@ def inspect_file(path: Path) -> dict[str, Any]:
         item for item in all_imports
         if item.get("name") == "GetProcAddress"
     ]
+    d3d9_import_mappings = [
+        build_import_mapping(pe, item) for item in d3d9_imports
+    ]
 
     file_version, version_status = get_windows_file_version(path)
     return {
@@ -389,10 +477,31 @@ def inspect_file(path: Path) -> dict[str, Any]:
         "normal_import_count": len(normal),
         "delay_import_count": len(delay),
         "imports_d3d9_dll": [
-            {"name": x.get("name"), "kind": x["kind"], "table": x["table"],
-             "lookup_rva": f"0x{x['lookup_rva']:08X}"}
+            {
+                "name": x.get("name"),
+                "kind": x["kind"],
+                "table": x["table"],
+                "lookup_rva": f"0x{x['lookup_rva']:08X}",
+                "iat_rva": (
+                    f"0x{x['iat_rva']:08X}" if x.get("iat_rva") is not None else None
+                ),
+                "thunk_index": x.get("thunk_index"),
+                "descriptor_rva": (
+                    f"0x{x['descriptor_rva']:08X}"
+                    if x.get("descriptor_rva") is not None else None
+                ),
+                "original_first_thunk_rva": (
+                    f"0x{x['original_first_thunk_rva']:08X}"
+                    if x.get("original_first_thunk_rva") is not None else None
+                ),
+                "first_thunk_rva": (
+                    f"0x{x['first_thunk_rva']:08X}"
+                    if x.get("first_thunk_rva") is not None else None
+                ),
+            }
             for x in d3d9_imports
         ],
+        "d3d9_import_mappings": d3d9_import_mappings,
         "direct3dcreate9_normal_or_delay_import": bool(direct_factory),
         "direct3dcreate9ex_normal_or_delay_import": bool(direct_factory_ex),
         "getprocaddress_import_present": bool(get_proc_address),
@@ -495,6 +604,20 @@ def _self_test() -> None:
     assert imports[0]["dll"].lower() == "d3d9.dll"
     assert imports[0]["name"] == "Direct3DCreate9"
     assert imports[0]["table"] == "normal"
+    assert imports[0]["descriptor_rva"] == 0x1000
+    assert imports[0]["original_first_thunk_rva"] == 0x1040
+    assert imports[0]["first_thunk_rva"] == 0x1060
+    assert imports[0]["lookup_table_rva"] == 0x1040
+    assert imports[0]["iat_table_rva"] == 0x1060
+    assert imports[0]["lookup_rva"] == 0x1040
+    assert imports[0]["iat_rva"] == 0x1060
+    assert imports[0]["thunk_index"] == 0
+    normal_mapping = build_import_mapping(pe, imports[0])
+    assert normal_mapping["iat_slot_rva"] == "0x00001060"
+    assert normal_mapping["iat_slot_preferred_va"] == "0x00401060"
+    assert normal_mapping["iat_slot_formula_matches"] is True
+    assert normal_mapping["lookup_entry_section"] == ".idata"
+    assert normal_mapping["iat_slot_section"] == ".idata"
 
     for rva_based in (True, False):
         delay_pe = PE32Image(_synthetic_delay_pe32(rva_based))
@@ -503,6 +626,15 @@ def _self_test() -> None:
         assert delay_imports[0]["dll"].lower() == "d3d9.dll"
         assert delay_imports[0]["name"] == "Direct3DCreate9"
         assert delay_imports[0]["table"] == "delay"
+        assert delay_imports[0]["descriptor_rva"] == 0x1100
+        assert delay_imports[0]["lookup_table_rva"] == 0x1180
+        assert delay_imports[0]["iat_table_rva"] == 0x1160
+        assert delay_imports[0]["lookup_rva"] == 0x1180
+        assert delay_imports[0]["iat_rva"] == 0x1160
+        assert delay_imports[0]["thunk_index"] == 0
+        delay_mapping = build_import_mapping(delay_pe, delay_imports[0])
+        assert delay_mapping["iat_slot_rva"] == "0x00001160"
+        assert delay_mapping["iat_slot_formula_matches"] is True
 
     try:
         PE32Image(b"not a PE file")
@@ -545,6 +677,7 @@ def main() -> int:
     print(f"File version: {report['file_version'] or report['file_version_status']}")
     print(f"Normal imports: {report['normal_import_count']}; delay imports: {report['delay_import_count']}")
     print(f"d3d9.dll imports: {report['imports_d3d9_dll']}")
+    print(f"d3d9 import mappings: {report['d3d9_import_mappings']}")
     print(f"Direct Direct3DCreate9 import: {report['direct3dcreate9_normal_or_delay_import']}")
     print(f"Direct Direct3DCreate9Ex import: {report['direct3dcreate9ex_normal_or_delay_import']}")
     print(f"GetProcAddress import: {report['getprocaddress_import_present']}")
