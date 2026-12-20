@@ -107,6 +107,8 @@ namespace
     volatile LONG g_materialStateLogCount = 0;
     volatile LONG g_setRenderStateTraceCount = 0;
     static const LONG kSetRenderStateTraceMaxRecords = 64;
+    volatile LONG g_specularEnableBypassUsed = 0;
+    BOOL g_specularEnableBypassOnceEnabled = FALSE;
     DWORD g_materialStateLogMaxRecords = 4096;
     volatile LONG g_textureCreateLogCount = 0;
     volatile LONG g_bufferCreateLogCount = 0;
@@ -1971,6 +1973,8 @@ namespace
                 L"General", L"EnableShaderFallbacks", L"0", g_iniPath);
             WritePrivateProfileStringW(
                 L"General", L"EnablePS30CapabilityProbe", L"0", g_iniPath);
+            WritePrivateProfileStringW(
+                L"General", L"BypassSpecularEnableOnce", L"0", g_iniPath);
             WritePrivateProfileStringW(
                 L"General", L"EnableFrameProfiler", L"0", g_iniPath);
             WritePrivateProfileStringW(
@@ -4093,6 +4097,22 @@ namespace
             }
         }
 
+        if (g_specularEnableBypassOnceEnabled &&
+            state == D3DRS_SPECULARENABLE &&
+            value == TRUE &&
+            InterlockedCompareExchange(&g_specularEnableBypassUsed, 1, 0) == 0)
+        {
+            // Diagnostic only: acknowledge this exact first call without
+            // changing the device state or recording the state as applied.
+            Log(
+                "SET_RENDER_STATE_BYPASSED seq=%ld device=%p original=%p "
+                "state=29 value=1 hr=0x00000000 original_called=0 one_shot=1",
+                traceSequence,
+                self,
+                reinterpret_cast<PVOID>(g_realDeviceSetRenderState));
+            return D3D_OK;
+        }
+
         BOOL skipped = FALSE;
         const HRESULT hr = SetRenderStateWithCache(self, state, value, &skipped);
 
@@ -5473,6 +5493,18 @@ namespace
         g_drawTelemetryEnabled =
             GetPrivateProfileIntW(
                 L"General", L"CaptureDrawTelemetry", 0, g_iniPath) != 0;
+        g_specularEnableBypassOnceEnabled =
+            GetPrivateProfileIntW(
+                L"General", L"BypassSpecularEnableOnce", 0, g_iniPath) != 0;
+        if (g_specularEnableBypassOnceEnabled)
+        {
+            // The bypass is installed through the device-vtable hook, so make
+            // sure the diagnostic path is active even if ordinary telemetry
+            // was disabled in the user's INI.
+            g_telemetryEnabled = TRUE;
+            g_drawTelemetryEnabled = TRUE;
+            Log("SPECULAR_ENABLE_BYPASS_REQUESTED state=29 value=1 one_shot=1 default=off");
+        }
         g_drawTelemetryMaxCalls = GetPrivateProfileIntW(
             L"General", L"CaptureDrawMaxCalls", 4096, g_iniPath);
         g_materialStateLogMaxRecords = GetPrivateProfileIntW(
@@ -5638,6 +5670,11 @@ namespace
             g_softwareVertexProcessingRetryEnabled = FALSE;
             Log("SOFTWARE_VERTEX_PROCESSING_RETRY_DISABLED reason=strict_version_gate_disabled");
         }
+        if (!strictVersion && g_specularEnableBypassOnceEnabled)
+        {
+            g_specularEnableBypassOnceEnabled = FALSE;
+            Log("SPECULAR_ENABLE_BYPASS_DISABLED reason=strict_version_gate_disabled");
+        }
 
         if (!strictVersion && g_sm2CompatibilityModeEnabled)
         {
@@ -5673,6 +5710,11 @@ namespace
         {
             Log("BOOTSTRAP_STOP reason=target_validation_failed");
             return 0;
+        }
+
+        if (g_specularEnableBypassOnceEnabled)
+        {
+            Log("SPECULAR_ENABLE_BYPASS_ARMED state=29 value=1 one_shot=1 strict_target=GTAIV_1.0.4.0");
         }
 
         if (!strictVersion)
