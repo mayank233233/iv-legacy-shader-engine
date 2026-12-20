@@ -21,6 +21,8 @@ namespace
     enum D3D9VTableSlot
     {
         kD3D9GetAdapterIdentifierSlot = 5,
+        kD3D9GetAdapterDisplayModeSlot = 8,
+        kD3D9CheckDeviceTypeSlot = 9,
         kD3D9CheckDeviceFormatSlot = 10,
         kD3D9CheckDepthStencilMatchSlot = 12,
         kD3D9GetDeviceCapsSlot = 14,
@@ -88,6 +90,8 @@ namespace
     volatile LONG g_captureUniqueCount = 0;
     volatile LONG g_capsLogCount = 0;
     volatile LONG g_adapterLogCount = 0;
+    volatile LONG g_adapterDisplayModeLogCount = 0;
+    volatile LONG g_deviceTypeCheckLogCount = 0;
     volatile LONG g_formatCheckLogCount = 0;
     volatile LONG g_depthMatchLogCount = 0;
     volatile LONG g_vertexShaderLogCount = 0;
@@ -214,6 +218,10 @@ namespace
     typedef IDirect3D9* (WINAPI* Direct3DCreate9Fn)(UINT);
     typedef HRESULT (WINAPI* D3D9GetAdapterIdentifierFn)(
         IDirect3D9*, UINT, DWORD, D3DADAPTER_IDENTIFIER9*);
+    typedef HRESULT (WINAPI* D3D9GetAdapterDisplayModeFn)(
+        IDirect3D9*, UINT, D3DDISPLAYMODE*);
+    typedef HRESULT (WINAPI* D3D9CheckDeviceTypeFn)(
+        IDirect3D9*, UINT, D3DDEVTYPE, D3DFORMAT, D3DFORMAT, BOOL);
     typedef HRESULT (WINAPI* D3D9CheckDeviceFormatFn)(
         IDirect3D9*, UINT, D3DDEVTYPE, D3DFORMAT, DWORD, D3DRESOURCETYPE, D3DFORMAT);
     typedef HRESULT (WINAPI* D3D9CheckDepthStencilMatchFn)(
@@ -311,6 +319,8 @@ namespace
 
     Direct3DCreate9Fn g_realDirect3DCreate9 = NULL;
     D3D9GetAdapterIdentifierFn g_realD3D9GetAdapterIdentifier = NULL;
+    D3D9GetAdapterDisplayModeFn g_realD3D9GetAdapterDisplayMode = NULL;
+    D3D9CheckDeviceTypeFn g_realD3D9CheckDeviceType = NULL;
     D3D9CheckDeviceFormatFn g_realD3D9CheckDeviceFormat = NULL;
     D3D9CheckDepthStencilMatchFn g_realD3D9CheckDepthStencilMatch = NULL;
     D3D9GetDeviceCapsFn g_realD3D9GetDeviceCaps = NULL;
@@ -1992,50 +2002,62 @@ namespace
         const HRESULT hr =
             g_realD3D9GetDeviceCaps(self, adapter, deviceType, caps);
 
+        // Record the driver's unmodified result first. The optional SM2
+        // compatibility layer may change the caller-visible caps afterward.
         if (SUCCEEDED(hr) && caps)
-            ApplySM2CompatibilityCaps(caps, "IDirect3D9");
-
-        if (SUCCEEDED(hr) && caps &&
-            InterlockedIncrement(&g_capsLogCount) <= 32)
         {
-            Log(
-                "D3D9_GET_DEVICE_CAPS adapter=%u type=%u VS=0x%08lX PS=0x%08lX "
-                "MaxSimTextures=%u MaxTextureStages=%u MaxRTs=%u MaxVSConst=%u "
-                "VS20Temps=%u VS20DynamicFlow=%u VS20StaticFlow=%u "
-                "PS20Caps=0x%08lX PS20Temps=%u PS20Slots=%u "
-                "PS20DynamicFlow=%u PS20StaticFlow=%u "
-                "DevCaps=0x%08lX HWTransformAndLight=%u "
-                "VertexProcessingCaps=0x%08lX MaxStreams=%u MaxStreamStride=%u "
-                "MaxVertexIndex=%lu MaxPrimitiveCount=%lu",
-                adapter,
-                static_cast<unsigned>(deviceType),
-                static_cast<unsigned long>(caps->VertexShaderVersion),
-                static_cast<unsigned long>(caps->PixelShaderVersion),
-                caps->MaxSimultaneousTextures,
-                caps->MaxTextureBlendStages,
-                caps->NumSimultaneousRTs,
-                caps->MaxVertexShaderConst,
-                caps->VS20Caps.NumTemps,
-                caps->VS20Caps.DynamicFlowControlDepth,
-                caps->VS20Caps.StaticFlowControlDepth,
-                static_cast<unsigned long>(caps->PS20Caps.Caps),
-                caps->PS20Caps.NumTemps,
-                caps->PS20Caps.NumInstructionSlots,
-                caps->PS20Caps.DynamicFlowControlDepth,
-                caps->PS20Caps.StaticFlowControlDepth,
-                static_cast<unsigned long>(caps->DevCaps),
-                (caps->DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT) ? 1 : 0,
-                static_cast<unsigned long>(caps->VertexProcessingCaps),
-                caps->MaxStreams,
-                caps->MaxStreamStride,
-                static_cast<unsigned long>(caps->MaxVertexIndex),
-                static_cast<unsigned long>(caps->MaxPrimitiveCount));
+            if (InterlockedIncrement(&g_capsLogCount) <= 32)
+            {
+                Log(
+                    "D3D9_GET_DEVICE_CAPS_NATIVE adapter=%u type=%u "
+                    "native_vs=0x%08lX native_ps=0x%08lX "
+                    "MaxSimTextures=%u MaxTextureStages=%u MaxRTs=%u MaxVSConst=%u "
+                    "VS20Temps=%u VS20DynamicFlow=%u VS20StaticFlow=%u "
+                    "PS20Caps=0x%08lX PS20Temps=%u PS20Slots=%u "
+                    "PS20DynamicFlow=%u PS20StaticFlow=%u "
+                    "DevCaps=0x%08lX HWTransformAndLight=%u "
+                    "VertexProcessingCaps=0x%08lX MaxStreams=%u MaxStreamStride=%u "
+                    "MaxVertexIndex=%lu MaxPrimitiveCount=%lu",
+                    adapter,
+                    static_cast<unsigned>(deviceType),
+                    static_cast<unsigned long>(caps->VertexShaderVersion),
+                    static_cast<unsigned long>(caps->PixelShaderVersion),
+                    caps->MaxSimultaneousTextures,
+                    caps->MaxTextureBlendStages,
+                    caps->NumSimultaneousRTs,
+                    caps->MaxVertexShaderConst,
+                    caps->VS20Caps.NumTemps,
+                    caps->VS20Caps.DynamicFlowControlDepth,
+                    caps->VS20Caps.StaticFlowControlDepth,
+                    static_cast<unsigned long>(caps->PS20Caps.Caps),
+                    caps->PS20Caps.NumTemps,
+                    caps->PS20Caps.NumInstructionSlots,
+                    caps->PS20Caps.DynamicFlowControlDepth,
+                    caps->PS20Caps.StaticFlowControlDepth,
+                    static_cast<unsigned long>(caps->DevCaps),
+                    (caps->DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT) ? 1 : 0,
+                    static_cast<unsigned long>(caps->VertexProcessingCaps),
+                    caps->MaxStreams,
+                    caps->MaxStreamStride,
+                    static_cast<unsigned long>(caps->MaxVertexIndex),
+                    static_cast<unsigned long>(caps->MaxPrimitiveCount));
+            }
+
+            ApplySM2CompatibilityCaps(caps, "IDirect3D9");
         }
         else if (FAILED(hr))
         {
             Log(
-                "D3D9_GET_DEVICE_CAPS_FAILED adapter=%u hr=0x%08lX",
-                adapter, static_cast<unsigned long>(hr));
+                "D3D9_GET_DEVICE_CAPS_FAILED adapter=%u type=%u hr=0x%08lX",
+                adapter, static_cast<unsigned>(deviceType),
+                static_cast<unsigned long>(hr));
+        }
+        else
+        {
+            Log(
+                "D3D9_GET_DEVICE_CAPS_NULL_OUTPUT adapter=%u type=%u hr=0x%08lX",
+                adapter, static_cast<unsigned>(deviceType),
+                static_cast<unsigned long>(hr));
         }
 
         return hr;
@@ -2074,6 +2096,67 @@ namespace
             Log(
                 "D3D9_ADAPTER_IDENTIFIER_FAILED adapter=%u hr=0x%08lX",
                 adapter, static_cast<unsigned long>(hr));
+        }
+        return hr;
+    }
+
+    HRESULT WINAPI HookD3D9GetAdapterDisplayMode(
+        IDirect3D9* self,
+        UINT adapter,
+        D3DDISPLAYMODE* mode)
+    {
+        const HRESULT hr = g_realD3D9GetAdapterDisplayMode
+            ? g_realD3D9GetAdapterDisplayMode(self, adapter, mode)
+            : D3DERR_INVALIDCALL;
+
+        if (SUCCEEDED(hr) && mode &&
+            InterlockedIncrement(&g_adapterDisplayModeLogCount) <= 64)
+        {
+            Log(
+                "D3D9_GET_ADAPTER_DISPLAY_MODE adapter=%u width=%u height=%u "
+                "refresh=%u format=%u hr=0x%08lX",
+                adapter, mode->Width, mode->Height, mode->RefreshRate,
+                static_cast<unsigned>(mode->Format),
+                static_cast<unsigned long>(hr));
+        }
+        else if (FAILED(hr))
+        {
+            Log(
+                "D3D9_GET_ADAPTER_DISPLAY_MODE_FAILED adapter=%u hr=0x%08lX",
+                adapter, static_cast<unsigned long>(hr));
+        }
+        else if (!mode)
+        {
+            Log("D3D9_GET_ADAPTER_DISPLAY_MODE_NULL_OUTPUT adapter=%u hr=0x%08lX",
+                adapter, static_cast<unsigned long>(hr));
+        }
+        return hr;
+    }
+
+    HRESULT WINAPI HookD3D9CheckDeviceType(
+        IDirect3D9* self,
+        UINT adapter,
+        D3DDEVTYPE deviceType,
+        D3DFORMAT adapterFormat,
+        D3DFORMAT backBufferFormat,
+        BOOL windowed)
+    {
+        const HRESULT hr = g_realD3D9CheckDeviceType
+            ? g_realD3D9CheckDeviceType(
+                self, adapter, deviceType, adapterFormat,
+                backBufferFormat, windowed)
+            : D3DERR_INVALIDCALL;
+
+        if (InterlockedIncrement(&g_deviceTypeCheckLogCount) <= 512)
+        {
+            Log(
+                "D3D9_CHECK_DEVICE_TYPE adapter=%u type=%u adapter_format=%u "
+                "backbuffer_format=%u windowed=%u hr=0x%08lX",
+                adapter, static_cast<unsigned>(deviceType),
+                static_cast<unsigned>(adapterFormat),
+                static_cast<unsigned>(backBufferFormat),
+                windowed ? 1 : 0,
+                static_cast<unsigned long>(hr));
         }
         return hr;
     }
@@ -5017,6 +5100,10 @@ namespace
         CopyMemory(hooked, original, sizeof(void*) * kD3D9InterfaceSlots);
         g_realD3D9GetAdapterIdentifier =
             reinterpret_cast<D3D9GetAdapterIdentifierFn>(original[kD3D9GetAdapterIdentifierSlot]);
+        g_realD3D9GetAdapterDisplayMode =
+            reinterpret_cast<D3D9GetAdapterDisplayModeFn>(original[kD3D9GetAdapterDisplayModeSlot]);
+        g_realD3D9CheckDeviceType =
+            reinterpret_cast<D3D9CheckDeviceTypeFn>(original[kD3D9CheckDeviceTypeSlot]);
         g_realD3D9CheckDeviceFormat =
             reinterpret_cast<D3D9CheckDeviceFormatFn>(original[kD3D9CheckDeviceFormatSlot]);
         g_realD3D9CheckDepthStencilMatch =
@@ -5027,6 +5114,8 @@ namespace
             reinterpret_cast<D3D9CreateDeviceFn>(original[kD3D9CreateDeviceSlot]);
 
         hooked[kD3D9GetAdapterIdentifierSlot] = reinterpret_cast<void*>(HookD3D9GetAdapterIdentifier);
+        hooked[kD3D9GetAdapterDisplayModeSlot] = reinterpret_cast<void*>(HookD3D9GetAdapterDisplayMode);
+        hooked[kD3D9CheckDeviceTypeSlot] = reinterpret_cast<void*>(HookD3D9CheckDeviceType);
         hooked[kD3D9CheckDeviceFormatSlot] = reinterpret_cast<void*>(HookD3D9CheckDeviceFormat);
         hooked[kD3D9CheckDepthStencilMatchSlot] = reinterpret_cast<void*>(HookD3D9CheckDepthStencilMatch);
         hooked[kD3D9GetDeviceCapsSlot] = reinterpret_cast<void*>(HookD3D9GetDeviceCaps);
