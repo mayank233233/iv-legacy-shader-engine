@@ -842,7 +842,7 @@ def _self_test() -> None:
         audit_sm3_to_sm2.emit_instruction(
             ps_words,
             audit_sm3_to_sm2.OP_DCL,
-            (usage & 0xF) | ((index & 0xF) << 16),
+            audit_sm3_to_sm2.DCL_TOKEN_MARKER | (usage & 0xF) | ((index & 0xF) << 16),
             audit_sm3_to_sm2.make_register(audit_sm3_to_sm2.REG_INPUT, register, mask),
         )
 
@@ -925,7 +925,7 @@ def _self_test() -> None:
     sparse_ps_words = [audit_sm3_to_sm2.PS3_VERSION]
     sparse_ps_words.extend([
         (2 << 24) | audit_sm3_to_sm2.OP_DCL,
-        (5 | (1 << 16)),
+        (audit_sm3_to_sm2.DCL_TOKEN_MARKER | 5 | (1 << 16)),
         audit_sm3_to_sm2.make_register(audit_sm3_to_sm2.REG_INPUT, 0),
     ])
     audit_sm3_to_sm2.emit_instruction(
@@ -948,12 +948,12 @@ def _self_test() -> None:
     packed_words = [audit_sm3_to_sm2.PS3_VERSION]
     audit_sm3_to_sm2.emit_instruction(
         packed_words, audit_sm3_to_sm2.OP_DCL,
-        5 | (0 << 16),
+        audit_sm3_to_sm2.DCL_TOKEN_MARKER | 5 | (0 << 16),
         audit_sm3_to_sm2.make_register(audit_sm3_to_sm2.REG_INPUT, 0, 0x1),
     )
     audit_sm3_to_sm2.emit_instruction(
         packed_words, audit_sm3_to_sm2.OP_DCL,
-        5 | (1 << 16),
+        audit_sm3_to_sm2.DCL_TOKEN_MARKER | 5 | (1 << 16),
         audit_sm3_to_sm2.make_register(audit_sm3_to_sm2.REG_INPUT, 0, 0x2),
     )
     packed_words.append(audit_sm3_to_sm2.OP_END)
