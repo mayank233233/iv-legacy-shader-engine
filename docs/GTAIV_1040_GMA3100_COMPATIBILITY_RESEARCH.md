@@ -672,7 +672,7 @@ A second targeted wave adds 14 HRESULT-returning readback wrappers to the opt-in
 | `GetPixelShaderConstantI` | 112 |
 | `GetPixelShaderConstantB` | 114 |
 
-The wrappers save and call the original COM methods, preserve output arguments and HRESULTs, and feed failures into the shared `D3D9_API_FAILURE` tracer. They emit bounded `D3D9_STATE_READBACK` records (maximum 256 events) containing the queried state/register range and output pointer/value metadata. Constant getter records deliberately log only the start register, count and output pointer; they do not dump constant contents or change them.
+The wrappers save and call the original COM methods, preserve output arguments and HRESULTs, and feed failures into the shared `D3D9_API_FAILURE` tracer. They emit bounded `D3D9_STATE_READBACK` records (maximum 256 events) containing the queried state/register range, output pointer/value metadata, caller VA/RVA and thread ID. Successful getter callsites are now visible, not just failed calls. Constant getter records deliberately log only the start register, count and output pointer; they do not dump constant contents or change them.
 
 The earlier 76-method source inventory is therefore superseded: the current source has 90 unique wrapped methods out of Microsoft's 116 listed `IDirect3DDevice9` methods. The remaining inventory is 19 unwrapped HRESULT methods and seven unwrapped non-HRESULT methods. This count is the unique method wrapper set, not raw installation-statement occurrences; several prior hooks are installed in conditional blocks.
 
@@ -680,9 +680,10 @@ The earlier 76-method source inventory is therefore superseded: the current sour
 
 The fake D3D9 device now provides all 14 readback methods. The smoke test first verifies successful output values and object pointers, then injects `D3DERR_INVALIDCALL` into each method and checks the returned HRESULT and matching failure record.
 
-Windows x86 CI [run #50640218903](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/50640218903), commit `52739786668e06ef3d64dcb11906a5f7395281ce`, passed both the build/runtime-smoke job and the paired vertex audit. Its uploaded artifact is `17372275124`. I inspected its `IVLegacy.log` and `synthetic_draw_analysis.json`:
+Windows x86 CI [run #50640928610](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/50640928610), commit `61cd72c8e92d5627398954f50fb149e6ec567b98`, passed both the build/runtime-smoke job and the paired vertex audit. Its uploaded artifact is `17371019436`. I inspected its `IVLegacy.log` and `synthetic_draw_analysis.json`:
 - 31 total synthetic failed-HRESULT events are present, with monotonically assigned indices.
 - Indices 18–31 cover the 14 new readback failures in the table above.
+- The structured report contains 28 `d3d9_state_readback_events`: 14 successful calls and 14 injected failures. All include caller VA/RVA and thread metadata.
 - The earlier scene and resource-transfer failures remain indices 10–17.
 - The first synthetic failure is still the deliberately injected `Clear` at index 1.
 - Successful readback operations emitted `D3D9_STATE_READBACK` records before the injected failures.
