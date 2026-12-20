@@ -561,8 +561,8 @@ if "caps->PixelShaderVersion = D3DPS_VERSION(3, 0)" not in source:
     fail("SM2 mode must set only the explicit virtual pixel-shader-version field")
 if "caps->VertexShaderVersion = D3DVS_VERSION(3, 0)" not in source:
     fail("SM2 mode must set only the explicit virtual vertex-shader-version field")
-if "if (!g_sm2CompatibilityModeEnabled || !caps)" not in source:
-    fail("virtual capability reporting must remain behind the opt-in compatibility-mode gate")
+if "if (!caps)" not in source or "if (!g_sm2CompatibilityModeEnabled)" not in source:
+    fail("virtual capability reporting must remain behind its explicit opt-in compatibility-mode gate")
 if '"EnableSM2CompatibilityMode", 0, g_iniPath' not in source:
     fail("SM2 compatibility mode must remain disabled by default")
 if "g_captureShaderBytecode = TRUE;" not in source:
