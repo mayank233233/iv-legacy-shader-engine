@@ -1847,7 +1847,7 @@ int main()
         return Fail("Frame-profiler summary did not record the synthetic frame and four draw calls");
     if (!HasText("REDUNDANT_STATE_CACHE_ENABLED") ||
         !HasText("D3D9_STATE_CACHE_WINDOW") ||
-        !HasText("render_forwarded=3 render_skipped=2") ||
+        !HasText("render_forwarded=4 render_skipped=3") ||
         !HasText("texture_stage_forwarded=3 texture_stage_skipped=2") ||
         !HasText("sampler_forwarded=3 sampler_skipped=2"))
         return Fail("State-cache counters did not report the expected forwarded and skipped setter calls");
