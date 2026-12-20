@@ -671,6 +671,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "caller_va": int_field(fields, "caller", -1),
                 "caller_rva": int_field(fields, "caller_rva", -1),
                 "thread": int_field(fields, "thread", -1),
+                "qpc_ticks": int_field(fields, "qpc_ticks", -1),
                 "hr": fields.get("hr"),
                 "succeeded": (hr_value & 0x80000000) == 0 if hr_value >= 0 else None,
                 "first": fields.get("first") == "1",
@@ -687,6 +688,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "caller_va": int_field(fields, "caller", -1),
                 "caller_rva": int_field(fields, "caller_rva", -1),
                 "thread": int_field(fields, "thread", -1),
+                "qpc_ticks": int_field(fields, "qpc_ticks", -1),
                 "hr": fields.get("hr"),
                 "first_marker_log_line": line_number,
             }
