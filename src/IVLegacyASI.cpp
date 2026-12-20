@@ -1329,6 +1329,8 @@ namespace
         return hr;
     }
 
+    void TraceD3D9ApiFailure(const char* api, const void* callerAddress, HRESULT hr);
+
     HRESULT WINAPI HookDeviceCreateStateBlock(
         IDirect3DDevice9* self,
         D3DSTATEBLOCKTYPE type,
@@ -1949,7 +1951,8 @@ namespace
         const DWORD callerRva = GetMainExecutableRva(callerAddress);
         const DWORD callerVa = static_cast<DWORD>(
             reinterpret_cast<ULONG_PTR>(callerAddress));
-        const DWORD first = failureIndex == 1 ? 1U : 0U;
+        const DWORD first = InterlockedCompareExchange(
+            &g_d3d9FirstApiFailureLogged, 1, 0) == 0 ? 1U : 0U;
 
         if (failureIndex <= 256)
         {
@@ -1965,8 +1968,7 @@ namespace
                 first);
         }
 
-        if (first && InterlockedCompareExchange(
-                &g_d3d9FirstApiFailureLogged, 1, 0) == 0)
+        if (first)
         {
             Log(
                 "D3D9_API_FIRST_FAILURE api=%s caller=0x%08lX "
