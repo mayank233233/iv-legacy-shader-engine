@@ -629,7 +629,7 @@ def _self_test() -> None:
         audit_sm3_to_sm2.emit_instruction(
             ps_words,
             audit_sm3_to_sm2.OP_DCL,
-            audit_sm3_to_sm2.USAGE_COLOR,
+            audit_sm3_to_sm2.DCL_TOKEN_MARKER | audit_sm3_to_sm2.USAGE_COLOR,
             audit_sm3_to_sm2.make_register(audit_sm3_to_sm2.REG_INPUT, 0),
         )
         audit_sm3_to_sm2.emit_instruction(
