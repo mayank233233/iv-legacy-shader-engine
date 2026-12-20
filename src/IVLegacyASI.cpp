@@ -9,6 +9,9 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <intrin.h>
+
+#pragma intrinsic(_ReturnAddress)
 
 #pragma comment(lib, "version.lib")
 
@@ -89,6 +92,7 @@ namespace
     volatile LONG g_bootstrapCompleted = 0;
     volatile LONG g_captureUniqueCount = 0;
     volatile LONG g_capsLogCount = 0;
+    volatile LONG g_deviceCapsLogCount = 0;
     volatile LONG g_adapterLogCount = 0;
     volatile LONG g_adapterDisplayModeLogCount = 0;
     volatile LONG g_deviceTypeCheckLogCount = 0;
@@ -1846,6 +1850,31 @@ namespace
             nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC;
     }
 
+    DWORD GetMainExecutableRva(const void* address)
+    {
+        const HMODULE executable = GetModuleHandleW(NULL);
+        if (!address || !Is32BitPE(executable))
+            return 0xFFFFFFFFUL;
+
+        const BYTE* base = reinterpret_cast<const BYTE*>(executable);
+        const IMAGE_DOS_HEADER* dos =
+            reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        const IMAGE_NT_HEADERS32* nt =
+            reinterpret_cast<const IMAGE_NT_HEADERS32*>(base + dos->e_lfanew);
+        const ULONG_PTR caller = reinterpret_cast<ULONG_PTR>(address);
+        const ULONG_PTR imageBase = reinterpret_cast<ULONG_PTR>(base);
+
+        if (caller < imageBase)
+            return 0xFFFFFFFFUL;
+
+        const ULONG_PTR offset = caller - imageBase;
+        if (offset >= nt->OptionalHeader.SizeOfImage ||
+            offset > 0xFFFFFFFFUL)
+            return 0xFFFFFFFFUL;
+
+        return static_cast<DWORD>(offset);
+    }
+
     void OpenLogAndPaths()
     {
         DWORD length = GetModuleFileNameW(NULL, g_gamePath, MAX_PATH);
@@ -2226,33 +2255,79 @@ namespace
         if (!g_realDeviceGetDeviceCaps)
             return D3DERR_INVALIDCALL;
 
+        // _ReturnAddress is evaluated in the hook itself, so it records the
+        // instruction after GTA IV's (or another caller's) COM vtable call.
+        const void* callerAddress = _ReturnAddress();
+        const DWORD callerRva = GetMainExecutableRva(callerAddress);
         const HRESULT hr = g_realDeviceGetDeviceCaps(self, caps);
-        if (SUCCEEDED(hr) && caps)
-            ApplySM2CompatibilityCaps(caps, "IDirect3DDevice9");
+
         if (SUCCEEDED(hr) && caps)
         {
-            Log(
-                "DEVICE_GET_DEVICE_CAPS VS=0x%08lX PS=0x%08lX MaxRTs=%u "
-                "PS20Caps=0x%08lX PS20Temps=%u PS20Slots=%u "
-                "PS20DynamicFlow=%u PS20StaticFlow=%u "
-                "DevCaps=0x%08lX HWTransformAndLight=%u "
-                "VertexProcessingCaps=0x%08lX MaxStreams=%u MaxStreamStride=%u "
-                "MaxVertexIndex=%lu MaxPrimitiveCount=%lu",
-                static_cast<unsigned long>(caps->VertexShaderVersion),
-                static_cast<unsigned long>(caps->PixelShaderVersion),
-                caps->NumSimultaneousRTs,
-                static_cast<unsigned long>(caps->PS20Caps.Caps),
-                caps->PS20Caps.NumTemps,
-                caps->PS20Caps.NumInstructionSlots,
-                caps->PS20Caps.DynamicFlowControlDepth,
-                caps->PS20Caps.StaticFlowControlDepth,
-                static_cast<unsigned long>(caps->DevCaps),
-                (caps->DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT) ? 1 : 0,
-                static_cast<unsigned long>(caps->VertexProcessingCaps),
-                caps->MaxStreams,
-                caps->MaxStreamStride,
-                static_cast<unsigned long>(caps->MaxVertexIndex),
-                static_cast<unsigned long>(caps->MaxPrimitiveCount));
+            // Preserve a byte-for-byte snapshot of the driver response before
+            // the optional virtual capability layer changes caller-visible data.
+            const D3DCAPS9 nativeCaps = *caps;
+            ApplySM2CompatibilityCaps(caps, "IDirect3DDevice9");
+
+            if (InterlockedIncrement(&g_deviceCapsLogCount) <= 64)
+            {
+                Log(
+                    "DEVICE_GET_DEVICE_CAPS_NATIVE hr=0x%08lX caller=0x%08lX "
+                    "caller_rva=0x%08lX native_vs=0x%08lX native_ps=0x%08lX "
+                    "native_devcaps=0x%08lX native_hw_tnl=%u "
+                    "native_ps20_caps=0x%08lX native_ps20_temps=%u "
+                    "native_ps20_slots=%u",
+                    static_cast<unsigned long>(hr),
+                    static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
+                    static_cast<unsigned long>(callerRva),
+                    static_cast<unsigned long>(nativeCaps.VertexShaderVersion),
+                    static_cast<unsigned long>(nativeCaps.PixelShaderVersion),
+                    static_cast<unsigned long>(nativeCaps.DevCaps),
+                    (nativeCaps.DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT) ? 1 : 0,
+                    static_cast<unsigned long>(nativeCaps.PS20Caps.Caps),
+                    nativeCaps.PS20Caps.NumTemps,
+                    nativeCaps.PS20Caps.NumInstructionSlots);
+
+                Log(
+                    "DEVICE_GET_DEVICE_CAPS_RETURNED hr=0x%08lX caller=0x%08lX "
+                    "caller_rva=0x%08lX returned_vs=0x%08lX returned_ps=0x%08lX "
+                    "returned_devcaps=0x%08lX returned_hw_tnl=%u "
+                    "returned_ps20_caps=0x%08lX returned_ps20_temps=%u "
+                    "returned_ps20_slots=%u",
+                    static_cast<unsigned long>(hr),
+                    static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
+                    static_cast<unsigned long>(callerRva),
+                    static_cast<unsigned long>(caps->VertexShaderVersion),
+                    static_cast<unsigned long>(caps->PixelShaderVersion),
+                    static_cast<unsigned long>(caps->DevCaps),
+                    (caps->DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT) ? 1 : 0,
+                    static_cast<unsigned long>(caps->PS20Caps.Caps),
+                    caps->PS20Caps.NumTemps,
+                    caps->PS20Caps.NumInstructionSlots);
+            }
+        }
+        else if (FAILED(hr))
+        {
+            if (InterlockedIncrement(&g_deviceCapsLogCount) <= 64)
+            {
+                Log(
+                    "DEVICE_GET_DEVICE_CAPS_FAILED hr=0x%08lX caller=0x%08lX "
+                    "caller_rva=0x%08lX",
+                    static_cast<unsigned long>(hr),
+                    static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
+                    static_cast<unsigned long>(callerRva));
+            }
+        }
+        else
+        {
+            if (InterlockedIncrement(&g_deviceCapsLogCount) <= 64)
+            {
+                Log(
+                    "DEVICE_GET_DEVICE_CAPS_NULL_OUTPUT hr=0x%08lX caller=0x%08lX "
+                    "caller_rva=0x%08lX",
+                    static_cast<unsigned long>(hr),
+                    static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
+                    static_cast<unsigned long>(callerRva));
+            }
         }
         return hr;
     }
