@@ -631,7 +631,83 @@ if "hr == D3DERR_NOTAVAILABLE" not in source or "D3DDEVCAPS_HWTRANSFORMANDLIGHT"
 if "D3DCREATE_PUREDEVICE" not in source:
     fail("SWVP retry must not strip or override a pure-device request")
 
+
+# The PS3.0 diagnostic run must report the first observed failed HRESULT from
+# the hooked D3D9 calls, with the actual game callsite and no HRESULT rewriting.
+trace_start = source.find("void TraceD3D9ApiFailure(")
+trace_end = source.find("void OpenLogAndPaths(", trace_start)
+if trace_start < 0 or trace_end <= trace_start:
+    fail("could not locate the D3D9 HRESULT failure tracer")
+failure_trace = source[trace_start:trace_end]
+for marker in (
+    "if (!g_telemetryEnabled || SUCCEEDED(hr))",
+    "D3D9_API_FAILURE",
+    "D3D9_API_FIRST_FAILURE",
+    "caller_rva=0x%08lX",
+    "g_d3d9FirstApiFailureLogged",
+):
+    if marker not in failure_trace:
+        fail(f"D3D9 HRESULT failure tracer is missing {marker}")
+
+# Every existing IDirect3DDevice9 result hook and CreateDevice must capture
+# its caller before forwarding and report FAILED(hr) before returning hr.
+api_result_hooks = (
+    "HookDeviceCreateStateBlock", "HookDeviceBeginStateBlock",
+    "HookDeviceEndStateBlock", "HookDeviceGetDeviceCaps", "HookDeviceReset",
+    "HookDevicePresent", "HookDeviceCreateRenderTarget",
+    "HookDeviceCreateDepthStencilSurface", "HookDeviceSetDepthStencilSurface",
+    "HookDeviceSetViewport", "HookDeviceSetRenderTarget",
+    "HookDeviceCreateVertexShader", "HookDeviceCreatePixelShader",
+    "HookDeviceSetVertexShader", "HookDeviceSetPixelShader",
+    "HookDeviceCreateVertexBuffer", "HookDeviceCreateIndexBuffer",
+    "HookDeviceCreateVertexDeclaration", "HookDeviceSetVertexDeclaration",
+    "HookDeviceSetFVF", "HookDeviceSetStreamSource",
+    "HookDeviceSetStreamSourceFreq", "HookDeviceSetIndices",
+    "HookDeviceSetRenderState", "HookDeviceSetTextureStageState",
+    "HookDeviceCreateTexture", "HookDeviceCreateVolumeTexture",
+    "HookDeviceCreateCubeTexture", "HookDeviceSetTexture",
+    "HookDeviceSetSamplerState", "HookDeviceSetVertexShaderConstantF",
+    "HookDeviceSetVertexShaderConstantI", "HookDeviceSetPixelShaderConstantI",
+    "HookDeviceSetVertexShaderConstantB", "HookDeviceSetPixelShaderConstantB",
+    "HookDeviceSetPixelShaderConstantF", "HookDeviceDrawPrimitive",
+    "HookDeviceDrawIndexedPrimitive", "HookDeviceDrawPrimitiveUP",
+    "HookDeviceDrawIndexedPrimitiveUP", "HookD3D9CreateDevice",
+    "HookDeviceBeginScene", "HookDeviceEndScene", "HookDeviceClear",
+)
+for hook_name in api_result_hooks:
+    hook_start = source.find(f"HRESULT WINAPI {hook_name}(")
+    hook_body_open = source.find("\n    {", hook_start)
+    hook_body_close = source.find("\n    }\n", hook_body_open)
+    if min(hook_start, hook_body_open, hook_body_close) < 0:
+        fail(f"could not locate HRESULT hook {hook_name}")
+    hook_body = source[hook_body_open:hook_body_close]
+    caller_capture = hook_body.find("_ReturnAddress()")
+    failure_record = hook_body.find("TraceD3D9ApiFailure(")
+    final_return = hook_body.rfind("return hr;")
+    if min(caller_capture, failure_record, final_return) < 0:
+        fail(f"{hook_name} must capture its callsite and trace its returned HRESULT")
+    if not caller_capture < failure_record < final_return:
+        fail(f"{hook_name} must trace the result before returning it")
+
+# BeginScene, EndScene and Clear are separate from the existing draw wrappers.
+# Confirm the SDK slot numbers, original methods, and opt-in vtable installation.
+for marker in (
+    "kDeviceBeginSceneSlot = 41",
+    "kDeviceEndSceneSlot = 42",
+    "kDeviceClearSlot = 43",
+    "g_realDeviceBeginScene =",
+    "g_realDeviceEndScene =",
+    "g_realDeviceClear =",
+    "hooked[kDeviceBeginSceneSlot] = reinterpret_cast<void*>(HookDeviceBeginScene)",
+    "hooked[kDeviceEndSceneSlot] = reinterpret_cast<void*>(HookDeviceEndScene)",
+    "hooked[kDeviceClearSlot] = reinterpret_cast<void*>(HookDeviceClear)",
+    "D3D9_SCENE_CALL_ENTER",
+    "D3D9_SCENE_CALL_RETURN",
+):
+    if marker not in source:
+        fail(f"scene-call D3D9 instrumentation is missing {marker}")
+
 if "/LD" not in build or "IVLegacyASI.asi" not in build or "version.lib" not in build:
     fail("ASI build script must produce a version-resource-enabled x86 DLL")
 
-print("PASS: game-loaded ASI source, target gate, D3D9 telemetry, opt-in virtual SM3 caps and automatic shader capture")
+print("PASS: ASI source, post-gate HRESULT/callsite tracing, scene-call hooks, target gate and shader capture")
