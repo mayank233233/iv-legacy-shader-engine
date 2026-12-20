@@ -27,13 +27,14 @@ del /q build\out\*.vso build\out\*.pso build\out\*.asm >nul 2>nul
 echo Using FXC: "%FXC%"
 call :compile shaders\basic_vs20.hlsl VSMain vs_2_0 build\out\basic_vs20.vso build\out\basic_vs20.asm || exit /b 1
 call :compile shaders\flat_lod_vs20.hlsl VSMain vs_2_0 build\out\flat_lod_vs20.vso build\out\flat_lod_vs20.asm || exit /b 1
+call :compile shaders\color_passthrough_vs20.hlsl VSMain vs_2_0 build\out\color_passthrough_vs20.vso build\out\color_passthrough_vs20.asm || exit /b 1
 call :compile shaders\basic_ps20.hlsl PSMain ps_2_0 build\out\basic_ps20.pso build\out\basic_ps20.asm || exit /b 1
 call :compile shaders\unlit_ps20.hlsl PSMain ps_2_0 build\out\unlit_ps20.pso build\out\unlit_ps20.asm || exit /b 1
 call :compile shaders\water_ps20.hlsl PSMain ps_2_0 build\out\water_ps20.pso build\out\water_ps20.asm || exit /b 1
 call :compile shaders\flat_lod_ps20.hlsl PSMain ps_2_0 build\out\flat_lod_ps20.pso build\out\flat_lod_ps20.asm || exit /b 1
 
 echo.
-echo All six shader sources compiled. This does NOT prove that a target driver accepts or renders them.
+echo All seven shader sources compiled. This does NOT prove that a target driver accepts or renders them.
 exit /b 0
 
 :compile

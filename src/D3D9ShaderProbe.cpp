@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -475,7 +476,145 @@ static bool RunDeviceMode(IDirect3D9* d3d, HWND window, D3DPRESENT_PARAMETERS* p
     return setupOk && drawPresentPassed == totalCases;
 }
 
-int main()
+
+static std::string Fnv1a64Bytecode(const std::vector<DWORD>& words)
+{
+    const BYTE* bytes = reinterpret_cast<const BYTE*>(words.data());
+    const size_t byteCount = words.size() * sizeof(DWORD);
+    unsigned long long hash = 14695981039346656037ull;
+    for (size_t i = 0; i < byteCount; ++i) {
+        hash ^= bytes[i];
+        hash *= 1099511628211ull;
+    }
+    char output[17];
+    std::snprintf(output, sizeof(output), "%016llX", hash);
+    return output;
+}
+
+struct PixelOnlyVertex
+{
+    float x, y, z, w;
+    DWORD color;
+};
+
+static const D3DVERTEXELEMENT9 kPixelOnlyDecl[] = {
+    {0, 0,  D3DDECLTYPE_FLOAT4,   D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
+    {0, 16, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_COLOR, 0},
+    D3DDECL_END()
+};
+
+static int RunPixelOnlyProbe(IDirect3D9* d3d, HWND window,
+                             const char* pixelPath, const char* sourceHash,
+                             const char* colorVertexPath, std::ofstream& report)
+{
+    std::vector<DWORD> pixelCode;
+    if (!LoadBytecode(pixelPath, D3DPS_VERSION(2,0), pixelCode, report)) return 20;
+
+    Log(report, std::string("PIXEL_ONLY_SOURCE_HASH=") +
+        (sourceHash ? sourceHash : "UNSPECIFIED"));
+    Log(report, std::string("PIXEL_ONLY_BYTECODE_FNV1A64=") +
+        Fnv1a64Bytecode(pixelCode) +
+        " profile=ps_2_0 bytes=" + std::to_string(pixelCode.size() * sizeof(DWORD)));
+
+    std::vector<DWORD> vertexCode;
+    if (colorVertexPath &&
+        !LoadBytecode(colorVertexPath, D3DVS_VERSION(2,0), vertexCode, report)) return 21;
+
+    D3DPRESENT_PARAMETERS pp = {};
+    pp.Windowed = TRUE;
+    pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    pp.BackBufferFormat = D3DFMT_UNKNOWN;
+    pp.BackBufferWidth = 640;
+    pp.BackBufferHeight = 480;
+    pp.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+
+    IDirect3DDevice9* device = NULL;
+    HRESULT hr = d3d->CreateDevice(
+        D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
+        D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &device);
+    Log(report, std::string("PIXEL_ONLY_DEVICE_CREATE ") +
+        (SUCCEEDED(hr) ? "OK" : "FAIL") + " vp=software hr=" + Hr(hr));
+    if (FAILED(hr)) return 30;
+
+    IDirect3DPixelShader9* pixelShader = NULL;
+    hr = device->CreatePixelShader(pixelCode.data(), &pixelShader);
+    Log(report, std::string("PIXEL_ONLY_CREATE_PIXEL_SHADER ") +
+        (SUCCEEDED(hr) ? "OK" : "FAIL") + " source_hash=" +
+        (sourceHash ? sourceHash : "UNSPECIFIED") +
+        " bytecode_fnv1a64=" + Fnv1a64Bytecode(pixelCode) +
+        " hr=" + Hr(hr));
+
+    int result = SUCCEEDED(hr) ? 0 : 31;
+    IDirect3DVertexShader9* colorVertexShader = NULL;
+    IDirect3DVertexDeclaration9* declaration = NULL;
+
+    if (SUCCEEDED(hr) && colorVertexPath) {
+        hr = device->CreateVertexShader(vertexCode.data(), &colorVertexShader);
+        Log(report, std::string("PIXEL_ONLY_COLOR_VS_CREATE ") +
+            (SUCCEEDED(hr) ? "OK" : "FAIL") + " hr=" + Hr(hr));
+        if (FAILED(hr)) {
+            result = 32;
+        } else {
+            hr = device->CreateVertexDeclaration(kPixelOnlyDecl, &declaration);
+            Log(report, std::string("PIXEL_ONLY_COLOR_DECL_CREATE ") +
+                (SUCCEEDED(hr) ? "OK" : "FAIL") + " hr=" + Hr(hr));
+            if (FAILED(hr)) result = 33;
+        }
+
+        if (SUCCEEDED(hr)) {
+            const PixelOnlyVertex quad[4] = {
+                {-0.80f, -0.80f, 0.50f, 1.0f, 0xFFFF6040},
+                {-0.80f,  0.80f, 0.50f, 1.0f, 0xFF40C060},
+                { 0.80f, -0.80f, 0.50f, 1.0f, 0xFF4080FF},
+                { 0.80f,  0.80f, 0.50f, 1.0f, 0xFFFFFF40}
+            };
+            bool sceneBegun = false;
+            hr = device->Clear(0, NULL, D3DCLEAR_TARGET, kClearColor, 1.0f, 0);
+            if (SUCCEEDED(hr)) {
+                hr = device->BeginScene();
+                sceneBegun = SUCCEEDED(hr);
+            }
+            if (SUCCEEDED(hr)) hr = device->SetRenderState(D3DRS_ZENABLE, FALSE);
+            if (SUCCEEDED(hr)) hr = device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+            if (SUCCEEDED(hr)) hr = device->SetRenderState(D3DRS_LIGHTING, FALSE);
+            if (SUCCEEDED(hr)) hr = device->SetVertexDeclaration(declaration);
+            if (SUCCEEDED(hr)) hr = device->SetVertexShader(colorVertexShader);
+            if (SUCCEEDED(hr)) hr = device->SetPixelShader(pixelShader);
+            if (SUCCEEDED(hr)) hr = device->DrawPrimitiveUP(
+                D3DPT_TRIANGLESTRIP, 2, quad, sizeof(PixelOnlyVertex));
+            const HRESULT drawHr = hr;
+            const HRESULT endHr = sceneBegun ? device->EndScene() : drawHr;
+            Log(report, std::string("PIXEL_ONLY_DRAW ") +
+                (SUCCEEDED(drawHr) ? "OK" : "FAIL") + " hr=" + Hr(drawHr));
+            Log(report, std::string("PIXEL_ONLY_END_SCENE ") +
+                (SUCCEEDED(endHr) ? "OK" : "FAIL") + " hr=" + Hr(endHr));
+            if (FAILED(drawHr) || FAILED(endHr)) {
+                result = 34;
+            } else {
+                std::string pixelDetail;
+                bool pixelChanged = false;
+                const bool readback = ReadCenterPixel(
+                    device, pixelDetail, pixelChanged, report);
+                const HRESULT presentHr = device->Present(NULL, NULL, NULL, NULL);
+                Log(report, std::string("PIXEL_ONLY_PRESENT ") +
+                    (SUCCEEDED(presentHr) ? "OK" : "FAIL") +
+                    " hr=" + Hr(presentHr) +
+                    " readback_available=" + (readback ? "YES" : "NO") +
+                    " pixel_changed=" + (pixelChanged ? "YES" : "NO") +
+                    " " + pixelDetail);
+                if (FAILED(presentHr)) result = 35;
+            }
+        }
+    }
+
+    if (declaration) declaration->Release();
+    if (colorVertexShader) colorVertexShader->Release();
+    if (pixelShader) pixelShader->Release();
+    device->Release();
+    return result;
+}
+
+int main(int argc, char** argv)
 {
     std::ofstream report("D3D9ProbeReport.txt", std::ios::out | std::ios::trunc);
     if (!report) { std::cerr << "Cannot create D3D9ProbeReport.txt" << std::endl; return 2; }
@@ -562,6 +701,38 @@ int main()
         (caps.VertexShaderVersion >= D3DVS_VERSION(2,0) ? "YES" : "NO") +
         " PS2=" + (caps.PixelShaderVersion >= D3DPS_VERSION(2,0) ? "YES" : "NO") +
         " HW_TL=" + ((caps.DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT) ? "YES" : "NO"));
+
+    if (argc > 1 && std::strcmp(argv[1], "--pixel-only") == 0) {
+        if (argc < 3) {
+            Log(report, "USAGE: D3D9ShaderProbe.exe --pixel-only <ps20.pso> [--source-hash FNV1A64] [--color-vs <vs20.vso>]");
+            d3d->Release();
+            DestroyWindow(g_window);
+            UnregisterClassA(wc.lpszClassName, wc.hInstance);
+            return 2;
+        }
+        const char* sourceHash = NULL;
+        const char* colorVertexPath = NULL;
+        for (int arg = 3; arg < argc; ++arg) {
+            if (std::strcmp(argv[arg], "--source-hash") == 0 && arg + 1 < argc) {
+                sourceHash = argv[++arg];
+            } else if (std::strcmp(argv[arg], "--color-vs") == 0 && arg + 1 < argc) {
+                colorVertexPath = argv[++arg];
+            } else {
+                Log(report, std::string("ARGUMENT_ERROR unknown_or_incomplete=") + argv[arg]);
+                d3d->Release();
+                DestroyWindow(g_window);
+                UnregisterClassA(wc.lpszClassName, wc.hInstance);
+                return 2;
+            }
+        }
+        const int pixelOnlyResult = RunPixelOnlyProbe(
+            d3d, g_window, argv[2], sourceHash, colorVertexPath, report);
+        Log(report, "PIXEL_ONLY_EXIT_CODE=" + std::to_string(pixelOnlyResult));
+        d3d->Release();
+        DestroyWindow(g_window);
+        UnregisterClassA(wc.lpszClassName, wc.hInstance);
+        return pixelOnlyResult;
+    }
 
     std::vector<DWORD> basicVSCode, flatVSCode, basicPSCode, unlitPSCode, waterPSCode, flatPSCode;
     bool loaded = true;
