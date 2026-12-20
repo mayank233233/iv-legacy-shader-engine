@@ -49,6 +49,14 @@ namespace
     volatile LONG g_fakeEndSceneCalls = 0;
     volatile LONG g_fakeClearCalls = 0;
     volatile LONG g_fakeFailClear = 0;
+    volatile LONG g_fakeUpdateSurfaceCalls = 0;
+    volatile LONG g_fakeUpdateTextureCalls = 0;
+    volatile LONG g_fakeGetRenderTargetDataCalls = 0;
+    volatile LONG g_fakeGetFrontBufferDataCalls = 0;
+    volatile LONG g_fakeStretchRectCalls = 0;
+    volatile LONG g_fakeColorFillCalls = 0;
+    volatile LONG g_fakeCreateOffscreenPlainSurfaceCalls = 0;
+    volatile LONG g_fakeFailGetRenderTargetData = 0;
     volatile LONG g_fakeSetVertexFloatConstantsCalls = 0;
     volatile LONG g_fakeSetPixelFloatConstantsCalls = 0;
     volatile LONG g_fakeSetVertexIntegerConstantsCalls = 0;
@@ -433,6 +441,62 @@ namespace
         return InterlockedCompareExchange(&g_fakeFailClear, 0, 0)
             ? D3DERR_INVALIDCALL
             : D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceUpdateSurface(
+        IDirect3DDevice9*, IDirect3DSurface9*, const RECT*,
+        IDirect3DSurface9*, const POINT*)
+    {
+        InterlockedIncrement(&g_fakeUpdateSurfaceCalls);
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceUpdateTexture(
+        IDirect3DDevice9*, IDirect3DBaseTexture9*, IDirect3DBaseTexture9*)
+    {
+        InterlockedIncrement(&g_fakeUpdateTextureCalls);
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceGetRenderTargetData(
+        IDirect3DDevice9*, IDirect3DSurface9*, IDirect3DSurface9*)
+    {
+        InterlockedIncrement(&g_fakeGetRenderTargetDataCalls);
+        return InterlockedCompareExchange(&g_fakeFailGetRenderTargetData, 0, 0)
+            ? D3DERR_INVALIDCALL
+            : D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceGetFrontBufferData(
+        IDirect3DDevice9*, UINT, IDirect3DSurface9*)
+    {
+        InterlockedIncrement(&g_fakeGetFrontBufferDataCalls);
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceStretchRect(
+        IDirect3DDevice9*, IDirect3DSurface9*, const RECT*,
+        IDirect3DSurface9*, const RECT*, D3DTEXTUREFILTERTYPE)
+    {
+        InterlockedIncrement(&g_fakeStretchRectCalls);
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceColorFill(
+        IDirect3DDevice9*, IDirect3DSurface9*, const RECT*, D3DCOLOR)
+    {
+        InterlockedIncrement(&g_fakeColorFillCalls);
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceCreateOffscreenPlainSurface(
+        IDirect3DDevice9*, UINT, UINT, D3DFORMAT, D3DPOOL,
+        IDirect3DSurface9** surface, HANDLE*)
+    {
+        InterlockedIncrement(&g_fakeCreateOffscreenPlainSurfaceCalls);
+        if (surface)
+            *surface = NULL;
+        return D3D_OK;
     }
 
     HRESULT WINAPI FakeDeviceCreateRenderTarget(
@@ -858,6 +922,13 @@ namespace
         g_fakeDeviceVTable[43] = reinterpret_cast<void*>(FakeDeviceClear);
         g_fakeDeviceVTable[28] = reinterpret_cast<void*>(FakeDeviceCreateRenderTarget);
         g_fakeDeviceVTable[29] = reinterpret_cast<void*>(FakeDeviceCreateDepthStencilSurface);
+        g_fakeDeviceVTable[30] = reinterpret_cast<void*>(FakeDeviceUpdateSurface);
+        g_fakeDeviceVTable[31] = reinterpret_cast<void*>(FakeDeviceUpdateTexture);
+        g_fakeDeviceVTable[32] = reinterpret_cast<void*>(FakeDeviceGetRenderTargetData);
+        g_fakeDeviceVTable[33] = reinterpret_cast<void*>(FakeDeviceGetFrontBufferData);
+        g_fakeDeviceVTable[34] = reinterpret_cast<void*>(FakeDeviceStretchRect);
+        g_fakeDeviceVTable[35] = reinterpret_cast<void*>(FakeDeviceColorFill);
+        g_fakeDeviceVTable[36] = reinterpret_cast<void*>(FakeDeviceCreateOffscreenPlainSurface);
         g_fakeDeviceVTable[37] = reinterpret_cast<void*>(FakeDeviceSetRenderTarget);
         g_fakeDeviceVTable[47] = reinterpret_cast<void*>(FakeDeviceSetViewport);
         g_fakeDeviceVTable[48] = reinterpret_cast<void*>(FakeDeviceGetViewport);
@@ -1240,6 +1311,46 @@ int main()
         !HasText("caller_rva=0x") ||
         HasText("caller_rva=0xFFFFFFFF"))
         return Fail("first failed D3D9 API result did not include Clear, caller RVA and HRESULT");
+
+    // Cover the D3D9 surface copy/readback methods that the game may use
+    // after device creation. Inject a second controlled failure specifically
+    // in GetRenderTargetData so the general failure tracer is exercised beyond
+    // the scene trio.
+    const HRESULT updateSurfaceHr = device->UpdateSurface(NULL, NULL, NULL, NULL);
+    const HRESULT updateTextureHr = device->UpdateTexture(NULL, NULL);
+    InterlockedExchange(&g_fakeFailGetRenderTargetData, TRUE);
+    const HRESULT getRenderTargetDataHr = device->GetRenderTargetData(NULL, NULL);
+    InterlockedExchange(&g_fakeFailGetRenderTargetData, FALSE);
+    const HRESULT getFrontBufferDataHr = device->GetFrontBufferData(0, NULL);
+    const HRESULT stretchRectHr = device->StretchRect(
+        NULL, NULL, NULL, NULL, D3DTEXF_NONE);
+    const HRESULT colorFillHr = device->ColorFill(
+        NULL, NULL, D3DCOLOR_XRGB(1, 2, 3));
+    IDirect3DSurface9* offscreenSurface = NULL;
+    const HRESULT createOffscreenHr = device->CreateOffscreenPlainSurface(
+        64, 64, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &offscreenSurface, NULL);
+    if (updateSurfaceHr != D3D_OK || updateTextureHr != D3D_OK ||
+        getRenderTargetDataHr != D3DERR_INVALIDCALL ||
+        getFrontBufferDataHr != D3D_OK || stretchRectHr != D3D_OK ||
+        colorFillHr != D3D_OK || createOffscreenHr != D3D_OK ||
+        offscreenSurface != NULL ||
+        InterlockedCompareExchange(&g_fakeUpdateSurfaceCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeUpdateTextureCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeGetRenderTargetDataCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeGetFrontBufferDataCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeStretchRectCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeColorFillCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeCreateOffscreenPlainSurfaceCalls, 0, 0) != 1)
+        return Fail("surface transfer/readback hooks did not forward exactly once and preserve HRESULTs");
+    if (!HasText("api=UpdateSurface") ||
+        !HasText("api=UpdateTexture") ||
+        !HasText("api=GetRenderTargetData") ||
+        !HasText("api=GetFrontBufferData") ||
+        !HasText("api=StretchRect") ||
+        !HasText("api=ColorFill") ||
+        !HasText("api=CreateOffscreenPlainSurface") ||
+        !HasText("D3D9_API_FAILURE failure_index=2 api=IDirect3DDevice9::GetRenderTargetData"))
+        return Fail("surface-transfer trace omitted a method or its failed HRESULT");
 
     IDirect3DSurface9* renderTarget = NULL;
     const HRESULT renderTargetHr = device->CreateRenderTarget(
