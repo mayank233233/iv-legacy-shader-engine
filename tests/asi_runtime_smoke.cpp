@@ -1863,6 +1863,10 @@ int main()
         return Fail("D3D9 texture creation, binding or sampler-state hooks were not observed");
     // Two distinct indices in each group are established before the first
     // draw: ALPHABLENDENABLE + ZENABLE, and COLOROP + ALPHAOP.
+    if (!HasText("D3D9_DEVICE_HOOK_SLOT_INSTALLED") ||
+        !HasText("SET_RENDER_STATE_ENTER") ||
+        !HasText("SET_RENDER_STATE_RETURN"))
+        return Fail("SetRenderState vtable installation or entry/return telemetry was not observed");
     if (!HasText("SET_RENDER_STATE") ||
         !HasText("SET_TEXTURE_STAGE_STATE") ||
         !HasText("render_state_count=2") ||
