@@ -1,11 +1,13 @@
 ; GMA Edition test template. All performance-affecting caches default OFF.
-; Strict mode is required for the runtime optimisation caches.
-; Leave the SM2 compatibility shim disabled until the exact GTA IV 1.0.0.0
+; Strict 1.0.4.0 mode is required for the runtime optimisation caches.
+; SWVP retry is a device-creation fallback, not an SM3-to-SM2 shader translator.
+; Leave the SM2 compatibility shim disabled until the exact GTA IV 1.0.4.0
 ; executable has been verified. It reports virtual SM3 caps for shader capture
 ; and explicit PS2/VS2 fallback only; it does not add SM3 hardware support.
 [General]
-StrictGTAIV100=1
+StrictGTAIV1040=1
 EnableSM2CompatibilityMode=0
+EnableSoftwareVertexProcessingRetry=0
 EnableRedundantStateCache=0
 EnableBindingCache=0
 EnableShaderConstantCache=0
