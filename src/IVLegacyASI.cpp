@@ -214,6 +214,7 @@ namespace
     DWORD g_captureMaxFiles = 1024;
     BOOL g_shaderFallbacksEnabled = FALSE;
     BOOL g_sm2CompatibilityModeEnabled = FALSE;
+    BOOL g_pixelShader30CapabilityProbeEnabled = FALSE;
     BOOL g_softwareVertexProcessingRetryEnabled = FALSE;
     wchar_t g_shaderFallbackIniPath[MAX_PATH] = {};
     volatile LONG g_shaderFallbackAppliedCount = 0;
@@ -408,16 +409,48 @@ namespace
         OutputDebugStringA(line);
     }
 
-    // Expose a virtual SM3 profile only to reach GTA IV's shader submission
-    // path. The game is then given explicitly approved SM2 replacements.
-    // This does not add SM3 execution support to the physical GPU.
+    // The PS3.0 probe bypasses only GTA IV's reported pixel-shader gate so
+    // the runtime can reveal the first submitted shader and its real HRESULT.
+    // It never changes the physical device and never enables shader substitution.
+    // The broader SM2 compatibility mode remains a separate legacy experiment.
     void ApplySM2CompatibilityCaps(D3DCAPS9* caps, const char* source)
     {
-        if (!g_sm2CompatibilityModeEnabled || !caps)
+        if (!caps)
             return;
 
         const DWORD nativeVertexVersion = caps->VertexShaderVersion;
         const DWORD nativePixelVersion = caps->PixelShaderVersion;
+
+        if (g_pixelShader30CapabilityProbeEnabled)
+        {
+            if (nativePixelVersion < D3DPS_VERSION(3, 0))
+            {
+                caps->PixelShaderVersion = D3DPS_VERSION(3, 0);
+                Log(
+                    "PS30_CAPABILITY_PROBE_REPORTED source=%s native_vs=0x%08lX "
+                    "native_ps=0x%08lX reported_vs=0x%08lX reported_ps=0x%08lX "
+                    "shader_fallbacks=0 bytecode_capture=%u "
+                    "warning=virtual_pixel_caps_only_not_hardware_support",
+                    source ? source : "unknown",
+                    static_cast<unsigned long>(nativeVertexVersion),
+                    static_cast<unsigned long>(nativePixelVersion),
+                    static_cast<unsigned long>(caps->VertexShaderVersion),
+                    static_cast<unsigned long>(caps->PixelShaderVersion),
+                    g_captureShaderBytecode ? 1U : 0U);
+            }
+            else
+            {
+                Log(
+                    "PS30_CAPABILITY_PROBE_NO_CHANGE source=%s native_ps=0x%08lX",
+                    source ? source : "unknown",
+                    static_cast<unsigned long>(nativePixelVersion));
+            }
+            return;
+        }
+
+        if (!g_sm2CompatibilityModeEnabled)
+            return;
+
         if (nativeVertexVersion >= D3DVS_VERSION(3, 0) &&
             nativePixelVersion >= D3DPS_VERSION(3, 0))
             return;
@@ -1931,6 +1964,8 @@ namespace
                 L"General", L"CaptureShaderConstantMaxRecords", L"2048", g_iniPath);
             WritePrivateProfileStringW(
                 L"General", L"EnableShaderFallbacks", L"0", g_iniPath);
+            WritePrivateProfileStringW(
+                L"General", L"EnablePS30CapabilityProbe", L"0", g_iniPath);
             WritePrivateProfileStringW(
                 L"General", L"EnableFrameProfiler", L"0", g_iniPath);
             WritePrivateProfileStringW(
@@ -5342,10 +5377,6 @@ namespace
         g_shaderFallbacksEnabled =
             GetPrivateProfileIntW(
                 L"General", L"EnableShaderFallbacks", 0, g_iniPath) != 0;
-        if (g_shaderFallbacksEnabled)
-        {
-            Log("SHADER_FALLBACKS_ENABLED map=IVLegacyShaderFallbacks.ini");
-        }
 
         g_captureShaderBytecode =
             GetPrivateProfileIntW(
@@ -5353,14 +5384,39 @@ namespace
         g_sm2CompatibilityModeEnabled =
             GetPrivateProfileIntW(
                 L"General", L"EnableSM2CompatibilityMode", 0, g_iniPath) != 0;
-        if (g_sm2CompatibilityModeEnabled)
+        g_pixelShader30CapabilityProbeEnabled =
+            GetPrivateProfileIntW(
+                L"General", L"EnablePS30CapabilityProbe", 0, g_iniPath) != 0;
+
+        if (g_pixelShader30CapabilityProbeEnabled)
         {
+            if (g_shaderFallbacksEnabled)
+                Log("SHADER_FALLBACKS_SUPPRESSED reason=ps30_capability_probe_is_diagnostic_only");
+            if (g_sm2CompatibilityModeEnabled)
+                Log("SM2_COMPATIBILITY_MODE_SUPPRESSED reason=ps30_capability_probe_is_pixel_only");
+            g_shaderFallbacksEnabled = FALSE;
+            g_sm2CompatibilityModeEnabled = FALSE;
             g_telemetryEnabled = TRUE;
             g_captureShaderBytecode = TRUE;
             Log(
-                "SM2_COMPATIBILITY_MODE_ENABLED virtual_caps=vs_3_0,ps_3_0 "
-                "native_shader_hardware_unchanged=1 bytecode_capture=1 "
-                "requires_strict_gtaiv_1_0_4_0=1");
+                "PS30_CAPABILITY_PROBE_ENABLED pixel_shader_only=1 "
+                "vertex_shader_caps_unchanged=1 shader_fallbacks=0 "
+                "bytecode_capture=1 requires_strict_gtaiv_1_0_4_0=1");
+        }
+        else
+        {
+            if (g_shaderFallbacksEnabled)
+                Log("SHADER_FALLBACKS_ENABLED map=IVLegacyShaderFallbacks.ini");
+
+            if (g_sm2CompatibilityModeEnabled)
+            {
+                g_telemetryEnabled = TRUE;
+                g_captureShaderBytecode = TRUE;
+                Log(
+                    "SM2_COMPATIBILITY_MODE_ENABLED virtual_caps=vs_3_0,ps_3_0 "
+                    "native_shader_hardware_unchanged=1 bytecode_capture=1 "
+                    "requires_strict_gtaiv_1_0_4_0=1");
+            }
         }
         g_captureMaxFiles = GetPrivateProfileIntW(
             L"General", L"CaptureMaxFiles", 1024, g_iniPath);
