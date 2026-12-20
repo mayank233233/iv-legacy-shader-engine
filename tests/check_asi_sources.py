@@ -290,6 +290,19 @@ if "g_setRenderStateTraceCount" not in source or "kSetRenderStateTraceMaxRecords
     fail("SetRenderState diagnostic trace must have an independent 64-call budget")
 if "InterlockedIncrement(&g_setRenderStateTraceCount)" not in render_state_hook:
     fail("SetRenderState trace must not consume the shared material telemetry budget")
+bypass_marker = render_state_hook.find("SET_RENDER_STATE_BYPASSED")
+if bypass_marker < 0 or bypass_marker > render_state_forward:
+    fail("specular-enable bypass must be a distinct early return before the original call")
+if "D3DRS_SPECULARENABLE" not in render_state_hook or "value == TRUE" not in render_state_hook:
+    fail("specular-enable bypass must match only render state 29 with value TRUE")
+if "InterlockedCompareExchange(&g_specularEnableBypassUsed, 1, 0)" not in render_state_hook:
+    fail("specular-enable bypass must be atomic and one-shot")
+if "return D3D_OK;" not in render_state_hook[:render_state_forward]:
+    fail("specular-enable bypass must return D3D_OK without forwarding the matching call")
+if '"BypassSpecularEnableOnce", 0, g_iniPath' not in source or 'L"BypassSpecularEnableOnce", L"0"' not in source:
+    fail("specular-enable bypass must be opt-in and disabled by default")
+if "SPECULAR_ENABLE_BYPASS_DISABLED reason=strict_version_gate_disabled" not in source:
+    fail("specular-enable bypass must be disabled when the strict version gate is off")
 
 device_hook_start = source.find("bool HookD3D9Device(")
 device_hook_end = source.find("HRESULT WINAPI HookD3D9CreateDevice(", device_hook_start)
@@ -561,6 +574,10 @@ expected_draw_test_markers = (
     "state-block API use did not disable texture-binding suppression",
     "device->BeginStateBlock(",
     "g_fakeSetRenderStateCalls",
+    'L"General", L"BypassSpecularEnableOnce", L"1"',
+    "SET_RENDER_STATE_BYPASSED",
+    "specular state bypass did not suppress exactly the first matching original call",
+    "one-shot specular bypass incorrectly suppressed the second matching call",
     "g_fakeSetTextureStageStateCalls",
     "g_fakeSetSamplerStateCalls",
     "STATE_CACHE_DISABLED reason=state_block_api_used",
