@@ -18,6 +18,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+try:
+    from .repair_ps20_input_dcl import RepairError, repair_ps20_input_dcl
+except ImportError:  # Support direct execution as tools/audit_sm3_to_sm2.py.
+    from repair_ps20_input_dcl import RepairError, repair_ps20_input_dcl
+
 PS3_VERSION = 0xFFFF0300
 PS2_VERSION = 0xFFFF0200
 OP_END = 0xFFFF
@@ -669,6 +674,10 @@ def audit_and_lower_ps3(
         }
 
     lowered = _emit_ps2_bytecode(original_words, instructions, input_remap)
+    try:
+        lowered, input_dcl_repaired_count = repair_ps20_input_dcl(lowered)
+    except RepairError as exc:
+        return _fail(f"emitted ps_2_0 bytecode failed DCL normalization: {exc}")
     return {
         "eligible": True,
         "reasons": [],
@@ -682,6 +691,7 @@ def audit_and_lower_ps3(
             for source, target in sorted(input_remap.items())
         },
         "maximum_dependent_read_order": max_seen_dependency,
+        "input_dcl_repaired_count": input_dcl_repaired_count,
         "output_bytecode": lowered,
     }
 
@@ -932,17 +942,22 @@ def _self_test() -> None:
     lowered = audit["output_bytecode"]
     lowered_words = list(struct.unpack("<" + "I" * (len(lowered) // 4), lowered))
     assert lowered_words[0] == PS2_VERSION
-    # The first DCL input destination is now a t0 register (type 3).
-    first_dcl_dest = lowered_words[3]
+    assert audit["input_dcl_repaired_count"] == 2
+    # PS 2.0 input DCLs have exactly one operand: the remapped register.
+    assert lowered_words[1] == (1 << 24) | OP_DCL
+    first_dcl_dest = lowered_words[2]
     assert reg_type(first_dcl_dest) == REG_TEXTURE and reg_number(first_dcl_dest) == 0
-    # The second DCL input destination is now v0 (type 1).
-    second_dcl_dest = lowered_words[6]
+    assert lowered_words[3] == (1 << 24) | OP_DCL
+    second_dcl_dest = lowered_words[4]
     assert reg_type(second_dcl_dest) == REG_INPUT and reg_number(second_dcl_dest) == 0
+    # Sampler DCLs retain the declaration token and two operands.
+    assert ((lowered_words[5] >> 24) & 0xF) == 2
+    assert lowered_words[6] == (DCL_TOKEN_MARKER | (2 << 27))
     # The source reference to original v0 is remapped to t0.
-    mov_source = lowered_words[12]
+    mov_source = lowered_words[10]
     assert reg_type(mov_source) == REG_TEXTURE and reg_number(mov_source) == 0
     # The later source reference to original v1 is remapped to v0.
-    add_source = lowered_words[20]
+    add_source = lowered_words[18]
     assert reg_type(add_source) == REG_INPUT and reg_number(add_source) == 0
 
     def pack_words(*items: int) -> bytes:
@@ -1082,6 +1097,7 @@ def _self_test() -> None:
             fallback_prefix="IVLegacyFallbacks",
         )
         assert record["eligible"], record.get("reasons")
+        assert record["input_dcl_repaired_count"] == 2
         assert record["source_fnv1a64"] == fnv1a64(source)
         map_path = root / "IVLegacyShaderFallbacks.ini"
         map_path.write_text(
