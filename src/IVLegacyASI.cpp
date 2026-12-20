@@ -73,6 +73,20 @@ namespace
         kDeviceGetTextureSlot = 64,
         kDeviceGetTextureStageStateSlot = 66,
         kDeviceGetSamplerStateSlot = 68,
+        kDeviceGetRenderStateSlot = 58,
+        kDeviceGetVertexDeclarationSlot = 88,
+        kDeviceGetFVFSlot = 90,
+        kDeviceGetVertexShaderSlot = 93,
+        kDeviceGetVertexShaderConstantFSlot = 95,
+        kDeviceGetVertexShaderConstantISlot = 97,
+        kDeviceGetVertexShaderConstantBSlot = 99,
+        kDeviceGetStreamSourceSlot = 101,
+        kDeviceGetStreamSourceFreqSlot = 103,
+        kDeviceGetIndicesSlot = 105,
+        kDeviceGetPixelShaderSlot = 108,
+        kDeviceGetPixelShaderConstantFSlot = 110,
+        kDeviceGetPixelShaderConstantISlot = 112,
+        kDeviceGetPixelShaderConstantBSlot = 114,
         kDeviceSetScissorRectSlot = 75,
         kDeviceGetScissorRectSlot = 76,
         kDeviceSetSoftwareVertexProcessingSlot = 77,
@@ -146,9 +160,11 @@ namespace
     volatile LONG g_d3d9ApiFailureCount = 0;
     volatile LONG g_sceneApiLogCount = 0;
     volatile LONG g_resourceTransferLogCount = 0;
+    volatile LONG g_stateReadbackLogCount = 0;
     static const LONG kSetRenderStateTraceMaxRecords = 64;
     static const LONG kSceneApiTraceMaxRecords = 256;
     static const LONG kResourceTransferTraceMaxRecords = 256;
+    static const LONG kStateReadbackTraceMaxRecords = 256;
     volatile LONG g_specularEnableBypassUsed = 0;
     BOOL g_specularEnableBypassOnceEnabled = FALSE;
     DWORD g_materialStateLogMaxRecords = 4096;
@@ -328,6 +344,25 @@ namespace
         IDirect3DDevice9*, DWORD, D3DTEXTURESTAGESTATETYPE, DWORD*);
     typedef HRESULT (WINAPI* DeviceGetSamplerStateFn)(
         IDirect3DDevice9*, DWORD, D3DSAMPLERSTATETYPE, DWORD*);
+    typedef HRESULT (WINAPI* DeviceGetRenderStateFn)(
+        IDirect3DDevice9*, D3DRENDERSTATETYPE, DWORD*);
+    typedef HRESULT (WINAPI* DeviceGetFVFFn)(IDirect3DDevice9*, DWORD*);
+    typedef HRESULT (WINAPI* DeviceGetIndicesFn)(IDirect3DDevice9*, IDirect3DIndexBuffer9**);
+    typedef HRESULT (WINAPI* DeviceGetStreamSourceFn)(
+        IDirect3DDevice9*, UINT, IDirect3DVertexBuffer9**, UINT*, UINT*);
+    typedef HRESULT (WINAPI* DeviceGetStreamSourceFreqFn)(IDirect3DDevice9*, UINT, UINT*);
+    typedef HRESULT (WINAPI* DeviceGetVertexDeclarationFn)(
+        IDirect3DDevice9*, IDirect3DVertexDeclaration9**);
+    typedef HRESULT (WINAPI* DeviceGetVertexShaderFn)(
+        IDirect3DDevice9*, IDirect3DVertexShader9**);
+    typedef HRESULT (WINAPI* DeviceGetPixelShaderFn)(
+        IDirect3DDevice9*, IDirect3DPixelShader9**);
+    typedef HRESULT (WINAPI* DeviceGetShaderConstantFFn)(
+        IDirect3DDevice9*, UINT, float*, UINT);
+    typedef HRESULT (WINAPI* DeviceGetShaderConstantIFn)(
+        IDirect3DDevice9*, UINT, int*, UINT);
+    typedef HRESULT (WINAPI* DeviceGetShaderConstantBFn)(
+        IDirect3DDevice9*, UINT, BOOL*, UINT);
     typedef HRESULT (WINAPI* DeviceSetScissorRectFn)(IDirect3DDevice9*, const RECT*);
     typedef HRESULT (WINAPI* DeviceGetScissorRectFn)(IDirect3DDevice9*, RECT*);
     typedef HRESULT (WINAPI* DeviceSetSoftwareVertexProcessingFn)(IDirect3DDevice9*, BOOL);
@@ -463,6 +498,20 @@ namespace
     DeviceGetTextureFn g_realDeviceGetTexture = NULL;
     DeviceGetTextureStageStateFn g_realDeviceGetTextureStageState = NULL;
     DeviceGetSamplerStateFn g_realDeviceGetSamplerState = NULL;
+    DeviceGetRenderStateFn g_realDeviceGetRenderState = NULL;
+    DeviceGetFVFFn g_realDeviceGetFVF = NULL;
+    DeviceGetIndicesFn g_realDeviceGetIndices = NULL;
+    DeviceGetStreamSourceFn g_realDeviceGetStreamSource = NULL;
+    DeviceGetStreamSourceFreqFn g_realDeviceGetStreamSourceFreq = NULL;
+    DeviceGetVertexDeclarationFn g_realDeviceGetVertexDeclaration = NULL;
+    DeviceGetVertexShaderFn g_realDeviceGetVertexShader = NULL;
+    DeviceGetPixelShaderFn g_realDeviceGetPixelShader = NULL;
+    DeviceGetShaderConstantFFn g_realDeviceGetVertexShaderConstantF = NULL;
+    DeviceGetShaderConstantIFn g_realDeviceGetVertexShaderConstantI = NULL;
+    DeviceGetShaderConstantBFn g_realDeviceGetVertexShaderConstantB = NULL;
+    DeviceGetShaderConstantFFn g_realDeviceGetPixelShaderConstantF = NULL;
+    DeviceGetShaderConstantIFn g_realDeviceGetPixelShaderConstantI = NULL;
+    DeviceGetShaderConstantBFn g_realDeviceGetPixelShaderConstantB = NULL;
     DeviceSetScissorRectFn g_realDeviceSetScissorRect = NULL;
     DeviceGetScissorRectFn g_realDeviceGetScissorRect = NULL;
     DeviceSetSoftwareVertexProcessingFn g_realDeviceSetSoftwareVertexProcessing = NULL;
@@ -2831,6 +2880,234 @@ namespace
                 sequence, static_cast<unsigned long>(sampler), static_cast<unsigned>(state),
                 value, static_cast<unsigned long>(hr));
         TraceD3D9ApiFailure("IDirect3DDevice9::GetSamplerState", callerAddress, hr);
+        return hr;
+    }
+
+    // State/shader readback hooks are observational: they preserve the
+    // original output buffers and HRESULTs, and never capture constant values.
+    HRESULT WINAPI HookDeviceGetRenderState(
+        IDirect3DDevice9* self, D3DRENDERSTATETYPE state, DWORD* value)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetRenderState
+            ? g_realDeviceGetRenderState(self, state, value) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+        {
+            if (SUCCEEDED(hr) && value)
+                Log("D3D9_STATE_READBACK seq=%ld api=GetRenderState state=%u value=0x%08lX hr=0x%08lX",
+                    sequence, static_cast<unsigned>(state),
+                    static_cast<unsigned long>(*value), static_cast<unsigned long>(hr));
+            else
+                Log("D3D9_STATE_READBACK seq=%ld api=GetRenderState state=%u output=%p hr=0x%08lX",
+                    sequence, static_cast<unsigned>(state), value, static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetRenderState", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetFVF(IDirect3DDevice9* self, DWORD* fvf)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetFVF
+            ? g_realDeviceGetFVF(self, fvf) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+        {
+            if (SUCCEEDED(hr) && fvf)
+                Log("D3D9_STATE_READBACK seq=%ld api=GetFVF fvf=0x%08lX hr=0x%08lX",
+                    sequence, static_cast<unsigned long>(*fvf), static_cast<unsigned long>(hr));
+            else
+                Log("D3D9_STATE_READBACK seq=%ld api=GetFVF output=%p hr=0x%08lX",
+                    sequence, fvf, static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetFVF", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetIndices(IDirect3DDevice9* self, IDirect3DIndexBuffer9** indices)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetIndices
+            ? g_realDeviceGetIndices(self, indices) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+            Log("D3D9_STATE_READBACK seq=%ld api=GetIndices value=%p output=%p hr=0x%08lX",
+                sequence, SUCCEEDED(hr) && indices ? *indices : NULL,
+                indices, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetIndices", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetStreamSource(
+        IDirect3DDevice9* self, UINT stream, IDirect3DVertexBuffer9** data,
+        UINT* offset, UINT* stride)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetStreamSource
+            ? g_realDeviceGetStreamSource(self, stream, data, offset, stride)
+            : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+        {
+            if (SUCCEEDED(hr))
+                Log("D3D9_STATE_READBACK seq=%ld api=GetStreamSource stream=%u buffer=%p offset=%u stride=%u hr=0x%08lX",
+                    sequence, stream, data ? *data : NULL,
+                    offset ? *offset : 0, stride ? *stride : 0,
+                    static_cast<unsigned long>(hr));
+            else
+                Log("D3D9_STATE_READBACK seq=%ld api=GetStreamSource stream=%u outputs=%p/%p/%p hr=0x%08lX",
+                    sequence, stream, data, offset, stride, static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetStreamSource", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetStreamSourceFreq(
+        IDirect3DDevice9* self, UINT stream, UINT* setting)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetStreamSourceFreq
+            ? g_realDeviceGetStreamSourceFreq(self, stream, setting) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+            Log("D3D9_STATE_READBACK seq=%ld api=GetStreamSourceFreq stream=%u value=%u output=%p hr=0x%08lX",
+                sequence, stream, SUCCEEDED(hr) && setting ? *setting : 0,
+                setting, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetStreamSourceFreq", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetVertexDeclaration(
+        IDirect3DDevice9* self, IDirect3DVertexDeclaration9** declaration)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetVertexDeclaration
+            ? g_realDeviceGetVertexDeclaration(self, declaration) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+            Log("D3D9_STATE_READBACK seq=%ld api=GetVertexDeclaration value=%p output=%p hr=0x%08lX",
+                sequence, SUCCEEDED(hr) && declaration ? *declaration : NULL,
+                declaration, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetVertexDeclaration", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetVertexShader(IDirect3DDevice9* self, IDirect3DVertexShader9** shader)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetVertexShader
+            ? g_realDeviceGetVertexShader(self, shader) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+            Log("D3D9_STATE_READBACK seq=%ld api=GetVertexShader value=%p output=%p hr=0x%08lX",
+                sequence, SUCCEEDED(hr) && shader ? *shader : NULL,
+                shader, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetVertexShader", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetPixelShader(IDirect3DDevice9* self, IDirect3DPixelShader9** shader)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetPixelShader
+            ? g_realDeviceGetPixelShader(self, shader) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+            Log("D3D9_STATE_READBACK seq=%ld api=GetPixelShader value=%p output=%p hr=0x%08lX",
+                sequence, SUCCEEDED(hr) && shader ? *shader : NULL,
+                shader, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetPixelShader", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetVertexShaderConstantF(
+        IDirect3DDevice9* self, UINT startRegister, float* data, UINT registerCount)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetVertexShaderConstantF
+            ? g_realDeviceGetVertexShaderConstantF(self, startRegister, data, registerCount)
+            : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+            Log("D3D9_STATE_READBACK seq=%ld api=GetVertexShaderConstantF start=%u count=%u output=%p hr=0x%08lX",
+                sequence, startRegister, registerCount, data, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetVertexShaderConstantF", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetVertexShaderConstantI(
+        IDirect3DDevice9* self, UINT startRegister, int* data, UINT registerCount)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetVertexShaderConstantI
+            ? g_realDeviceGetVertexShaderConstantI(self, startRegister, data, registerCount)
+            : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+            Log("D3D9_STATE_READBACK seq=%ld api=GetVertexShaderConstantI start=%u count=%u output=%p hr=0x%08lX",
+                sequence, startRegister, registerCount, data, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetVertexShaderConstantI", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetVertexShaderConstantB(
+        IDirect3DDevice9* self, UINT startRegister, BOOL* data, UINT registerCount)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetVertexShaderConstantB
+            ? g_realDeviceGetVertexShaderConstantB(self, startRegister, data, registerCount)
+            : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+            Log("D3D9_STATE_READBACK seq=%ld api=GetVertexShaderConstantB start=%u count=%u output=%p hr=0x%08lX",
+                sequence, startRegister, registerCount, data, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetVertexShaderConstantB", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetPixelShaderConstantF(
+        IDirect3DDevice9* self, UINT startRegister, float* data, UINT registerCount)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetPixelShaderConstantF
+            ? g_realDeviceGetPixelShaderConstantF(self, startRegister, data, registerCount)
+            : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+            Log("D3D9_STATE_READBACK seq=%ld api=GetPixelShaderConstantF start=%u count=%u output=%p hr=0x%08lX",
+                sequence, startRegister, registerCount, data, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetPixelShaderConstantF", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetPixelShaderConstantI(
+        IDirect3DDevice9* self, UINT startRegister, int* data, UINT registerCount)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetPixelShaderConstantI
+            ? g_realDeviceGetPixelShaderConstantI(self, startRegister, data, registerCount)
+            : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+            Log("D3D9_STATE_READBACK seq=%ld api=GetPixelShaderConstantI start=%u count=%u output=%p hr=0x%08lX",
+                sequence, startRegister, registerCount, data, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetPixelShaderConstantI", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetPixelShaderConstantB(
+        IDirect3DDevice9* self, UINT startRegister, BOOL* data, UINT registerCount)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetPixelShaderConstantB
+            ? g_realDeviceGetPixelShaderConstantB(self, startRegister, data, registerCount)
+            : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
+            Log("D3D9_STATE_READBACK seq=%ld api=GetPixelShaderConstantB start=%u count=%u output=%p hr=0x%08lX",
+                sequence, startRegister, registerCount, data, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetPixelShaderConstantB", callerAddress, hr);
         return hr;
     }
 
@@ -5985,6 +6262,32 @@ namespace
             reinterpret_cast<DeviceGetTextureStageStateFn>(original[kDeviceGetTextureStageStateSlot]);
         g_realDeviceGetSamplerState =
             reinterpret_cast<DeviceGetSamplerStateFn>(original[kDeviceGetSamplerStateSlot]);
+        g_realDeviceGetRenderState =
+            reinterpret_cast<DeviceGetRenderStateFn>(original[kDeviceGetRenderStateSlot]);
+        g_realDeviceGetFVF = reinterpret_cast<DeviceGetFVFFn>(original[kDeviceGetFVFSlot]);
+        g_realDeviceGetIndices = reinterpret_cast<DeviceGetIndicesFn>(original[kDeviceGetIndicesSlot]);
+        g_realDeviceGetStreamSource =
+            reinterpret_cast<DeviceGetStreamSourceFn>(original[kDeviceGetStreamSourceSlot]);
+        g_realDeviceGetStreamSourceFreq =
+            reinterpret_cast<DeviceGetStreamSourceFreqFn>(original[kDeviceGetStreamSourceFreqSlot]);
+        g_realDeviceGetVertexDeclaration =
+            reinterpret_cast<DeviceGetVertexDeclarationFn>(original[kDeviceGetVertexDeclarationSlot]);
+        g_realDeviceGetVertexShader =
+            reinterpret_cast<DeviceGetVertexShaderFn>(original[kDeviceGetVertexShaderSlot]);
+        g_realDeviceGetPixelShader =
+            reinterpret_cast<DeviceGetPixelShaderFn>(original[kDeviceGetPixelShaderSlot]);
+        g_realDeviceGetVertexShaderConstantF =
+            reinterpret_cast<DeviceGetShaderConstantFFn>(original[kDeviceGetVertexShaderConstantFSlot]);
+        g_realDeviceGetVertexShaderConstantI =
+            reinterpret_cast<DeviceGetShaderConstantIFn>(original[kDeviceGetVertexShaderConstantISlot]);
+        g_realDeviceGetVertexShaderConstantB =
+            reinterpret_cast<DeviceGetShaderConstantBFn>(original[kDeviceGetVertexShaderConstantBSlot]);
+        g_realDeviceGetPixelShaderConstantF =
+            reinterpret_cast<DeviceGetShaderConstantFFn>(original[kDeviceGetPixelShaderConstantFSlot]);
+        g_realDeviceGetPixelShaderConstantI =
+            reinterpret_cast<DeviceGetShaderConstantIFn>(original[kDeviceGetPixelShaderConstantISlot]);
+        g_realDeviceGetPixelShaderConstantB =
+            reinterpret_cast<DeviceGetShaderConstantBFn>(original[kDeviceGetPixelShaderConstantBSlot]);
         g_realDeviceSetScissorRect =
             reinterpret_cast<DeviceSetScissorRectFn>(original[kDeviceSetScissorRectSlot]);
         g_realDeviceGetScissorRect =
@@ -6147,6 +6450,32 @@ namespace
                 reinterpret_cast<void*>(HookDeviceGetTextureStageState);
             hooked[kDeviceGetSamplerStateSlot] =
                 reinterpret_cast<void*>(HookDeviceGetSamplerState);
+            hooked[kDeviceGetRenderStateSlot] =
+                reinterpret_cast<void*>(HookDeviceGetRenderState);
+            hooked[kDeviceGetFVFSlot] = reinterpret_cast<void*>(HookDeviceGetFVF);
+            hooked[kDeviceGetIndicesSlot] = reinterpret_cast<void*>(HookDeviceGetIndices);
+            hooked[kDeviceGetStreamSourceSlot] =
+                reinterpret_cast<void*>(HookDeviceGetStreamSource);
+            hooked[kDeviceGetStreamSourceFreqSlot] =
+                reinterpret_cast<void*>(HookDeviceGetStreamSourceFreq);
+            hooked[kDeviceGetVertexDeclarationSlot] =
+                reinterpret_cast<void*>(HookDeviceGetVertexDeclaration);
+            hooked[kDeviceGetVertexShaderSlot] =
+                reinterpret_cast<void*>(HookDeviceGetVertexShader);
+            hooked[kDeviceGetPixelShaderSlot] =
+                reinterpret_cast<void*>(HookDeviceGetPixelShader);
+            hooked[kDeviceGetVertexShaderConstantFSlot] =
+                reinterpret_cast<void*>(HookDeviceGetVertexShaderConstantF);
+            hooked[kDeviceGetVertexShaderConstantISlot] =
+                reinterpret_cast<void*>(HookDeviceGetVertexShaderConstantI);
+            hooked[kDeviceGetVertexShaderConstantBSlot] =
+                reinterpret_cast<void*>(HookDeviceGetVertexShaderConstantB);
+            hooked[kDeviceGetPixelShaderConstantFSlot] =
+                reinterpret_cast<void*>(HookDeviceGetPixelShaderConstantF);
+            hooked[kDeviceGetPixelShaderConstantISlot] =
+                reinterpret_cast<void*>(HookDeviceGetPixelShaderConstantI);
+            hooked[kDeviceGetPixelShaderConstantBSlot] =
+                reinterpret_cast<void*>(HookDeviceGetPixelShaderConstantB);
             hooked[kDeviceSetScissorRectSlot] =
                 reinterpret_cast<void*>(HookDeviceSetScissorRect);
             hooked[kDeviceGetScissorRectSlot] =
