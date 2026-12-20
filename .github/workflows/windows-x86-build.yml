@@ -25,7 +25,7 @@ jobs:
 
       - name: Validate paired shader compatibility audits
         run: |
-          python -m py_compile tests/check_pixel_only_probe.py tools/analyze_asi_log.py tools/audit_gma_edition_render_path.py tools/analyze_binding_cache_benchmark.py tools/analyze_shader_constant_cache.py tools/audit_sm3_to_sm2.py tools/audit_vs3_to_vs2.py tools/audit_shader_pairs.py tools/lower_shader_pairs.py tools/audit_runtime_capability_gaps.py tools/validate_gma_capture.py tools/analyze_gma_performance.py tools/create_gma_benchmark_profiles.py tools/repair_ps20_input_dcl.py tests/check_ps20_input_dcl.py
+          python -m py_compile tests/check_pixel_only_probe.py tools/analyze_asi_log.py tools/audit_gma_edition_render_path.py tools/analyze_binding_cache_benchmark.py tools/analyze_shader_constant_cache.py tools/audit_sm3_to_sm2.py tools/audit_vs3_to_vs2.py tools/audit_shader_pairs.py tools/lower_shader_pairs.py tools/audit_runtime_capability_gaps.py tools/validate_gma_capture.py tools/analyze_gma_performance.py tools/create_gma_benchmark_profiles.py tools/repair_ps20_input_dcl.py tests/check_ps20_input_dcl.py tools/rebuild_gtaiv_1040_ps20_candidate.py
           python tests/check_binding_cache_benchmark.py
           python tests/check_gma_edition_render_path.py
           python tests/check_shader_constant_cache.py
@@ -139,6 +139,25 @@ jobs:
           cmd.exe /d /c build\build_probe.bat
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Rebuild and probe exact GTA IV PS 2.0 capture
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build\bin\IVLegacyActualCandidates | Out-Null
+          python tools\rebuild_gtaiv_1040_ps20_candidate.py --output build\bin\IVLegacyActualCandidates\PS_3_0_FAB61286135CA8B0.ps20.pso --report build\bin\actual_gtaiv_capture_downlevel_audit.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Push-Location build\bin
+          $probeOutput = & .\D3D9ShaderProbe.exe --pixel-only .\IVLegacyActualCandidates\PS_3_0_FAB61286135CA8B0.ps20.pso --source-hash FAB61286135CA8B0 2>&1
+          $probeExit = $LASTEXITCODE
+          $probeOutput | Out-File -FilePath actual_gtaiv_candidate_probe.txt -Encoding utf8
+          Pop-Location
+          if ($probeExit -eq 0) {
+            'HOSTED_D3D9_CREATE_PIXEL_SHADER=PASS' | Out-File build\bin\actual_gtaiv_candidate_probe.txt -Append -Encoding utf8
+          } elseif ($probeExit -eq 30) {
+            'HOSTED_D3D9_CREATE_DEVICE=UNAVAILABLE; candidate acceptance not tested on this runner' | Out-File build\bin\actual_gtaiv_candidate_probe.txt -Append -Encoding utf8
+          } else {
+            throw "Hosted D3D9 candidate probe failed with exit code $probeExit."
+          }
+
       - name: Build GTA IV x86 telemetry ASI
         shell: pwsh
         run: |
@@ -221,6 +240,10 @@ jobs:
           Copy-Item build\out\shader_inventory.json artifact\build\out\
           Copy-Item build\bin\captured_shader_inventory.json artifact\build\bin\
           Copy-Item build\bin\captured_shader_downlevel_audit.json artifact\build\bin\
+          Copy-Item build\bin\actual_gtaiv_capture_downlevel_audit.json artifact\build\bin\
+          Copy-Item build\bin\actual_gtaiv_candidate_probe.txt artifact\build\bin\
+          Copy-Item build\bin\IVLegacyActualCandidates artifact\build\bin\ -Recurse
+          if (Test-Path build\bin\D3D9ProbeReport.txt) { Copy-Item build\bin\D3D9ProbeReport.txt artifact\build\bin\ }
           Copy-Item build\bin\captured_vertex_shader_downlevel_audit.json artifact\build\bin\
           Copy-Item build\bin\synthetic_draw_analysis.json artifact\build\bin\
           Copy-Item build\bin\IVLegacy.log artifact\build\bin\
