@@ -277,6 +277,31 @@ namespace
         return D3D_OK;
     }
 
+    HRESULT WINAPI FakeGetAdapterDisplayMode(
+        IDirect3D9*,
+        UINT,
+        D3DDISPLAYMODE* mode)
+    {
+        if (!mode)
+            return D3DERR_INVALIDCALL;
+        mode->Width = 800;
+        mode->Height = 600;
+        mode->RefreshRate = 60;
+        mode->Format = D3DFMT_X8R8G8B8;
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeCheckDeviceType(
+        IDirect3D9*,
+        UINT,
+        D3DDEVTYPE,
+        D3DFORMAT,
+        D3DFORMAT,
+        BOOL)
+    {
+        return D3D_OK;
+    }
+
     void FillFakeCaps(D3DCAPS9* caps)
     {
         if (!caps)
@@ -781,6 +806,8 @@ namespace
         g_fakeD3D9VTable[1] = reinterpret_cast<void*>(FakeAddRef);
         g_fakeD3D9VTable[2] = reinterpret_cast<void*>(FakeRelease);
         g_fakeD3D9VTable[5] = reinterpret_cast<void*>(FakeGetAdapterIdentifier);
+        g_fakeD3D9VTable[8] = reinterpret_cast<void*>(FakeGetAdapterDisplayMode);
+        g_fakeD3D9VTable[9] = reinterpret_cast<void*>(FakeCheckDeviceType);
         g_fakeD3D9VTable[10] = reinterpret_cast<void*>(FakeCheckDeviceFormat);
         g_fakeD3D9VTable[12] = reinterpret_cast<void*>(FakeCheckDepthStencilMatch);
         g_fakeD3D9VTable[14] = reinterpret_cast<void*>(FakeGetDeviceCaps);
@@ -1075,6 +1102,19 @@ int main()
 
     D3DADAPTER_IDENTIFIER9 identifier = {};
     const HRESULT identifierHr = d3d->GetAdapterIdentifier(0, 0, &identifier);
+
+    D3DDISPLAYMODE displayMode = {};
+    const HRESULT displayModeHr = d3d->GetAdapterDisplayMode(0, &displayMode);
+    const HRESULT deviceTypeHr = d3d->CheckDeviceType(
+        0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8,
+        D3DFMT_X8R8G8B8, TRUE);
+
+    if (FAILED(identifierHr) || FAILED(displayModeHr) ||
+        displayMode.Width != 800 || displayMode.Height != 600 ||
+        displayMode.RefreshRate != 60 ||
+        displayMode.Format != D3DFMT_X8R8G8B8 ||
+        FAILED(deviceTypeHr))
+        return Fail("IDirect3D9 adapter/display-mode/device-type calls were not forwarded");
 
     D3DCAPS9 caps = {};
     const HRESULT capsHr = d3d->GetDeviceCaps(0, D3DDEVTYPE_HAL, &caps);
@@ -1704,7 +1744,11 @@ int main()
         return Fail("strict GTA IV 1.0.4.0 target gate did not complete");
     if (!HasText("D3D9_ADAPTER"))
         return Fail("IDirect3D9::GetAdapterIdentifier hook was not observed");
-    if (!HasText("D3D9_GET_DEVICE_CAPS") ||
+    if (!HasText("D3D9_GET_ADAPTER_DISPLAY_MODE") ||
+        !HasText("D3D9_CHECK_DEVICE_TYPE"))
+        return Fail("IDirect3D9 display-mode or device-type hook was not observed");
+    if (!HasText("D3D9_GET_DEVICE_CAPS_NATIVE") ||
+        !HasText("native_vs=0xFFFE0200 native_ps=0xFFFF0200") ||
         !HasText("HWTransformAndLight=1"))
         return Fail("IDirect3D9 capability audit did not record the synthetic HW T&L bit");
     if (!HasText("SM2_COMPATIBILITY_MODE_ENABLED") ||
