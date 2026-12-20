@@ -27,7 +27,7 @@ require("warning=virtual_pixel_caps_only_not_hardware_support" in probe,
 require('"EnablePS30CapabilityProbe", 0, g_iniPath' in source,
         "probe must remain disabled in automatically created INI files")
 
-boot_start = source.find("g_pixelShader30CapabilityProbeEnabled =")
+boot_start = source.find("g_pixelShader30CapabilityProbeEnabled =\\n            GetPrivateProfileIntW")
 boot_end = source.find("g_captureMaxFiles =", boot_start)
 require(boot_start >= 0 and boot_end > boot_start,
         "probe configuration bootstrap block was not found")
