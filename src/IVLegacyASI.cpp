@@ -52,6 +52,7 @@ namespace
         kDeviceColorFillSlot = 35,
         kDeviceCreateOffscreenPlainSurfaceSlot = 36,
         kDeviceSetViewportSlot = 47,
+        kDeviceGetViewportSlot = 48,
         kDeviceSetRenderTargetSlot = 37,
         kDeviceGetRenderTargetSlot = 38,
         kDeviceSetDepthStencilSurfaceSlot = 39,
@@ -294,6 +295,8 @@ namespace
         IDirect3DSurface9**, HANDLE*);
     typedef HRESULT (WINAPI* DeviceSetViewportFn)(
         IDirect3DDevice9*, const D3DVIEWPORT9*);
+    typedef HRESULT (WINAPI* DeviceGetViewportFn)(
+        IDirect3DDevice9*, D3DVIEWPORT9*);
     typedef HRESULT (WINAPI* DeviceCreateRenderTargetFn)(
         IDirect3DDevice9*, UINT, UINT, D3DFORMAT, D3DMULTISAMPLE_TYPE,
         DWORD, BOOL, IDirect3DSurface9**, HANDLE*);
@@ -397,6 +400,9 @@ namespace
     DeviceColorFillFn g_realDeviceColorFill = NULL;
     DeviceCreateOffscreenPlainSurfaceFn g_realDeviceCreateOffscreenPlainSurface = NULL;
     DeviceSetViewportFn g_realDeviceSetViewport = NULL;
+    DeviceGetViewportFn g_realDeviceGetViewport = NULL;
+    DeviceGetRenderTargetFn g_realDeviceGetRenderTarget = NULL;
+    DeviceGetDepthStencilSurfaceFn g_realDeviceGetDepthStencilSurface = NULL;
     DeviceCreateRenderTargetFn g_realDeviceCreateRenderTarget = NULL;
     DeviceCreateDepthStencilSurfaceFn g_realDeviceCreateDepthStencilSurface = NULL;
     DeviceSetRenderTargetFn g_realDeviceSetRenderTarget = NULL;
@@ -2490,6 +2496,88 @@ namespace
     }
 
 
+
+
+    HRESULT WINAPI HookDeviceGetRenderTarget(
+        IDirect3DDevice9* self,
+        DWORD index,
+        IDirect3DSurface9** surface)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceGetRenderTarget
+            ? g_realDeviceGetRenderTarget(self, index, surface)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=GetRenderTarget index=%lu "
+                "surface_out=%p hr=0x%08lX",
+                sequence, static_cast<unsigned long>(index), surface,
+                static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure(
+            "IDirect3DDevice9::GetRenderTarget", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetDepthStencilSurface(
+        IDirect3DDevice9* self,
+        IDirect3DSurface9** surface)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceGetDepthStencilSurface
+            ? g_realDeviceGetDepthStencilSurface(self, surface)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=GetDepthStencilSurface "
+                "surface_out=%p hr=0x%08lX",
+                sequence, surface, static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure(
+            "IDirect3DDevice9::GetDepthStencilSurface", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetViewport(
+        IDirect3DDevice9* self,
+        D3DVIEWPORT9* viewport)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceGetViewport
+            ? g_realDeviceGetViewport(self, viewport)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            if (SUCCEEDED(hr) && viewport)
+            {
+                Log(
+                    "D3D9_DEVICE_QUERY seq=%ld api=GetViewport "
+                    "x=%lu y=%lu width=%lu height=%lu min_z=%.6f max_z=%.6f hr=0x%08lX",
+                    sequence,
+                    static_cast<unsigned long>(viewport->X),
+                    static_cast<unsigned long>(viewport->Y),
+                    static_cast<unsigned long>(viewport->Width),
+                    static_cast<unsigned long>(viewport->Height),
+                    static_cast<double>(viewport->MinZ),
+                    static_cast<double>(viewport->MaxZ),
+                    static_cast<unsigned long>(hr));
+            }
+            else
+            {
+                Log(
+                    "D3D9_DEVICE_QUERY seq=%ld api=GetViewport viewport_out=%p hr=0x%08lX",
+                    sequence, viewport, static_cast<unsigned long>(hr));
+            }
+        }
+        TraceD3D9ApiFailure(
+            "IDirect3DDevice9::GetViewport", callerAddress, hr);
+        return hr;
+    }
 
     HRESULT WINAPI HookDeviceTestCooperativeLevel(IDirect3DDevice9* self)
     {
@@ -5482,6 +5570,12 @@ namespace
         g_realDeviceCreateOffscreenPlainSurface =
             reinterpret_cast<DeviceCreateOffscreenPlainSurfaceFn>(original[kDeviceCreateOffscreenPlainSurfaceSlot]);
         g_realDeviceSetViewport = reinterpret_cast<DeviceSetViewportFn>(original[kDeviceSetViewportSlot]);
+        g_realDeviceGetViewport =
+            reinterpret_cast<DeviceGetViewportFn>(original[kDeviceGetViewportSlot]);
+        g_realDeviceGetRenderTarget =
+            reinterpret_cast<DeviceGetRenderTargetFn>(original[kDeviceGetRenderTargetSlot]);
+        g_realDeviceGetDepthStencilSurface =
+            reinterpret_cast<DeviceGetDepthStencilSurfaceFn>(original[kDeviceGetDepthStencilSurfaceSlot]);
         g_realDeviceCreateRenderTarget =
             reinterpret_cast<DeviceCreateRenderTargetFn>(original[kDeviceCreateRenderTargetSlot]);
         g_realDeviceCreateDepthStencilSurface =
@@ -5609,6 +5703,12 @@ namespace
                 reinterpret_cast<void*>(HookDeviceGetDisplayMode);
             hooked[kDeviceGetBackBufferSlot] =
                 reinterpret_cast<void*>(HookDeviceGetBackBuffer);
+            hooked[kDeviceGetRenderTargetSlot] =
+                reinterpret_cast<void*>(HookDeviceGetRenderTarget);
+            hooked[kDeviceGetDepthStencilSurfaceSlot] =
+                reinterpret_cast<void*>(HookDeviceGetDepthStencilSurface);
+            hooked[kDeviceGetViewportSlot] =
+                reinterpret_cast<void*>(HookDeviceGetViewport);
             hooked[kDeviceBeginSceneSlot] = reinterpret_cast<void*>(HookDeviceBeginScene);
             hooked[kDeviceEndSceneSlot] = reinterpret_cast<void*>(HookDeviceEndScene);
             hooked[kDeviceClearSlot] = reinterpret_cast<void*>(HookDeviceClear);
