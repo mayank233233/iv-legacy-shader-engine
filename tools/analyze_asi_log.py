@@ -158,6 +158,8 @@ def hresult_succeeded(raw: str | None) -> bool | None:
 
 def analyze_log(path: Path) -> dict[str, Any]:
     adapters_by_index: dict[int, dict[str, Any]] = {}
+    adapter_display_modes: list[dict[str, Any]] = []
+    device_type_checks: list[dict[str, Any]] = []
     device_capability_snapshots: list[dict[str, Any]] = []
     device_format_checks: list[dict[str, Any]] = []
     depth_format_checks: list[dict[str, Any]] = []
@@ -210,6 +212,34 @@ def analyze_log(path: Path) -> dict[str, Any]:
                     "driver": driver_match.group(1) if driver_match else fields.get("driver"),
                     "log_line": line_number,
                 }
+            continue
+
+        if "D3D9_GET_ADAPTER_DISPLAY_MODE " in raw_line:
+            fields = parse_fields(raw_line)
+            adapter_display_modes.append({
+                "adapter": int_field(fields, "adapter", -1),
+                "width": int_field(fields, "width", -1),
+                "height": int_field(fields, "height", -1),
+                "refresh_rate": int_field(fields, "refresh", -1),
+                "format": int_field(fields, "format", -1),
+                "hr": fields.get("hr"),
+                "succeeded": hresult_succeeded(fields.get("hr")),
+                "log_line": line_number,
+            })
+            continue
+
+        if "D3D9_CHECK_DEVICE_TYPE " in raw_line:
+            fields = parse_fields(raw_line)
+            device_type_checks.append({
+                "adapter": int_field(fields, "adapter", -1),
+                "device_type": int_field(fields, "type", -1),
+                "adapter_format": int_field(fields, "adapter_format", -1),
+                "backbuffer_format": int_field(fields, "backbuffer_format", -1),
+                "windowed": int_field(fields, "windowed", -1),
+                "hr": fields.get("hr"),
+                "supported": hresult_succeeded(fields.get("hr")),
+                "log_line": line_number,
+            })
             continue
 
         if "D3D9_GET_DEVICE_CAPS " in raw_line or "DEVICE_GET_DEVICE_CAPS " in raw_line:
@@ -964,6 +994,8 @@ def analyze_log(path: Path) -> dict[str, Any]:
         "adapter_identifiers": [
             adapters_by_index[index] for index in sorted(adapters_by_index)
         ],
+        "adapter_display_modes": adapter_display_modes,
+        "device_type_checks": device_type_checks,
         "device_capability_snapshots": device_capability_snapshots,
         "device_format_checks": {
             "count": len(device_format_checks),
