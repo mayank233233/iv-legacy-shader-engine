@@ -2263,12 +2263,11 @@ namespace
 
         if (SUCCEEDED(hr) && caps)
         {
-            // Preserve a byte-for-byte snapshot of the driver response before
-            // the optional virtual capability layer changes caller-visible data.
+            // Preserve and log the driver's response before running the
+            // optional virtual capability layer.
             const D3DCAPS9 nativeCaps = *caps;
-            ApplySM2CompatibilityCaps(caps, "IDirect3DDevice9");
-
-            if (InterlockedIncrement(&g_deviceCapsLogCount) <= 64)
+            const LONG logIndex = InterlockedIncrement(&g_deviceCapsLogCount);
+            if (logIndex <= 64)
             {
                 Log(
                     "DEVICE_GET_DEVICE_CAPS_NATIVE hr=0x%08lX caller=0x%08lX "
@@ -2286,7 +2285,12 @@ namespace
                     static_cast<unsigned long>(nativeCaps.PS20Caps.Caps),
                     nativeCaps.PS20Caps.NumTemps,
                     nativeCaps.PS20Caps.NumInstructionSlots);
+            }
 
+            ApplySM2CompatibilityCaps(caps, "IDirect3DDevice9");
+
+            if (logIndex <= 64)
+            {
                 Log(
                     "DEVICE_GET_DEVICE_CAPS_RETURNED hr=0x%08lX caller=0x%08lX "
                     "caller_rva=0x%08lX returned_vs=0x%08lX returned_ps=0x%08lX "
@@ -2305,9 +2309,9 @@ namespace
                     caps->PS20Caps.NumInstructionSlots);
             }
         }
-        else if (FAILED(hr))
+        else if (InterlockedIncrement(&g_deviceCapsLogCount) <= 64)
         {
-            if (InterlockedIncrement(&g_deviceCapsLogCount) <= 64)
+            if (FAILED(hr))
             {
                 Log(
                     "DEVICE_GET_DEVICE_CAPS_FAILED hr=0x%08lX caller=0x%08lX "
@@ -2316,10 +2320,7 @@ namespace
                     static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
                     static_cast<unsigned long>(callerRva));
             }
-        }
-        else
-        {
-            if (InterlockedIncrement(&g_deviceCapsLogCount) <= 64)
+            else
             {
                 Log(
                     "DEVICE_GET_DEVICE_CAPS_NULL_OUTPUT hr=0x%08lX caller=0x%08lX "
