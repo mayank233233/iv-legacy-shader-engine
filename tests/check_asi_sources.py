@@ -635,6 +635,15 @@ expected_draw_test_markers = (
     "D3D9_API_FAILURE failure_index=2 api=IDirect3DDevice9::GetRenderTargetData",
     "surface transfer/readback hooks did not forward exactly once and preserve HRESULTs",
     "surface-transfer trace omitted a method or its failed HRESULT",
+    "g_fakeDeviceVTable[3] = reinterpret_cast<void*>(FakeDeviceTestCooperativeLevel)",
+    "g_fakeDeviceVTable[8] = reinterpret_cast<void*>(FakeDeviceGetDisplayMode)",
+    "g_fakeDeviceVTable[18] = reinterpret_cast<void*>(FakeDeviceGetBackBuffer)",
+    "device->TestCooperativeLevel()",
+    "device->GetDisplayMode(0, &deviceDisplayMode)",
+    "device->GetBackBuffer(",
+    "D3D9_API_FAILURE failure_index=3 api=IDirect3DDevice9::TestCooperativeLevel",
+    "device status/display/back-buffer queries were not forwarded exactly once",
+    "device query trace missed the injected device-lost HRESULT",
 )
 for marker in expected_draw_test_markers:
     if marker not in smoke_source:
@@ -704,6 +713,8 @@ api_result_hooks = (
     "HookDeviceGetRenderTargetData", "HookDeviceGetFrontBufferData",
     "HookDeviceStretchRect", "HookDeviceColorFill",
     "HookDeviceCreateOffscreenPlainSurface",
+    "HookDeviceTestCooperativeLevel", "HookDeviceGetDisplayMode",
+    "HookDeviceGetBackBuffer",
 )
 for hook_name in api_result_hooks:
     hook_start = source.find(f"HRESULT WINAPI {hook_name}(")
@@ -749,6 +760,13 @@ for marker in (
     "hooked[kDeviceColorFillSlot] = reinterpret_cast<void*>(HookDeviceColorFill)",
     "hooked[kDeviceCreateOffscreenPlainSurfaceSlot] =",
     "D3D9_RESOURCE_TRANSFER",
+    "kDeviceTestCooperativeLevelSlot = 3",
+    "kDeviceGetDisplayModeSlot = 8",
+    "kDeviceGetBackBufferSlot = 18",
+    "hooked[kDeviceTestCooperativeLevelSlot] =",
+    "hooked[kDeviceGetDisplayModeSlot] =",
+    "hooked[kDeviceGetBackBufferSlot] =",
+    "D3D9_DEVICE_QUERY",
 ):
     if marker not in source:
         fail(f"scene-call D3D9 instrumentation is missing {marker}")
