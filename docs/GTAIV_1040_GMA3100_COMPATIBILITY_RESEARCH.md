@@ -596,3 +596,54 @@ This is still **not** an exhaustive `IDirect3DDevice9` method tracer. The instal
 Therefore `D3D9_API_FIRST_FAILURE` means the first failed HRESULT **among the installed, telemetry-enabled hooks**, not necessarily the first failed D3D9 method invoked by the game. A failure in an unhooked method can precede it. The marker also does not prove that the game treated that HRESULT as fatal.
 
 The next instrumentation decision should be driven by target-PC call evidence: capture the first post-gate failure and exception/termination context, then add wrappers for any uninstrumented method actually present on that path. A blanket claim of complete first-call coverage is not justified by the current hook set.
+
+
+### Addendum — full IDirect3DDevice9 interface coverage inventory (2026-12-20)
+
+Microsoft's `IDirect3DDevice9` method reference lists 116 interface methods. Comparing that list with the current ASI's device-method wrapper definitions and copied-vtable installation yields the following source-level inventory:
+
+| Category | Count | Meaning |
+|---|---:|---|
+| Methods with ASI wrappers | 76 | Wrapper definitions exist and are installed in the copied device vtable |
+| Unwrapped HRESULT methods | 33 | A failed HRESULT from one of these calls is not currently recorded by `TraceD3D9ApiFailure` |
+| Unwrapped non-HRESULT methods | 7 | These need a different telemetry design; the HRESULT failure tracer cannot report a failed HRESULT from them |
+| Total | 116 | Microsoft Learn's listed `IDirect3DDevice9` methods |
+
+The 76-wrapper count includes `GetSoftwareVertexProcessing`, whose wrapper returns a Boolean rather than an HRESULT. The 75 `HRESULT WINAPI HookDevice...` wrappers plus this Boolean wrapper are all represented in the copied-vtable installation. Some hooks appear more than once in mutually exclusive/conditional installation blocks, so raw source-occurrence counts are higher than the number of unique methods.
+
+#### Unwrapped HRESULT-returning methods
+
+The following 33 interface methods are not currently wrapped:
+
+- `DeletePatch`, `DrawRectPatch`, `DrawTriPatch`.
+- `GetClipPlane`, `GetClipStatus`, `GetCurrentTexturePalette`.
+- `GetFVF`, `GetIndices`, `GetLight`, `GetLightEnable`, `GetMaterial`, `GetPaletteEntries`.
+- `GetPixelShader`, `GetPixelShaderConstantB`, `GetPixelShaderConstantF`, `GetPixelShaderConstantI`.
+- `GetRenderState`, `GetStreamSource`, `GetStreamSourceFreq`.
+- `GetVertexDeclaration`, `GetVertexShader`, `GetVertexShaderConstantB`, `GetVertexShaderConstantF`, `GetVertexShaderConstantI`.
+- `LightEnable`.
+- `SetClipPlane`, `SetClipStatus`, `SetCurrentTexturePalette`, `SetCursorProperties`, `SetLight`, `SetMaterial`, `SetNPatchMode`, `SetPaletteEntries`.
+
+Any failed HRESULT from one of these methods can occur before the first record currently reported by `D3D9_API_FAILURE`. This is why the first-failure event remains scoped to installed hooks rather than the entire interface.
+
+#### Unwrapped non-HRESULT methods
+
+These seven methods are not wrapped:
+
+- `GetAvailableTextureMem`
+- `GetGammaRamp`
+- `GetNPatchMode`
+- `GetNumberOfSwapChains`
+- `SetCursorPosition`
+- `SetGammaRamp`
+- `ShowCursor`
+
+They do not all return HRESULTs. A future diagnostic layer would need to record their actual return types or void-call completion rather than pass their values into the HRESULT failure counter. `GetSoftwareVertexProcessing` is already hooked separately.
+
+#### Instrumentation priority
+
+Do not add every remaining method blindly. The strongest candidates for a targeted next wave are the currently unwrapped state and shader readback calls—`GetRenderState`, `GetFVF`, `GetIndices`, `GetStreamSource`, `GetStreamSourceFreq`, `GetVertexDeclaration`, shader getters and shader-constant getters—because they can expose state-query failures around the device/shader path. Still, the actual target-PC trace should determine which wrappers are worth adding. Cursor, palette, fixed-function lighting and patch methods can remain out of the initial wave unless a captured call path implicates them.
+
+This inventory covers only the `IDirect3DDevice9` methods listed by Microsoft Learn. It does not claim coverage of methods on `IDirect3D9`, `IDirect3DSwapChain9`, shader/resource/state-block/query COM interfaces, or other interfaces returned by the device.
+
+Reference: Microsoft Learn, [IDirect3DDevice9 interface](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nn-d3d9-idirect3ddevice9). The current ASI source audit found 76 unique installed device wrappers at branch HEAD `789751b582bbe10fd3dc2efc5d82d5c4d55cc452`; this is a source inventory, not proof that GTA IV calls those methods on the target machine.
