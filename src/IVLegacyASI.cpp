@@ -105,6 +105,8 @@ namespace
     volatile LONG g_drawCallCount = 0;
     volatile LONG g_presentFrameIndex = 0;
     volatile LONG g_materialStateLogCount = 0;
+    volatile LONG g_setRenderStateTraceCount = 0;
+    static const LONG kSetRenderStateTraceMaxRecords = 64;
     DWORD g_materialStateLogMaxRecords = 4096;
     volatile LONG g_textureCreateLogCount = 0;
     volatile LONG g_bufferCreateLogCount = 0;
@@ -4074,8 +4076,11 @@ namespace
         BOOL traceCall = FALSE;
         if (g_drawTelemetryEnabled)
         {
-            traceSequence = InterlockedIncrement(&g_materialStateLogCount);
-            traceCall = traceSequence <= g_materialStateLogMaxRecords;
+            // Keep this trace independent of the shared material-state
+            // telemetry budget so earlier texture/viewport calls cannot hide
+            // the first SetRenderState calls during device startup.
+            traceSequence = InterlockedIncrement(&g_setRenderStateTraceCount);
+            traceCall = traceSequence <= kSetRenderStateTraceMaxRecords;
             if (traceCall)
             {
                 Log(
