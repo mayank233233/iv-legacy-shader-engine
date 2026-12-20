@@ -19,9 +19,13 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from .repair_ps20_input_dcl import RepairError, repair_ps20_input_dcl
+    from .repair_ps20_input_dcl import (
+        RepairError, repair_ps20_input_dcl, retarget_ps20_ctab_metadata,
+    )
 except ImportError:  # Support direct execution as tools/audit_sm3_to_sm2.py.
-    from repair_ps20_input_dcl import RepairError, repair_ps20_input_dcl
+    from repair_ps20_input_dcl import (
+        RepairError, repair_ps20_input_dcl, retarget_ps20_ctab_metadata,
+    )
 
 PS3_VERSION = 0xFFFF0300
 PS2_VERSION = 0xFFFF0200
@@ -676,8 +680,9 @@ def audit_and_lower_ps3(
     lowered = _emit_ps2_bytecode(original_words, instructions, input_remap)
     try:
         lowered, input_dcl_repaired_count = repair_ps20_input_dcl(lowered)
+        lowered, ctab_metadata_retargeted_count = retarget_ps20_ctab_metadata(lowered)
     except RepairError as exc:
-        return _fail(f"emitted ps_2_0 bytecode failed DCL normalization: {exc}")
+        return _fail(f"emitted ps_2_0 bytecode failed DCL/CTAB normalization: {exc}")
     return {
         "eligible": True,
         "reasons": [],
@@ -692,6 +697,7 @@ def audit_and_lower_ps3(
         },
         "maximum_dependent_read_order": max_seen_dependency,
         "input_dcl_repaired_count": input_dcl_repaired_count,
+        "ctab_metadata_retargeted_count": ctab_metadata_retargeted_count,
         "output_bytecode": lowered,
     }
 
