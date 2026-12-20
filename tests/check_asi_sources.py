@@ -883,6 +883,31 @@ for hook_name in api_result_hooks:
     if not caller_capture < failure_record < final_return:
         fail(f"{hook_name} must trace the result before returning it")
 
+# Successful state/shader getters need their own caller identity, not only
+# the failure-only caller metadata emitted by TraceD3D9ApiFailure.
+state_readback_hooks = (
+    "HookDeviceGetRenderState", "HookDeviceGetFVF", "HookDeviceGetIndices",
+    "HookDeviceGetStreamSource", "HookDeviceGetStreamSourceFreq",
+    "HookDeviceGetVertexDeclaration", "HookDeviceGetVertexShader",
+    "HookDeviceGetPixelShader", "HookDeviceGetVertexShaderConstantF",
+    "HookDeviceGetVertexShaderConstantI", "HookDeviceGetVertexShaderConstantB",
+    "HookDeviceGetPixelShaderConstantF", "HookDeviceGetPixelShaderConstantI",
+    "HookDeviceGetPixelShaderConstantB",
+)
+if "void LogStateReadbackEvent(const void* callerAddress" not in source:
+    fail("state readback logger must receive the original callsite")
+for marker in (
+    "GetMainExecutableRva(callerAddress)",
+    "caller=0x%08lX caller_rva=0x%08lX thread=%lu",
+):
+    if marker not in source:
+        fail(f"state readback logger is missing {marker}")
+for hook_name in state_readback_hooks:
+    start = source.find(f"HRESULT WINAPI {hook_name}(")
+    end = source.find("\\n    }\\n", start)
+    if start < 0 or end < 0 or "LogStateReadbackEvent(callerAddress," not in source[start:end]:
+        fail(f"{hook_name} must record caller VA/RVA on successful and failed reads")
+
 # BeginScene, EndScene and Clear are separate from the existing draw wrappers.
 # Confirm the SDK slot numbers, original methods, and opt-in vtable installation.
 # Internal telemetry snapshots must bypass the live hooked vtable; otherwise
