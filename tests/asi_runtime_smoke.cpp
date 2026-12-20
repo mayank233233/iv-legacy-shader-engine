@@ -1112,7 +1112,7 @@ namespace
         g_fakeDeviceVTable[104] = reinterpret_cast<void*>(FakeDeviceSetIndices);
         g_fakeDeviceVTable[26] = reinterpret_cast<void*>(FakeDeviceCreateVertexBuffer);
         g_fakeDeviceVTable[27] = reinterpret_cast<void*>(FakeDeviceCreateIndexBuffer);
-        g_fakeDeviceVTable[115] = reinterpret_cast<void*>(FakeDeviceCreateQuery);
+        g_fakeDeviceVTable[118] = reinterpret_cast<void*>(FakeDeviceCreateQuery);
         g_fakeDevice.vtable = g_fakeDeviceVTable;
 
         g_fakeShaderVTable[0] = reinterpret_cast<void*>(FakeQueryInterface);
