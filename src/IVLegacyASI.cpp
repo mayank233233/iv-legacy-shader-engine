@@ -2882,6 +2882,27 @@ namespace
         return hr;
     }
 
+    // Include callsite identity on successful as well as failed getters.
+    // This lets target-PC traces correlate state queries to the executable path.
+    void LogStateReadbackEvent(const void* callerAddress, const char* format, ...)
+    {
+        char details[1024] = {};
+        va_list args;
+        va_start(args, format);
+        _vsnprintf_s(details, sizeof(details), _TRUNCATE, format, args);
+        va_end(args);
+
+        const DWORD callerVa = static_cast<DWORD>(
+            reinterpret_cast<ULONG_PTR>(callerAddress));
+        const DWORD callerRva = GetMainExecutableRva(callerAddress);
+        Log(
+            "D3D9_STATE_READBACK %s caller=0x%08lX caller_rva=0x%08lX thread=%lu",
+            details,
+            static_cast<unsigned long>(callerVa),
+            static_cast<unsigned long>(callerRva),
+            static_cast<unsigned long>(GetCurrentThreadId()));
+    }
+
     // State/shader readback hooks are observational: they preserve the
     // original output buffers and HRESULTs, and never capture constant values.
     HRESULT WINAPI HookDeviceGetRenderState(
@@ -2894,11 +2915,11 @@ namespace
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
         {
             if (SUCCEEDED(hr) && value)
-                Log("D3D9_STATE_READBACK seq=%ld api=GetRenderState state=%u value=0x%08lX hr=0x%08lX",
+                LogStateReadbackEvent(callerAddress, "seq=%ld api=GetRenderState state=%u value=0x%08lX hr=0x%08lX",
                     sequence, static_cast<unsigned>(state),
                     static_cast<unsigned long>(*value), static_cast<unsigned long>(hr));
             else
-                Log("D3D9_STATE_READBACK seq=%ld api=GetRenderState state=%u output=%p hr=0x%08lX",
+                LogStateReadbackEvent(callerAddress, "seq=%ld api=GetRenderState state=%u output=%p hr=0x%08lX",
                     sequence, static_cast<unsigned>(state), value, static_cast<unsigned long>(hr));
         }
         TraceD3D9ApiFailure("IDirect3DDevice9::GetRenderState", callerAddress, hr);
@@ -2914,10 +2935,10 @@ namespace
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
         {
             if (SUCCEEDED(hr) && fvf)
-                Log("D3D9_STATE_READBACK seq=%ld api=GetFVF fvf=0x%08lX hr=0x%08lX",
+                LogStateReadbackEvent(callerAddress, "seq=%ld api=GetFVF fvf=0x%08lX hr=0x%08lX",
                     sequence, static_cast<unsigned long>(*fvf), static_cast<unsigned long>(hr));
             else
-                Log("D3D9_STATE_READBACK seq=%ld api=GetFVF output=%p hr=0x%08lX",
+                LogStateReadbackEvent(callerAddress, "seq=%ld api=GetFVF output=%p hr=0x%08lX",
                     sequence, fvf, static_cast<unsigned long>(hr));
         }
         TraceD3D9ApiFailure("IDirect3DDevice9::GetFVF", callerAddress, hr);
@@ -2931,7 +2952,7 @@ namespace
             ? g_realDeviceGetIndices(self, indices) : D3DERR_INVALIDCALL;
         const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
-            Log("D3D9_STATE_READBACK seq=%ld api=GetIndices value=%p output=%p hr=0x%08lX",
+            LogStateReadbackEvent(callerAddress, "seq=%ld api=GetIndices value=%p output=%p hr=0x%08lX",
                 sequence, SUCCEEDED(hr) && indices ? *indices : NULL,
                 indices, static_cast<unsigned long>(hr));
         TraceD3D9ApiFailure("IDirect3DDevice9::GetIndices", callerAddress, hr);
@@ -2950,12 +2971,12 @@ namespace
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
         {
             if (SUCCEEDED(hr))
-                Log("D3D9_STATE_READBACK seq=%ld api=GetStreamSource stream=%u buffer=%p offset=%u stride=%u hr=0x%08lX",
+                LogStateReadbackEvent(callerAddress, "seq=%ld api=GetStreamSource stream=%u buffer=%p offset=%u stride=%u hr=0x%08lX",
                     sequence, stream, data ? *data : NULL,
                     offset ? *offset : 0, stride ? *stride : 0,
                     static_cast<unsigned long>(hr));
             else
-                Log("D3D9_STATE_READBACK seq=%ld api=GetStreamSource stream=%u outputs=%p/%p/%p hr=0x%08lX",
+                LogStateReadbackEvent(callerAddress, "seq=%ld api=GetStreamSource stream=%u outputs=%p/%p/%p hr=0x%08lX",
                     sequence, stream, data, offset, stride, static_cast<unsigned long>(hr));
         }
         TraceD3D9ApiFailure("IDirect3DDevice9::GetStreamSource", callerAddress, hr);
@@ -2970,7 +2991,7 @@ namespace
             ? g_realDeviceGetStreamSourceFreq(self, stream, setting) : D3DERR_INVALIDCALL;
         const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
-            Log("D3D9_STATE_READBACK seq=%ld api=GetStreamSourceFreq stream=%u value=%u output=%p hr=0x%08lX",
+            LogStateReadbackEvent(callerAddress, "seq=%ld api=GetStreamSourceFreq stream=%u value=%u output=%p hr=0x%08lX",
                 sequence, stream, SUCCEEDED(hr) && setting ? *setting : 0,
                 setting, static_cast<unsigned long>(hr));
         TraceD3D9ApiFailure("IDirect3DDevice9::GetStreamSourceFreq", callerAddress, hr);
@@ -2985,7 +3006,7 @@ namespace
             ? g_realDeviceGetVertexDeclaration(self, declaration) : D3DERR_INVALIDCALL;
         const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
-            Log("D3D9_STATE_READBACK seq=%ld api=GetVertexDeclaration value=%p output=%p hr=0x%08lX",
+            LogStateReadbackEvent(callerAddress, "seq=%ld api=GetVertexDeclaration value=%p output=%p hr=0x%08lX",
                 sequence, SUCCEEDED(hr) && declaration ? *declaration : NULL,
                 declaration, static_cast<unsigned long>(hr));
         TraceD3D9ApiFailure("IDirect3DDevice9::GetVertexDeclaration", callerAddress, hr);
@@ -2999,7 +3020,7 @@ namespace
             ? g_realDeviceGetVertexShader(self, shader) : D3DERR_INVALIDCALL;
         const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
-            Log("D3D9_STATE_READBACK seq=%ld api=GetVertexShader value=%p output=%p hr=0x%08lX",
+            LogStateReadbackEvent(callerAddress, "seq=%ld api=GetVertexShader value=%p output=%p hr=0x%08lX",
                 sequence, SUCCEEDED(hr) && shader ? *shader : NULL,
                 shader, static_cast<unsigned long>(hr));
         TraceD3D9ApiFailure("IDirect3DDevice9::GetVertexShader", callerAddress, hr);
@@ -3013,7 +3034,7 @@ namespace
             ? g_realDeviceGetPixelShader(self, shader) : D3DERR_INVALIDCALL;
         const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
-            Log("D3D9_STATE_READBACK seq=%ld api=GetPixelShader value=%p output=%p hr=0x%08lX",
+            LogStateReadbackEvent(callerAddress, "seq=%ld api=GetPixelShader value=%p output=%p hr=0x%08lX",
                 sequence, SUCCEEDED(hr) && shader ? *shader : NULL,
                 shader, static_cast<unsigned long>(hr));
         TraceD3D9ApiFailure("IDirect3DDevice9::GetPixelShader", callerAddress, hr);
@@ -3029,7 +3050,7 @@ namespace
             : D3DERR_INVALIDCALL;
         const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
-            Log("D3D9_STATE_READBACK seq=%ld api=GetVertexShaderConstantF start=%u count=%u output=%p hr=0x%08lX",
+            LogStateReadbackEvent(callerAddress, "seq=%ld api=GetVertexShaderConstantF start=%u count=%u output=%p hr=0x%08lX",
                 sequence, startRegister, registerCount, data, static_cast<unsigned long>(hr));
         TraceD3D9ApiFailure("IDirect3DDevice9::GetVertexShaderConstantF", callerAddress, hr);
         return hr;
@@ -3044,7 +3065,7 @@ namespace
             : D3DERR_INVALIDCALL;
         const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
-            Log("D3D9_STATE_READBACK seq=%ld api=GetVertexShaderConstantI start=%u count=%u output=%p hr=0x%08lX",
+            LogStateReadbackEvent(callerAddress, "seq=%ld api=GetVertexShaderConstantI start=%u count=%u output=%p hr=0x%08lX",
                 sequence, startRegister, registerCount, data, static_cast<unsigned long>(hr));
         TraceD3D9ApiFailure("IDirect3DDevice9::GetVertexShaderConstantI", callerAddress, hr);
         return hr;
@@ -3059,7 +3080,7 @@ namespace
             : D3DERR_INVALIDCALL;
         const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
-            Log("D3D9_STATE_READBACK seq=%ld api=GetVertexShaderConstantB start=%u count=%u output=%p hr=0x%08lX",
+            LogStateReadbackEvent(callerAddress, "seq=%ld api=GetVertexShaderConstantB start=%u count=%u output=%p hr=0x%08lX",
                 sequence, startRegister, registerCount, data, static_cast<unsigned long>(hr));
         TraceD3D9ApiFailure("IDirect3DDevice9::GetVertexShaderConstantB", callerAddress, hr);
         return hr;
@@ -3074,7 +3095,7 @@ namespace
             : D3DERR_INVALIDCALL;
         const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
-            Log("D3D9_STATE_READBACK seq=%ld api=GetPixelShaderConstantF start=%u count=%u output=%p hr=0x%08lX",
+            LogStateReadbackEvent(callerAddress, "seq=%ld api=GetPixelShaderConstantF start=%u count=%u output=%p hr=0x%08lX",
                 sequence, startRegister, registerCount, data, static_cast<unsigned long>(hr));
         TraceD3D9ApiFailure("IDirect3DDevice9::GetPixelShaderConstantF", callerAddress, hr);
         return hr;
@@ -3089,7 +3110,7 @@ namespace
             : D3DERR_INVALIDCALL;
         const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
-            Log("D3D9_STATE_READBACK seq=%ld api=GetPixelShaderConstantI start=%u count=%u output=%p hr=0x%08lX",
+            LogStateReadbackEvent(callerAddress, "seq=%ld api=GetPixelShaderConstantI start=%u count=%u output=%p hr=0x%08lX",
                 sequence, startRegister, registerCount, data, static_cast<unsigned long>(hr));
         TraceD3D9ApiFailure("IDirect3DDevice9::GetPixelShaderConstantI", callerAddress, hr);
         return hr;
@@ -3104,7 +3125,7 @@ namespace
             : D3DERR_INVALIDCALL;
         const LONG sequence = InterlockedIncrement(&g_stateReadbackLogCount);
         if (g_drawTelemetryEnabled && sequence <= kStateReadbackTraceMaxRecords)
-            Log("D3D9_STATE_READBACK seq=%ld api=GetPixelShaderConstantB start=%u count=%u output=%p hr=0x%08lX",
+            LogStateReadbackEvent(callerAddress, "seq=%ld api=GetPixelShaderConstantB start=%u count=%u output=%p hr=0x%08lX",
                 sequence, startRegister, registerCount, data, static_cast<unsigned long>(hr));
         TraceD3D9ApiFailure("IDirect3DDevice9::GetPixelShaderConstantB", callerAddress, hr);
         return hr;
