@@ -46,7 +46,7 @@ required_profile_settings = {
     "EnableSM2CompatibilityMode": "0",
     "EnableShaderFallbacks": "0",
     "CaptureShaderBytecode": "1",
-    "CaptureDrawTelemetry": "0",
+    "CaptureDrawTelemetry": "1",
     "EnableFrameProfiler": "0",
     "EnableRedundantStateCache": "0",
     "EnableBindingCache": "0",
