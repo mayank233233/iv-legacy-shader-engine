@@ -61,6 +61,7 @@ namespace
     volatile LONG g_fakeFailTestCooperativeLevel = 0;
     volatile LONG g_fakeGetDisplayModeCalls = 0;
     volatile LONG g_fakeGetBackBufferCalls = 0;
+    volatile LONG g_fakeGetViewportCalls = 0;
     volatile LONG g_fakeSetVertexFloatConstantsCalls = 0;
     volatile LONG g_fakeSetPixelFloatConstantsCalls = 0;
     volatile LONG g_fakeSetVertexIntegerConstantsCalls = 0;
@@ -569,6 +570,7 @@ namespace
         IDirect3DDevice9*,
         D3DVIEWPORT9* viewport)
     {
+        InterlockedIncrement(&g_fakeGetViewportCalls);
         if (!viewport)
             return D3DERR_INVALIDCALL;
         *viewport = g_fakeViewport;
@@ -1410,6 +1412,30 @@ int main()
         !HasText("api=GetBackBuffer") ||
         !HasText("D3D9_API_FAILURE failure_index=3 api=IDirect3DDevice9::TestCooperativeLevel"))
         return Fail("device query trace missed the injected device-lost HRESULT");
+
+    IDirect3DSurface9* queriedRenderTarget = NULL;
+    IDirect3DSurface9* queriedDepthSurface = NULL;
+    D3DVIEWPORT9 queriedViewport = {};
+    const HRESULT getRenderTargetHr =
+        device->GetRenderTarget(0, &queriedRenderTarget);
+    const HRESULT getDepthSurfaceHr =
+        device->GetDepthStencilSurface(&queriedDepthSurface);
+    const HRESULT getViewportHr = device->GetViewport(&queriedViewport);
+    if (getRenderTargetHr != D3DERR_NOTFOUND ||
+        getDepthSurfaceHr != D3DERR_NOTFOUND ||
+        getViewportHr != D3D_OK ||
+        queriedRenderTarget != NULL || queriedDepthSurface != NULL ||
+        queriedViewport.Width != 64 || queriedViewport.Height != 64 ||
+        InterlockedCompareExchange(&g_fakeGetRenderTargetCount, 0, 0) < 9 ||
+        InterlockedCompareExchange(&g_fakeGetDepthStencilSurfaceCount, 0, 0) < 3 ||
+        InterlockedCompareExchange(&g_fakeGetViewportCalls, 0, 0) != 1)
+        return Fail("render-target/depth/viewport getters did not preserve fake results");
+    if (!HasText("api=GetRenderTarget") ||
+        !HasText("api=GetDepthStencilSurface") ||
+        !HasText("api=GetViewport") ||
+        !HasText("D3D9_API_FAILURE failure_index=4 api=IDirect3DDevice9::GetRenderTarget") ||
+        !HasText("D3D9_API_FAILURE failure_index=5 api=IDirect3DDevice9::GetDepthStencilSurface"))
+        return Fail("render-target/depth/viewport query failure trace is incomplete");
 
     IDirect3DSurface9* renderTarget = NULL;
     const HRESULT renderTargetHr = device->CreateRenderTarget(
