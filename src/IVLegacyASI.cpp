@@ -144,7 +144,6 @@ namespace
     volatile LONG g_materialStateLogCount = 0;
     volatile LONG g_setRenderStateTraceCount = 0;
     volatile LONG g_d3d9ApiFailureCount = 0;
-    volatile LONG g_d3d9FirstApiFailureLogged = 0;
     volatile LONG g_sceneApiLogCount = 0;
     volatile LONG g_resourceTransferLogCount = 0;
     static const LONG kSetRenderStateTraceMaxRecords = 64;
@@ -2080,8 +2079,10 @@ namespace
         const DWORD callerRva = GetMainExecutableRva(callerAddress);
         const DWORD callerVa = static_cast<DWORD>(
             reinterpret_cast<ULONG_PTR>(callerAddress));
-        const DWORD first = InterlockedCompareExchange(
-            &g_d3d9FirstApiFailureLogged, 1, 0) == 0 ? 1U : 0U;
+        // The atomic failure index is the ordering authority. A separate
+        // first-marker exchange can be won by a later-index thread if the
+        // index-1 thread is pre-empted between the two atomic operations.
+        const DWORD first = failureIndex == 1 ? 1U : 0U;
 
         if (failureIndex <= 256)
         {
