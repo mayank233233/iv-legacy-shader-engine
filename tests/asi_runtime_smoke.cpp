@@ -64,6 +64,7 @@ namespace
     };
     volatile LONG g_fakeReadbackFailureMask = 0;
     volatile LONG g_fakeReadbackCalls[kFakeReadbackCount] = {};
+    HRESULT FakeReadbackResult(FakeReadbackIndex index);
     volatile LONG g_fakeSetViewportCalls = 0;
     volatile LONG g_fakeBeginSceneCalls = 0;
     volatile LONG g_fakeEndSceneCalls = 0;
@@ -1284,6 +1285,19 @@ namespace
         g_fakeDeviceVTable[23] = reinterpret_cast<void*>(FakeDeviceCreateTexture);
         g_fakeDeviceVTable[57] = reinterpret_cast<void*>(FakeDeviceSetRenderState);
         g_fakeDeviceVTable[58] = reinterpret_cast<void*>(FakeDeviceGetRenderState);
+        g_fakeDeviceVTable[88] = reinterpret_cast<void*>(FakeDeviceGetVertexDeclaration);
+        g_fakeDeviceVTable[90] = reinterpret_cast<void*>(FakeDeviceGetFVF);
+        g_fakeDeviceVTable[93] = reinterpret_cast<void*>(FakeDeviceGetVertexShader);
+        g_fakeDeviceVTable[95] = reinterpret_cast<void*>(FakeDeviceGetVertexShaderConstantF);
+        g_fakeDeviceVTable[97] = reinterpret_cast<void*>(FakeDeviceGetVertexShaderConstantI);
+        g_fakeDeviceVTable[99] = reinterpret_cast<void*>(FakeDeviceGetVertexShaderConstantB);
+        g_fakeDeviceVTable[101] = reinterpret_cast<void*>(FakeDeviceGetStreamSource);
+        g_fakeDeviceVTable[103] = reinterpret_cast<void*>(FakeDeviceGetStreamSourceFreq);
+        g_fakeDeviceVTable[105] = reinterpret_cast<void*>(FakeDeviceGetIndices);
+        g_fakeDeviceVTable[108] = reinterpret_cast<void*>(FakeDeviceGetPixelShader);
+        g_fakeDeviceVTable[110] = reinterpret_cast<void*>(FakeDeviceGetPixelShaderConstantF);
+        g_fakeDeviceVTable[112] = reinterpret_cast<void*>(FakeDeviceGetPixelShaderConstantI);
+        g_fakeDeviceVTable[114] = reinterpret_cast<void*>(FakeDeviceGetPixelShaderConstantB);
         g_fakeDeviceVTable[59] = reinterpret_cast<void*>(FakeDeviceCreateStateBlock);
         g_fakeDeviceVTable[70] = reinterpret_cast<void*>(FakeDeviceValidateDevice);
         g_fakeDeviceVTable[60] = reinterpret_cast<void*>(FakeDeviceBeginStateBlock);
@@ -1982,9 +1996,8 @@ int main()
     const HRESULT setTextureStageStateHr = device->SetTextureStageState(
         0, D3DTSS_COLOROP, D3DTOP_MODULATE);
 
-    // GetRenderState is slot 58 and must remain untouched. Older incorrect
-    // state-block hook indices replaced this read method and disabled/corrupted
-    // the cache before the BeginStateBlock test could run.
+    // GetRenderState slot 58 now passes through the readback wrapper. Verify
+    // the original fake device method is still reached exactly once.
     DWORD queriedRenderState = 0xFFFFFFFFUL;
     const LONG getRenderStateCallsBefore =
         InterlockedCompareExchange(&g_fakeGetRenderStateCalls, 0, 0);
@@ -1992,8 +2005,9 @@ int main()
         D3DRS_ZENABLE, &queriedRenderState);
     if (FAILED(getRenderStateHr) || queriedRenderState != 0 ||
         InterlockedCompareExchange(&g_fakeGetRenderStateCalls, 0, 0) -
-            getRenderStateCallsBefore != 1)
-        return Fail("GetRenderState slot 58 was overwritten by a state-block hook");
+            getRenderStateCallsBefore != 1 ||
+        !HasText("api=GetRenderState"))
+        return Fail("GetRenderState readback wrapper did not forward and log slot 58");
 
     // Each group submits one new value, repeats it (cache hit), changes it,
     // then repeats the changed value (second cache hit).
@@ -2610,6 +2624,109 @@ int main()
         !HasText("D3D9_API_FAILURE failure_index=16 api=IDirect3DDevice9::ColorFill") ||
         !HasText("D3D9_API_FAILURE failure_index=17 api=IDirect3DDevice9::CreateOffscreenPlainSurface"))
         return Fail("scene/surface-transfer injected failures were not recorded in order");
+
+    // Exercise successful state/shader readback first so returned values
+    // and pointers are checked independently from the failure-injection path.
+    DWORD readbackFVF = 0;
+    IDirect3DIndexBuffer9* readbackIndices = NULL;
+    IDirect3DVertexBuffer9* readbackStream = NULL;
+    UINT readbackOffset = 0, readbackStride = 0, readbackFrequency = 0;
+    IDirect3DVertexDeclaration9* readbackDeclaration = NULL;
+    IDirect3DVertexShader9* readbackVertexShader = NULL;
+    IDirect3DPixelShader9* readbackPixelShader = NULL;
+    float readbackVsFloat[4] = {};
+    int readbackVsInteger[4] = {};
+    BOOL readbackVsBoolean[1] = {};
+    float readbackPsFloat[4] = {};
+    int readbackPsInteger[4] = {};
+    BOOL readbackPsBoolean[1] = {};
+
+    if (device->GetFVF(&readbackFVF) != D3D_OK || readbackFVF != D3DFVF_XYZ ||
+        device->GetIndices(&readbackIndices) != D3D_OK ||
+        readbackIndices != reinterpret_cast<IDirect3DIndexBuffer9*>(&g_fakeIndexBuffer) ||
+        device->GetStreamSource(0, &readbackStream, &readbackOffset, &readbackStride) != D3D_OK ||
+        readbackStream != reinterpret_cast<IDirect3DVertexBuffer9*>(&g_fakeVertexBuffer) ||
+        readbackOffset != 12 || readbackStride != 20 ||
+        device->GetStreamSourceFreq(0, &readbackFrequency) != D3D_OK ||
+        readbackFrequency != 1 ||
+        device->GetVertexDeclaration(&readbackDeclaration) != D3D_OK ||
+        readbackDeclaration != reinterpret_cast<IDirect3DVertexDeclaration9*>(&g_fakeVertexDeclaration) ||
+        device->GetVertexShader(&readbackVertexShader) != D3D_OK ||
+        readbackVertexShader != reinterpret_cast<IDirect3DVertexShader9*>(&g_fakeVertexShader) ||
+        device->GetPixelShader(&readbackPixelShader) != D3D_OK ||
+        readbackPixelShader != reinterpret_cast<IDirect3DPixelShader9*>(&g_fakePixelShaderObjects[0]) ||
+        device->GetVertexShaderConstantF(0, readbackVsFloat, 1) != D3D_OK ||
+        readbackVsFloat[0] != 1.0f || readbackVsFloat[3] != 4.0f ||
+        device->GetVertexShaderConstantI(0, readbackVsInteger, 1) != D3D_OK ||
+        readbackVsInteger[0] != 1 || readbackVsInteger[3] != 4 ||
+        device->GetVertexShaderConstantB(0, readbackVsBoolean, 1) != D3D_OK ||
+        readbackVsBoolean[0] != TRUE ||
+        device->GetPixelShaderConstantF(0, readbackPsFloat, 1) != D3D_OK ||
+        readbackPsFloat[0] != 11.0f || readbackPsFloat[3] != 14.0f ||
+        device->GetPixelShaderConstantI(0, readbackPsInteger, 1) != D3D_OK ||
+        readbackPsInteger[0] != 11 || readbackPsInteger[3] != 14 ||
+        device->GetPixelShaderConstantB(0, readbackPsBoolean, 1) != D3D_OK ||
+        readbackPsBoolean[0] != FALSE)
+        return Fail("state/shader readback wrappers changed successful outputs");
+
+    // Inject one failure into every readback method. Indices 18-31 follow the
+    // earlier 17 controlled D3D9 failures in this synthetic process.
+#define ASSERT_READBACK_FAILURE(bit, expression, apiName, failureIndex) \
+    do { \
+        InterlockedExchange(&g_fakeReadbackFailureMask, 1L << (bit)); \
+        const HRESULT readbackFailureHr = (expression); \
+        InterlockedExchange(&g_fakeReadbackFailureMask, 0); \
+        if (readbackFailureHr != D3DERR_INVALIDCALL || \
+            InterlockedCompareExchange(&g_fakeReadbackCalls[(bit)], 0, 0) < 2 || \
+            !HasText("D3D9_API_FAILURE failure_index=" #failureIndex " api=IDirect3DDevice9::" #apiName)) \
+            return Fail("state/shader readback failure was not forwarded and logged"); \
+    } while (0)
+
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetRenderState,
+        device->GetRenderState(D3DRS_ZENABLE, &queriedRenderState), GetRenderState, 18);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetFVF,
+        device->GetFVF(&readbackFVF), GetFVF, 19);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetIndices,
+        device->GetIndices(&readbackIndices), GetIndices, 20);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetStreamSource,
+        device->GetStreamSource(0, &readbackStream, &readbackOffset, &readbackStride), GetStreamSource, 21);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetStreamSourceFreq,
+        device->GetStreamSourceFreq(0, &readbackFrequency), GetStreamSourceFreq, 22);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetVertexDeclaration,
+        device->GetVertexDeclaration(&readbackDeclaration), GetVertexDeclaration, 23);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetVertexShader,
+        device->GetVertexShader(&readbackVertexShader), GetVertexShader, 24);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetPixelShader,
+        device->GetPixelShader(&readbackPixelShader), GetPixelShader, 25);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetVertexShaderConstantF,
+        device->GetVertexShaderConstantF(0, readbackVsFloat, 1), GetVertexShaderConstantF, 26);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetVertexShaderConstantI,
+        device->GetVertexShaderConstantI(0, readbackVsInteger, 1), GetVertexShaderConstantI, 27);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetVertexShaderConstantB,
+        device->GetVertexShaderConstantB(0, readbackVsBoolean, 1), GetVertexShaderConstantB, 28);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetPixelShaderConstantF,
+        device->GetPixelShaderConstantF(0, readbackPsFloat, 1), GetPixelShaderConstantF, 29);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetPixelShaderConstantI,
+        device->GetPixelShaderConstantI(0, readbackPsInteger, 1), GetPixelShaderConstantI, 30);
+    ASSERT_READBACK_FAILURE(kFakeReadbackGetPixelShaderConstantB,
+        device->GetPixelShaderConstantB(0, readbackPsBoolean, 1), GetPixelShaderConstantB, 31);
+#undef ASSERT_READBACK_FAILURE
+
+    if (!HasText("D3D9_STATE_READBACK") ||
+        !HasText("api=GetFVF") ||
+        !HasText("api=GetIndices") ||
+        !HasText("api=GetStreamSource") ||
+        !HasText("api=GetStreamSourceFreq") ||
+        !HasText("api=GetVertexDeclaration") ||
+        !HasText("api=GetVertexShader") ||
+        !HasText("api=GetPixelShader") ||
+        !HasText("api=GetVertexShaderConstantF") ||
+        !HasText("api=GetVertexShaderConstantI") ||
+        !HasText("api=GetVertexShaderConstantB") ||
+        !HasText("api=GetPixelShaderConstantF") ||
+        !HasText("api=GetPixelShaderConstantI") ||
+        !HasText("api=GetPixelShaderConstantB"))
+        return Fail("state/shader readback records are incomplete");
 
     std::printf("PASS: synthetic D3D9 interface/device hooks, shader capture and constant telemetry executed.\n");
     std::printf("Adapter: %s; vendor=0x%04lX device=0x%04lX\n",
