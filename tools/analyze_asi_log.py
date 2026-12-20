@@ -181,6 +181,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
     scene_call_events: list[dict[str, Any]] = []
     resource_transfer_events: list[dict[str, Any]] = []
     device_query_events: list[dict[str, Any]] = []
+    state_readback_events: list[dict[str, Any]] = []
     malformed_shader_records = 0
     malformed_draw_records = 0
 
@@ -696,6 +697,19 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 api_first_failure = marker
             else:
                 api_first_failure["first_marker_log_line"] = line_number
+        elif "D3D9_STATE_READBACK " in raw_line:
+            fields = parse_fields(raw_line)
+            state_readback_events.append({
+                "sequence": int_field(fields, "seq", -1),
+                "api": fields.get("api", "unknown"),
+                "arguments": {
+                    key: value for key, value in fields.items()
+                    if key not in {"seq", "api", "hr"}
+                },
+                "hr": fields.get("hr"),
+                "succeeded": hresult_succeeded(fields.get("hr")),
+                "log_line": line_number,
+            })
         elif "D3D9_SCENE_CALL_ENTER " in raw_line or "D3D9_SCENE_CALL_RETURN " in raw_line:
             fields = parse_fields(raw_line)
             scene_call_events.append({
@@ -1027,6 +1041,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
         "d3d9_scene_call_events": scene_call_events,
         "d3d9_resource_transfer_events": resource_transfer_events,
         "d3d9_device_query_events": device_query_events,
+        "d3d9_state_readback_events": state_readback_events,
         "unresolved_shader_references": unresolved_shader_references,
         "malformed_shader_records": malformed_shader_records,
         "malformed_draw_records": malformed_draw_records,
