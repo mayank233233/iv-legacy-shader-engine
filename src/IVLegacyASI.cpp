@@ -4069,13 +4069,39 @@ namespace
         D3DRENDERSTATETYPE state,
         DWORD value)
     {
+        const DWORD stateIndex = static_cast<DWORD>(state);
+        LONG traceSequence = 0;
+        BOOL traceCall = FALSE;
+        if (g_drawTelemetryEnabled)
+        {
+            traceSequence = InterlockedIncrement(&g_materialStateLogCount);
+            traceCall = traceSequence <= g_materialStateLogMaxRecords;
+            if (traceCall)
+            {
+                Log(
+                    "SET_RENDER_STATE_ENTER seq=%ld device=%p original=%p state=%u value=%lu",
+                    traceSequence,
+                    self,
+                    reinterpret_cast<PVOID>(g_realDeviceSetRenderState),
+                    stateIndex,
+                    static_cast<unsigned long>(value));
+            }
+        }
+
         BOOL skipped = FALSE;
         const HRESULT hr = SetRenderStateWithCache(self, state, value, &skipped);
-        const DWORD stateIndex = static_cast<DWORD>(state);
 
-        if (g_drawTelemetryEnabled &&
-            InterlockedIncrement(&g_materialStateLogCount) <= g_materialStateLogMaxRecords)
+        if (traceCall)
         {
+            Log(
+                "SET_RENDER_STATE_RETURN seq=%ld device=%p original=%p state=%u value=%lu hr=0x%08lX cached=%u",
+                traceSequence,
+                self,
+                reinterpret_cast<PVOID>(g_realDeviceSetRenderState),
+                stateIndex,
+                static_cast<unsigned long>(value),
+                static_cast<unsigned long>(hr),
+                skipped ? 1 : 0);
             Log(
                 "SET_RENDER_STATE state=%u value=%lu hr=0x%08lX cached=%u",
                 stateIndex,
@@ -5073,6 +5099,22 @@ namespace
         Log(
             "D3D9_DEVICE_HOOK_INSTALLED device=%p vtable=%p restore_protection=%u",
             device, hooked, restoreProtection ? 1 : 0);
+        if (g_drawTelemetryEnabled)
+        {
+            void* installedSetRenderState =
+                (*objectVTable)[kDeviceSetRenderStateSlot];
+            void* expectedSetRenderState =
+                reinterpret_cast<void*>(HookDeviceSetRenderState);
+            Log(
+                "D3D9_DEVICE_HOOK_SLOT_INSTALLED device=%p slot=%u name=SetRenderState "
+                "expected=%p actual=%p original=%p verified=%u",
+                device,
+                static_cast<unsigned>(kDeviceSetRenderStateSlot),
+                expectedSetRenderState,
+                installedSetRenderState,
+                original[kDeviceSetRenderStateSlot],
+                installedSetRenderState == expectedSetRenderState ? 1U : 0U);
+        }
         return true;
     }
 
