@@ -287,8 +287,8 @@ native_log = device_caps_hook.find("DEVICE_GET_DEVICE_CAPS_NATIVE")
 returned_log = device_caps_hook.find("DEVICE_GET_DEVICE_CAPS_RETURNED")
 if min(caller_capture, native_snapshot, compat_override, native_log, returned_log) < 0:
     fail("device GetDeviceCaps must log caller, native caps and returned caps")
-if not (caller_capture < native_snapshot < compat_override < native_log < returned_log):
-    fail("device GetDeviceCaps must snapshot native caps before virtualization and log native before returned values")
+if not (caller_capture < native_snapshot < native_log < compat_override < returned_log):
+    fail("device GetDeviceCaps must log native caps before virtualization and returned caps after it")
 
 if 'extern "C" __declspec(dllexport) void InitializeASI()' not in source:
     fail("ASI must directly export the C-linkage InitializeASI entry point")
