@@ -57,6 +57,10 @@ namespace
     volatile LONG g_fakeColorFillCalls = 0;
     volatile LONG g_fakeCreateOffscreenPlainSurfaceCalls = 0;
     volatile LONG g_fakeFailGetRenderTargetData = 0;
+    volatile LONG g_fakeTestCooperativeLevelCalls = 0;
+    volatile LONG g_fakeFailTestCooperativeLevel = 0;
+    volatile LONG g_fakeGetDisplayModeCalls = 0;
+    volatile LONG g_fakeGetBackBufferCalls = 0;
     volatile LONG g_fakeSetVertexFloatConstantsCalls = 0;
     volatile LONG g_fakeSetPixelFloatConstantsCalls = 0;
     volatile LONG g_fakeSetVertexIntegerConstantsCalls = 0;
@@ -413,6 +417,36 @@ namespace
         HWND,
         const RGNDATA*)
     {
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceTestCooperativeLevel(IDirect3DDevice9*)
+    {
+        InterlockedIncrement(&g_fakeTestCooperativeLevelCalls);
+        return InterlockedCompareExchange(&g_fakeFailTestCooperativeLevel, 0, 0)
+            ? D3DERR_DEVICELOST
+            : D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceGetDisplayMode(
+        IDirect3DDevice9*, UINT, D3DDISPLAYMODE* mode)
+    {
+        InterlockedIncrement(&g_fakeGetDisplayModeCalls);
+        if (!mode)
+            return D3DERR_INVALIDCALL;
+        mode->Width = 64;
+        mode->Height = 64;
+        mode->RefreshRate = 60;
+        mode->Format = D3DFMT_X8R8G8B8;
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceGetBackBuffer(
+        IDirect3DDevice9*, UINT, UINT, D3DBACKBUFFER_TYPE, IDirect3DSurface9** surface)
+    {
+        InterlockedIncrement(&g_fakeGetBackBufferCalls);
+        if (surface)
+            *surface = NULL;
         return D3D_OK;
     }
 
@@ -914,9 +948,12 @@ namespace
         g_fakeDeviceVTable[0] = reinterpret_cast<void*>(FakeQueryInterface);
         g_fakeDeviceVTable[1] = reinterpret_cast<void*>(FakeAddRef);
         g_fakeDeviceVTable[2] = reinterpret_cast<void*>(FakeRelease);
+        g_fakeDeviceVTable[3] = reinterpret_cast<void*>(FakeDeviceTestCooperativeLevel);
         g_fakeDeviceVTable[7] = reinterpret_cast<void*>(FakeDeviceGetDeviceCaps);
+        g_fakeDeviceVTable[8] = reinterpret_cast<void*>(FakeDeviceGetDisplayMode);
         g_fakeDeviceVTable[16] = reinterpret_cast<void*>(FakeDeviceReset);
         g_fakeDeviceVTable[17] = reinterpret_cast<void*>(FakeDevicePresent);
+        g_fakeDeviceVTable[18] = reinterpret_cast<void*>(FakeDeviceGetBackBuffer);
         g_fakeDeviceVTable[41] = reinterpret_cast<void*>(FakeDeviceBeginScene);
         g_fakeDeviceVTable[42] = reinterpret_cast<void*>(FakeDeviceEndScene);
         g_fakeDeviceVTable[43] = reinterpret_cast<void*>(FakeDeviceClear);
@@ -1351,6 +1388,28 @@ int main()
         !HasText("api=CreateOffscreenPlainSurface") ||
         !HasText("D3D9_API_FAILURE failure_index=2 api=IDirect3DDevice9::GetRenderTargetData"))
         return Fail("surface-transfer trace omitted a method or its failed HRESULT");
+
+    D3DDISPLAYMODE deviceDisplayMode = {};
+    IDirect3DSurface9* backBuffer = NULL;
+    InterlockedExchange(&g_fakeFailTestCooperativeLevel, TRUE);
+    const HRESULT testCooperativeLevelHr = device->TestCooperativeLevel();
+    InterlockedExchange(&g_fakeFailTestCooperativeLevel, FALSE);
+    const HRESULT getDisplayModeHr = device->GetDisplayMode(0, &deviceDisplayMode);
+    const HRESULT getBackBufferHr = device->GetBackBuffer(
+        0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer);
+    if (testCooperativeLevelHr != D3DERR_DEVICELOST ||
+        getDisplayModeHr != D3D_OK || getBackBufferHr != D3D_OK ||
+        deviceDisplayMode.Width != 64 || deviceDisplayMode.Height != 64 ||
+        deviceDisplayMode.Format != D3DFMT_X8R8G8B8 || backBuffer != NULL ||
+        InterlockedCompareExchange(&g_fakeTestCooperativeLevelCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeGetDisplayModeCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeGetBackBufferCalls, 0, 0) != 1)
+        return Fail("device status/display/back-buffer queries were not forwarded exactly once");
+    if (!HasText("api=TestCooperativeLevel") ||
+        !HasText("api=GetDisplayMode") ||
+        !HasText("api=GetBackBuffer") ||
+        !HasText("D3D9_API_FAILURE failure_index=3 api=IDirect3DDevice9::TestCooperativeLevel"))
+        return Fail("device query trace missed the injected device-lost HRESULT");
 
     IDirect3DSurface9* renderTarget = NULL;
     const HRESULT renderTargetHr = device->CreateRenderTarget(
