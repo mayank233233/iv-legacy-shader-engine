@@ -587,7 +587,7 @@ The tracer now derives `first` directly from `failureIndex == 1`. The separate f
 
 The analyzer now sorts `d3d9_api_failures` by `failure_index`. Its parser fixture deliberately places the index-2 log line before index 1 and asserts that the JSON sequence is returned as [1, 2]. This prevents log interleaving from being mistaken for call order.
 
-The concurrency/source and parser changes are on this research branch in commits `4890df58043455624823281ab69c72c3b2304723`, `de283f5313b6abca000dcfa532aa2d2e5cb33cd2`, `e2bbfcb560f67437b2a876116cd568f75c51ee6b`, and `2fde5b63157781428c24b0384ea0959949a9cd08`. The final combined validation run is pending at the time of this documentation update.
+The concurrency/source and parser changes are on this research branch in commits `4890df58043455624823281ab69c72c3b2304723`, `de283f5313b6abca000dcfa532aa2d2e5cb33cd2`, `e2bbfcb560f67437b2a876116cd568f75c51ee6b`, and `2fde5b63157781428c24b0384ea0959949a9cd08`. Combined Windows x86 build/runtime-smoke and vertex-audit run [#50637936110](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/50637936110) passed. Its artifact `17370937157` was downloaded and inspected: the generated JSON reports all 17 synthetic failures in numeric index order, with `Clear` at index 1 and the newly injected scene/transfer failures at indices 10–17. The deliberately interleaved parser fixture also passed in this run.
 
 #### Remaining coverage boundary
 
