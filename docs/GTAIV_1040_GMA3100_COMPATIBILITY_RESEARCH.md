@@ -538,3 +538,61 @@ Artifact hashes:
 These are synthetic host outputs. In particular, the `0x00C65EAD`/RVA `0x5EAD` values in the analyzer fixture demonstrate the parser's preservation of the address fields; the CI synthetic runtime artifact itself uses the smoke-host executable and its own caller RVAs. None of the injected HRESULTs or the fake adapter data are target-PC observations.
 
 **Status remains:** all added source, parser and synthetic tests pass Windows x86 CI. The actual GTA IV 1.0.4.0 post-gate trace on the physical GMA 3100 has not been collected. The next decisive evidence still comes from running the PS 3.0 diagnostic profile on the target PC and capturing the complete post-gate log, probe report, and shader captures.
+
+
+### Addendum — scene/transfer hook audit, injected failure coverage and ordering correction (2026-12-20)
+
+#### Current branch state and the reported coverage gap
+
+The research branch had advanced beyond the older `bfbf458c` / `ab230b5` snapshot. At source HEAD `f1673c44d70fa09ca9c1939d3f04b6cba8c8528d`, the following methods were already present in the copied device vtable and installed when draw telemetry is enabled:
+
+| Device method | Slot | Hook |
+|---|---:|---|
+| `BeginScene` | 41 | `HookDeviceBeginScene` |
+| `EndScene` | 42 | `HookDeviceEndScene` |
+| `Clear` | 43 | `HookDeviceClear` |
+| `UpdateSurface` | 30 | `HookDeviceUpdateSurface` |
+| `UpdateTexture` | 31 | `HookDeviceUpdateTexture` |
+| `GetRenderTargetData` | 32 | `HookDeviceGetRenderTargetData` |
+| `GetFrontBufferData` | 33 | `HookDeviceGetFrontBufferData` |
+| `StretchRect` | 34 | `HookDeviceStretchRect` |
+| `ColorFill` | 35 | `HookDeviceColorFill` |
+| `CreateOffscreenPlainSurface` | 36 | `HookDeviceCreateOffscreenPlainSurface` |
+
+The PS 3.0 diagnostic profile explicitly sets both `EnableD3D9Telemetry=1` and `CaptureDrawTelemetry=1`, so the conditional installation block containing these hooks is enabled in that profile. These are source-level installation findings, not evidence that GTA IV exercised each method on the physical target.
+
+#### Expanded synthetic runtime failure injection
+
+The runtime smoke host already exercised the scene trio and all seven transfer methods, but the earlier test only injected errors into `Clear` and `GetRenderTargetData` from those groups. The test was extended to inject failures into `BeginScene`, `EndScene`, `UpdateSurface`, `UpdateTexture`, `GetFrontBufferData`, `StretchRect`, `ColorFill` and `CreateOffscreenPlainSurface`. It checks each original HRESULT returned to the caller and verifies the corresponding failure record.
+
+Windows x86 run [#50637758959](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/50637758959), commit `02e9b8ae35dec12e6b91720414dda77488b17fed`, passed both the build/runtime-smoke job and vertex audit. I downloaded and inspected artifact `17370233439` and its `build/bin/IVLegacy.log` and `synthetic_draw_analysis.json`.
+
+The synthetic report contains 17 failed-HRESULT records. The newly added injected failures are recorded in order as indices 10–17:
+- 10: `BeginScene` → `0x88760868` (`D3DERR_DEVICELOST`);
+- 11: `EndScene` → `0x8876086C`;
+- 12: `UpdateSurface` → `0x8876086C`;
+- 13: `UpdateTexture` → `0x8876086C`;
+- 14: `GetFrontBufferData` → `0x8876086C`;
+- 15: `StretchRect` → `0x8876086C`;
+- 16: `ColorFill` → `0x8876086C`;
+- 17: `CreateOffscreenPlainSurface` → `0x8876086C`.
+
+Indices 8 and 9 are existing deliberately injected state-block errors; indices 1–7 cover the earlier scene, readback, device-query, surface-query and lifecycle probes. The first synthetic failure remains the deliberately injected `Clear` result at index 1. These results validate the wrapper pass-through and failure-recording paths in the fake D3D9 host only.
+
+#### Corrected concurrent first-failure marker
+
+A source audit found a race in the previous tracer. It first assigned `failure_index` with `InterlockedIncrement`, then used a separate `InterlockedCompareExchange` to choose the `first=1` record. A thread assigned index 2 could win that second operation if the index-1 thread was pre-empted between the two atomics.
+
+The tracer now derives `first` directly from `failureIndex == 1`. The separate first-marker global was removed. This makes the first marker agree with the atomic failure-index order even when calls arrive from different threads. The ordering authority is the numeric failure index; raw log-line order and QPC timestamps are not guaranteed to match it under concurrent logging.
+
+The analyzer now sorts `d3d9_api_failures` by `failure_index`. Its parser fixture deliberately places the index-2 log line before index 1 and asserts that the JSON sequence is returned as [1, 2]. This prevents log interleaving from being mistaken for call order.
+
+The concurrency/source and parser changes are on this research branch in commits `4890df58043455624823281ab69c72c3b2304723`, `de283f5313b6abca000dcfa532aa2d2e5cb33cd2`, `e2bbfcb560f67437b2a876116cd568f75c51ee6b`, and `2fde5b63157781428c24b0384ea0959949a9cd08`. The final combined validation run is pending at the time of this documentation update.
+
+#### Remaining coverage boundary
+
+This is still **not** an exhaustive `IDirect3DDevice9` method tracer. The installed vtable hooks cover selected startup, resource, scene, shader, state, query and draw methods. Several HRESULT-returning interface methods are not hooked, including examples such as `SetCursorProperties`, `SetMaterial`, `GetMaterial`, `SetLight`, `GetLight`, `LightEnable`, `SetClipPlane`, `GetClipPlane`, palette/clip-status methods, `GetVertexDeclaration`, `GetFVF`, shader getters and patch draw/delete methods. Calls through other D3D9 COM interfaces are also outside a complete device-vtable audit.
+
+Therefore `D3D9_API_FIRST_FAILURE` means the first failed HRESULT **among the installed, telemetry-enabled hooks**, not necessarily the first failed D3D9 method invoked by the game. A failure in an unhooked method can precede it. The marker also does not prove that the game treated that HRESULT as fatal.
+
+The next instrumentation decision should be driven by target-PC call evidence: capture the first post-gate failure and exception/termination context, then add wrappers for any uninstrumented method actually present on that path. A blanket claim of complete first-call coverage is not justified by the current hook set.
