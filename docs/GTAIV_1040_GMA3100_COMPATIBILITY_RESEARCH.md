@@ -365,3 +365,82 @@ Static disassembly separately identifies a later call at RVA `0x5F0D` through `I
 Run the existing diagnostic profile with bounded state/draw telemetry and capture one continuous log from the successful `GetDeviceCaps` return through the first failing D3D9 call. The capture should include (a) native and returned caps, (b) HRESULTs and arguments/results for each subsequent D3D9 method, (c) shader bytecode hashes and exact `CreatePixelShader`/`CreateVertexShader` HRESULTs if reached, and (d) the last successful call before termination. If a debugger is available, set execution breakpoints at runtime VA `0x00C65EC0` and `0x00C65ED2` for the native-cap run and record EAX, the compared word, EFLAGS, and whether the branch is taken. For the diagnostic-cap run, record the same values to confirm the bypass and then continue until the first failure. Do not infer a later shader failure from the DD3D50 gate itself.
 
 No compatibility fix or target-PC rendering result is claimed by this analysis.
+
+
+---
+
+## 14. Post-gate D3D9 HRESULT and callsite tracing (2026-12-20)
+
+### Purpose
+
+The PS 3.0 capability probe intentionally moves GTA IV beyond the native PS 2.0 version check without claiming that the GMA 3100 can execute PS 3.0. The next unknown is which D3D9 operation, if any, fails after that gate. Existing telemetry covered shader creation, several surface operations, state setters, draws and Present, but did not cover the scene boundaries and several transfer/query calls. The research branch now adds bounded result tracing for those paths.
+
+### New D3D9 device hooks
+
+The following IDirect3DDevice9 methods are now wrapped when `CaptureDrawTelemetry=1`:
+
+| Method | Vtable slot | Added records |
+|---|---:|---|
+| `BeginScene` | 41 | `D3D9_SCENE_CALL_ENTER/RETURN` |
+| `EndScene` | 42 | `D3D9_SCENE_CALL_ENTER/RETURN` |
+| `Clear` | 43 | `D3D9_SCENE_CALL_ENTER/RETURN`, flags and clear parameters |
+| `UpdateSurface` | 30 | `D3D9_RESOURCE_TRANSFER` |
+| `UpdateTexture` | 31 | `D3D9_RESOURCE_TRANSFER` |
+| `GetRenderTargetData` | 32 | `D3D9_RESOURCE_TRANSFER` |
+| `GetFrontBufferData` | 33 | `D3D9_RESOURCE_TRANSFER` |
+| `StretchRect` | 34 | `D3D9_RESOURCE_TRANSFER` |
+| `ColorFill` | 35 | `D3D9_RESOURCE_TRANSFER` |
+| `CreateOffscreenPlainSurface` | 36 | `D3D9_RESOURCE_TRANSFER` |
+| `TestCooperativeLevel` | 3 | `D3D9_DEVICE_QUERY` |
+| `GetDisplayMode` | 8 | `D3D9_DEVICE_QUERY` |
+| `GetBackBuffer` | 18 | `D3D9_DEVICE_QUERY` |
+
+The hook table is populated from the original interface vtable and each wrapper forwards to the saved original function. The diagnostic wrappers return the original HRESULT unchanged. The offscreen-surface trace records the output-argument pointer rather than dereferencing it, so telemetry does not assume the caller supplied a readable output pointer. Event logging is bounded to 256 scene, resource-transfer or device-query records per process.
+
+### Common failed-HRESULT record
+
+The existing result wrappers and the new methods call `TraceD3D9ApiFailure` after the original method returns. For a failed HRESULT, the log now contains:
+
+- `D3D9_API_FAILURE`: monotonically assigned failure index, hook/API name, caller VA, caller RVA relative to the main executable, thread ID, HRESULT and a first-event marker;
+- `D3D9_API_FIRST_FAILURE`: emitted once for the first callback to atomically claim the first-failure marker.
+
+The tracer does not rewrite the HRESULT, does not suppress the original operation and does not itself decide whether the game treats a failure as fatal. The phrase “first failure” means the first failed HRESULT observed among these instrumented wrappers. It is not proof of the first failure among every D3D9 COM method, nor proof of the fatal cause. In a multithreaded process, the first-event marker is an atomic callback observation; the separate numeric failure index should not be treated as a total ordering across racing threads.
+
+The existing `profiles/gtaiv-1040-gma3100-ps30-probe.ini` already enables `CaptureDrawTelemetry=1`, `EnableD3D9Telemetry=1` and shader-bytecode capture while leaving shader substitution, SWVP retry, frame profiling and correctness-sensitive caches disabled. The newly added wrappers are therefore enabled by that diagnostic profile. No change to rendering state or shader bytecode is made by these wrappers.
+
+### Synthetic Windows x86 validation
+
+The synthetic D3D9 host now exercises the new scene and resource/query wrappers. It deliberately injects test-only failures to validate caller capture, HRESULT preservation and failure sequencing:
+
+| Synthetic call | Injected/returned HRESULT | Interpretation |
+|---|---:|---|
+| `Clear` | `0x8876086C` (`D3DERR_INVALIDCALL`) | Deliberate fake-driver failure |
+| `GetRenderTargetData` | `0x8876086C` | Deliberate fake-driver failure |
+| `TestCooperativeLevel` | `0x88760868` (`D3DERR_DEVICELOST`) | Deliberate fake-driver lost-device result |
+| `CreateStateBlock` / `EndStateBlock` | `0x8876086C` | Existing expected fake state-block invalid-call cases |
+
+The uploaded Actions artifact from run #50634939723 (artifact ID `17369871386`) contains the actual synthetic `IVLegacy.log`. It shows the scene calls, all seven transfer operations, the three device queries and the expected failure records with caller VA/RVA and thread information. The injected `Clear`, `GetRenderTargetData` and `TestCooperativeLevel` failures are test fixtures, not target-game or Intel-driver observations.
+
+Windows x86 Actions run #50634939723 completed successfully on commit `da3502faa7edf0977c735afab2e42f0ad966bf6e`. Both the x86 build/runtime-smoke job and the paired-shader vertex-audit job passed. The workflow built `D3D9ShaderProbe.exe` and `IVLegacyASI.asi`; the synthetic D3D9 runtime test passed. The compiler emitted existing signed/unsigned and unused-local warnings, but no build errors. This validates the tested source and fake-interface call paths only.
+
+### Coverage limits
+
+This is not a universal D3D9 failure recorder. In particular, the present hook set does not yet cover:
+
+- `CreateAdditionalSwapChain`, `GetSwapChain`, or the `IDirect3DSwapChain9` methods (including its own `Present`);
+- every remaining device method such as `GetRasterStatus`, `ValidateDevice`, `ProcessVertices`, query-object operations and all fixed-function state APIs;
+- all resource-interface calls, such as every `IDirect3DSurface9` / texture `LockRect` and `UnlockRect` operation.
+
+A failed HRESULT can also be an expected or tolerated result. The first logged failure must be correlated with the subsequent game control flow, later calls, the final exit/exception and the target runtime log before it is diagnosed as the cause of termination. The first error line alone is not a crash diagnosis.
+
+### Next evidence required on the target PC
+
+Run this exact PS 3.0 diagnostic profile on the actual GTA IV 1.0.4.0 installation with the rebuilt ASI. Preserve the entire `IVLegacy.log`, `D3D9ProbeReport.txt` and all files in `IVLegacyCaptures`. The key evidence is the first target-PC `D3D9_API_FAILURE` after the caller-visible PS 3.0 caps, correlated with:
+1. the immediately preceding successful D3D9 calls and their arguments;
+2. the failure's caller VA/RVA, thread and exact HRESULT;
+3. any shader profile/hash and exact `CreatePixelShader` or `CreateVertexShader` HRESULT if shader creation was reached;
+4. the last successful call and the game's subsequent exit or exception.
+
+If the game exits without any `D3D9_API_FAILURE`, that is useful evidence too: the failure may occur outside the hooked methods, in an unhooked COM interface, in code that does not return a failed HRESULT, or through a crash/termination path. Use a debugger to capture the actual exception or exit callsite rather than guessing.
+
+**Status:** the instrumented source and synthetic tests build and pass Windows x86 CI. No target-PC post-gate trace has been produced yet. No first failing GTA IV D3D9 operation, compatibility fix, successful scene render or GMA 3100 gameplay result is claimed.
