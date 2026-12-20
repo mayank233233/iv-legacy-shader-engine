@@ -1007,6 +1007,11 @@ def analyze_log(path: Path) -> dict[str, Any]:
         key=lambda x: (-x["draw_calls"], x["input_layout"])
     )
 
+    # Concurrent device calls can write their log lines in a different order
+    # from the atomic failure-index assignment. The index, not file order or
+    # QPC timestamp, defines the failure sequence.
+    api_failures.sort(key=lambda item: item["failure_index"])
+
     return {
         "schema_version": 1,
         "input_file": str(path),
