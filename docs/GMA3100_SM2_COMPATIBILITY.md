@@ -35,8 +35,13 @@ Back up any existing `IVLegacy.ini`. Use the 32-bit ASI only with the exact orig
 StrictGTAIV1040=1
 EnableSM2CompatibilityMode=1
 EnableShaderFallbacks=0
+EnableSoftwareVertexProcessingRetry=0
 CaptureShaderBytecode=1
 ```
+
+The optional `EnableSoftwareVertexProcessingRetry` setting defaults to 0. When deliberately enabled, it retries only a rejected hardware-VP device request on an adapter whose native caps lack hardware T&L; it will not retry mixed, software, or pure-device requests. This only changes vertex processing and does not solve a PS3 shader requirement.
+
+The 1.0.4.0 runtime gate and this retry have passed the synthetic Windows x86 test. That test does not prove the user's actual executable import table or GMA driver behaviour.
 
 Start the game once through its normal launcher. The mode does not bypass the game's launcher, activation, or disc checks. If the ASI attaches, collect `IVLegacy.log` and the `IVLegacyCaptures` directory from the game folder. The log should contain `SM2_COMPATIBILITY_MODE_ENABLED` and `SM2_COMPAT_CAPS_REPORTED` entries. If the ASI reports a target-version mismatch, stop; do not disable strict validation.
 
