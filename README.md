@@ -10,7 +10,7 @@ Prototype 0.5.8-alpha combines the standalone D3D9 probe, experimental Win32/x86
 
 When enabled, the ASI also enables D3D9 telemetry and source shader-bytecode capture. Each submitted shader is saved even when the physical driver rejects shader creation. Only a separately audited and explicitly hash-mapped VS2/PS2 replacement is accepted by the existing fallback hooks. No generic fallback is generated or installed automatically. If a source shader cannot be safely lowered, the original creation attempt remains and may fail.
 
-The mode is automatically disabled if strict GTA IV 1.0.4.0 validation is disabled. Use `docs/GMA3100_SM2_COMPATIBILITY.md` for the experimental capture workflow and `profiles/gma3100-lowest.commandline.txt` for the lowest-load launch settings.
+The mode is automatically disabled if strict GTA IV 1.0.4.0 validation is disabled. An optional `EnableSoftwareVertexProcessingRetry=0` setting can retry one rejected hardware-VP request as SWVP only when the adapter's native caps lack HW T&L; it is not an SM3 pixel-shader fallback. Use `docs/GMA3100_SM2_COMPATIBILITY.md` for the experimental capture workflow and `profiles/gma3100-lowest.commandline.txt` for the lowest-load launch settings.
 
 ## Project contents
 
