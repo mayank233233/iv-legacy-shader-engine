@@ -174,6 +174,11 @@ def analyze_log(path: Path) -> dict[str, Any]:
     draws: list[dict[str, Any]] = []
     present_failures = 0
     reset_failures = 0
+    api_failures: list[dict[str, Any]] = []
+    api_first_failure: dict[str, Any] | None = None
+    scene_call_events: list[dict[str, Any]] = []
+    resource_transfer_events: list[dict[str, Any]] = []
+    device_query_events: list[dict[str, Any]] = []
     malformed_shader_records = 0
     malformed_draw_records = 0
 
@@ -591,7 +596,83 @@ def analyze_log(path: Path) -> dict[str, Any]:
             })
             continue
 
-        if "DEVICE_PRESENT_FAILED " in raw_line:
+        if "D3D9_API_FAILURE " in raw_line:
+            fields = parse_fields(raw_line)
+            try:
+                hr_value = int(fields.get("hr", ""), 0)
+            except ValueError:
+                hr_value = -1
+            failure = {
+                "failure_index": int_field(fields, "failure_index", -1),
+                "api": fields.get("api", "unknown"),
+                "caller": fields.get("caller"),
+                "caller_va": int_field(fields, "caller", -1),
+                "caller_rva": int_field(fields, "caller_rva", -1),
+                "thread": int_field(fields, "thread", -1),
+                "hr": fields.get("hr"),
+                "succeeded": (hr_value & 0x80000000) == 0 if hr_value >= 0 else None,
+                "first": fields.get("first") == "1",
+                "log_line": line_number,
+            }
+            api_failures.append(failure)
+            if failure["first"]:
+                api_first_failure = failure
+        elif "D3D9_API_FIRST_FAILURE " in raw_line:
+            fields = parse_fields(raw_line)
+            api_first_failure = {
+                "api": fields.get("api", "unknown"),
+                "caller": fields.get("caller"),
+                "caller_va": int_field(fields, "caller", -1),
+                "caller_rva": int_field(fields, "caller_rva", -1),
+                "thread": int_field(fields, "thread", -1),
+                "hr": fields.get("hr"),
+                "first_marker_log_line": line_number,
+            }
+        elif "D3D9_SCENE_CALL_ENTER " in raw_line or "D3D9_SCENE_CALL_RETURN " in raw_line:
+            fields = parse_fields(raw_line)
+            scene_call_events.append({
+                "event": "enter" if "D3D9_SCENE_CALL_ENTER " in raw_line else "return",
+                "sequence": int_field(fields, "seq", -1),
+                "api": fields.get("api", "unknown"),
+                "caller": fields.get("caller"),
+                "caller_va": int_field(fields, "caller", -1),
+                "caller_rva": int_field(fields, "caller_rva", -1),
+                "thread": int_field(fields, "thread", -1),
+                "rect_count": int_field(fields, "rect_count", -1),
+                "flags": fields.get("flags"),
+                "color": fields.get("color"),
+                "z": fields.get("z"),
+                "stencil": int_field(fields, "stencil", -1),
+                "hr": fields.get("hr"),
+                "log_line": line_number,
+            })
+        elif "D3D9_RESOURCE_TRANSFER " in raw_line:
+            fields = parse_fields(raw_line)
+            resource_transfer_events.append({
+                "sequence": int_field(fields, "seq", -1),
+                "api": fields.get("api", "unknown"),
+                "arguments": {
+                    key: value for key, value in fields.items()
+                    if key not in {"seq", "api", "hr"}
+                },
+                "hr": fields.get("hr"),
+                "succeeded": hresult_succeeded(fields.get("hr")),
+                "log_line": line_number,
+            })
+        elif "D3D9_DEVICE_QUERY " in raw_line:
+            fields = parse_fields(raw_line)
+            device_query_events.append({
+                "sequence": int_field(fields, "seq", -1),
+                "api": fields.get("api", "unknown"),
+                "arguments": {
+                    key: value for key, value in fields.items()
+                    if key not in {"seq", "api", "hr"}
+                },
+                "hr": fields.get("hr"),
+                "succeeded": hresult_succeeded(fields.get("hr")),
+                "log_line": line_number,
+            })
+        elif "DEVICE_PRESENT_FAILED " in raw_line:
             present_failures += 1
         elif "DEVICE_RESET_RESULT " in raw_line:
             fields = parse_fields(raw_line)
@@ -867,6 +948,12 @@ def analyze_log(path: Path) -> dict[str, Any]:
         "failed_draw_calls": failed_draws,
         "present_failures": present_failures,
         "reset_failures": reset_failures,
+        "d3d9_api_failure_count": len(api_failures),
+        "d3d9_api_first_failure": api_first_failure,
+        "d3d9_api_failures": api_failures,
+        "d3d9_scene_call_events": scene_call_events,
+        "d3d9_resource_transfer_events": resource_transfer_events,
+        "d3d9_device_query_events": device_query_events,
         "unresolved_shader_references": unresolved_shader_references,
         "malformed_shader_records": malformed_shader_records,
         "malformed_draw_records": malformed_draw_records,
