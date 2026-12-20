@@ -2035,6 +2035,8 @@ namespace
         if (!g_telemetryEnabled || SUCCEEDED(hr))
             return;
 
+        LARGE_INTEGER failureQpc = {};
+        QueryPerformanceCounter(&failureQpc);
         const LONG failureIndex = InterlockedIncrement(&g_d3d9ApiFailureCount);
         const DWORD callerRva = GetMainExecutableRva(callerAddress);
         const DWORD callerVa = static_cast<DWORD>(
@@ -2046,12 +2048,13 @@ namespace
         {
             Log(
                 "D3D9_API_FAILURE failure_index=%ld api=%s caller=0x%08lX "
-                "caller_rva=0x%08lX thread=%lu hr=0x%08lX first=%u",
+                "caller_rva=0x%08lX thread=%lu qpc_ticks=%I64d hr=0x%08lX first=%u",
                 failureIndex,
                 api ? api : "unknown",
                 static_cast<unsigned long>(callerVa),
                 static_cast<unsigned long>(callerRva),
                 static_cast<unsigned long>(GetCurrentThreadId()),
+                static_cast<__int64>(failureQpc.QuadPart),
                 static_cast<unsigned long>(hr),
                 first);
         }
@@ -2060,11 +2063,12 @@ namespace
         {
             Log(
                 "D3D9_API_FIRST_FAILURE api=%s caller=0x%08lX "
-                "caller_rva=0x%08lX thread=%lu hr=0x%08lX",
+                "caller_rva=0x%08lX thread=%lu qpc_ticks=%I64d hr=0x%08lX",
                 api ? api : "unknown",
                 static_cast<unsigned long>(callerVa),
                 static_cast<unsigned long>(callerRva),
                 static_cast<unsigned long>(GetCurrentThreadId()),
+                static_cast<__int64>(failureQpc.QuadPart),
                 static_cast<unsigned long>(hr));
         }
     }
