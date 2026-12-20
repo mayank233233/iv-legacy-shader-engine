@@ -372,8 +372,21 @@ def audit_and_lower_ps3(
     temp_dependency_depth: dict[int, int] = {}
     max_seen_dependency = 0
 
-    # First pass: gather input/sampler declarations so references can be
-    # remapped regardless of declaration order in the token stream.
+    # D3D9 requires all pixel-shader DCL instructions to precede the first
+    # executable instruction. DEF is a setup instruction, not an executable
+    # instruction, so declarations may still follow DEF setup records.
+    executable_instruction_seen = False
+    for ins in instructions:
+        if ins.opcode == OP_DCL:
+            if executable_instruction_seen:
+                reasons.append(
+                    f"DCL at DWORD {ins.offset} appears after the first executable instruction"
+                )
+        elif ins.opcode != OP_DEF:
+            executable_instruction_seen = True
+
+    # Gather input/sampler declarations so references can be remapped in the
+    # second pass, but never accept a stream with declarations after execution.
     for ins in instructions:
         if ins.opcode != OP_DCL:
             continue
@@ -382,6 +395,11 @@ def audit_and_lower_ps3(
             continue
 
         declaration, destination = ins.operands
+        if (destination & DCL_TOKEN_MARKER) == 0:
+            reasons.append(
+                f"DCL at DWORD {ins.offset} destination parameter is missing its marker bit"
+            )
+            continue
         destination_type = reg_type(destination)
         destination_number = reg_number(destination)
 
