@@ -376,8 +376,8 @@ if "SHADER_FALLBACK_OBJECT_MAP" not in smoke_source or "profile=PS_2_0" not in s
 
 if "BuildSyntheticVs3Shader();" not in smoke_source or "g_syntheticVs3VertexShader" not in smoke_source:
     fail("synthetic runtime test must create a VS3 vertex shader input")
-if "device->GetRenderState(" not in smoke_source or "GetRenderState slot 58 was overwritten" not in smoke_source:
-    fail("synthetic runtime test must prove GetRenderState slot 58 remains intact")
+if "device->GetRenderState(" not in smoke_source or "GetRenderState readback wrapper did not forward and log slot 58" not in smoke_source:
+    fail("synthetic runtime test must prove GetRenderState readback forwards through slot 58")
 if "device->CreateStateBlock(" not in smoke_source or "device->EndStateBlock(" not in smoke_source:
     fail("synthetic runtime test must exercise CreateStateBlock and EndStateBlock in addition to BeginStateBlock")
 if "g_fakeLastVertexShaderVersion" not in smoke_source or "mappedVertexShaderVersion != 0xFFFE0200UL" not in smoke_source:
@@ -618,6 +618,24 @@ expected_draw_test_markers = (
     'HasText("TEXTURE_OBJECT_CREATED type=2D")',
     "device->SetTexture(",
     "device->SetSamplerState(",
+    "device->GetRenderState(",
+    "device->GetFVF(",
+    "device->GetIndices(",
+    "device->GetStreamSource(",
+    "device->GetStreamSourceFreq(",
+    "device->GetVertexDeclaration(",
+    "device->GetVertexShader(",
+    "device->GetPixelShader(",
+    "device->GetVertexShaderConstantF(",
+    "device->GetVertexShaderConstantI(",
+    "device->GetVertexShaderConstantB(",
+    "device->GetPixelShaderConstantF(",
+    "device->GetPixelShaderConstantI(",
+    "device->GetPixelShaderConstantB(",
+    "ASSERT_READBACK_FAILURE(",
+    "state/shader readback wrappers changed successful outputs",
+    "state/shader readback failure was not forwarded and logged",
+    "D3D9_STATE_READBACK",
     "device->SetVertexShaderConstantF(",
     "device->SetPixelShaderConstantF(",
     "device->SetVertexShaderConstantI(",
