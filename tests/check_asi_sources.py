@@ -194,6 +194,9 @@ required_source_markers = (
     "HookDeviceCreateVolumeTexture",
     "HookDeviceCreateCubeTexture",
     "HookDeviceSetRenderState",
+    "SET_RENDER_STATE_ENTER",
+    "SET_RENDER_STATE_RETURN",
+    "D3D9_DEVICE_HOOK_SLOT_INSTALLED",
     "HookDeviceSetTextureStageState",
     "HookDeviceCreateVertexDeclaration",
     "HookDeviceSetVertexDeclaration",
@@ -264,6 +267,39 @@ required_source_markers = (
 for marker in required_source_markers:
     if marker not in source:
         fail(f"required telemetry hook marker missing: {marker}")
+
+render_state_hook_start = source.find("HRESULT WINAPI HookDeviceSetRenderState(")
+render_state_hook_end = source.find(
+    "HRESULT WINAPI HookDeviceSetTextureStageState(", render_state_hook_start
+)
+if render_state_hook_start < 0 or render_state_hook_end <= render_state_hook_start:
+    fail("could not locate the IDirect3DDevice9 SetRenderState hook")
+render_state_hook = source[render_state_hook_start:render_state_hook_end]
+render_state_enter = render_state_hook.find("SET_RENDER_STATE_ENTER")
+render_state_forward = render_state_hook.find(
+    "SetRenderStateWithCache(self, state, value, &skipped)"
+)
+render_state_return = render_state_hook.find("SET_RENDER_STATE_RETURN")
+if min(render_state_enter, render_state_forward, render_state_return) < 0:
+    fail("SetRenderState must log entry and return around the original D3D9 call")
+if not (render_state_enter < render_state_forward < render_state_return):
+    fail("SetRenderState entry/return trace must bracket the original D3D9 call")
+if "reinterpret_cast<PVOID>(g_realDeviceSetRenderState)" not in render_state_hook:
+    fail("SetRenderState trace must record the original driver function pointer")
+
+device_hook_start = source.find("bool HookD3D9Device(")
+device_hook_end = source.find("HRESULT WINAPI HookD3D9CreateDevice(", device_hook_start)
+if device_hook_start < 0 or device_hook_end <= device_hook_start:
+    fail("could not locate the D3D9 device-vtable installation routine")
+device_hook = source[device_hook_start:device_hook_end]
+slot_install = device_hook.find("D3D9_DEVICE_HOOK_SLOT_INSTALLED")
+vtable_swap = device_hook.find("*objectVTable = hooked;")
+if slot_install < 0 or vtable_swap < 0 or slot_install < vtable_swap:
+    fail("SetRenderState slot installation must be verified after the vtable swap")
+if "(*objectVTable)[kDeviceSetRenderStateSlot]" not in device_hook:
+    fail("SetRenderState hook installation must inspect the live vtable slot")
+if "installedSetRenderState == expectedSetRenderState ? 1U : 0U" not in device_hook:
+    fail("SetRenderState hook installation must report whether slot 57 matches the wrapper")
 
 caps_hook_start = source.find("HRESULT WINAPI HookD3D9GetDeviceCaps(")
 caps_hook_end = source.find("HRESULT WINAPI HookD3D9GetAdapterIdentifier(", caps_hook_start)
