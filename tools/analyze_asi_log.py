@@ -702,9 +702,13 @@ def analyze_log(path: Path) -> dict[str, Any]:
             state_readback_events.append({
                 "sequence": int_field(fields, "seq", -1),
                 "api": fields.get("api", "unknown"),
+                "caller": fields.get("caller"),
+                "caller_va": int_field(fields, "caller", -1),
+                "caller_rva": int_field(fields, "caller_rva", -1),
+                "thread": int_field(fields, "thread", -1),
                 "arguments": {
                     key: value for key, value in fields.items()
-                    if key not in {"seq", "api", "hr"}
+                    if key not in {"seq", "api", "caller", "caller_rva", "thread", "hr"}
                 },
                 "hr": fields.get("hr"),
                 "succeeded": hresult_succeeded(fields.get("hr")),
