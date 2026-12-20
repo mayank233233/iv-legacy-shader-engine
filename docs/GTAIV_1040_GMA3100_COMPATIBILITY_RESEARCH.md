@@ -225,6 +225,53 @@ Implementation update (2026-12-20): branch `research/gtaiv-1040-gma3100-compat` 
 
 **Bottom line:** the strict 1.0.4.0 source target and synthetic device-creation tests now pass CI. The virtual-capability shim and SWVP retry are still only diagnostic/startup mechanisms. The next evidence-dependent task is inspecting the user's real 1.0.4.0 executable/import path and obtaining actual game shader/render-target captures. This branch is not a playable compatibility fix and no target-PC FPS result exists.
 
+
+---
+
+## 12. Verified GTA IV 1.0.4.0 pixel-shader gate and diagnostic probe
+
+### Executable evidence
+
+The supplied executable was independently hashed on the target PC:
+
+- SHA-256: `9b97e454eb445e6467a70c1867c532e4de328d1dc35b2261ff35f669eb409873`
+- PE32 image base: `0x00400000`
+- Relevant caller RVA: `0x00005EAD`
+- Preferred-base VA: `0x00405EAD`
+- Runtime caller address from the ASI log: `0x00C65EAD`
+- Implied runtime image base for that run: `0x00C60000`
+
+The code at the caller return address checks HRESULT success, then compares the low word of `D3DCAPS9.PixelShaderVersion` against `0x0300`. A failed pixel check selects the `DD3D50` error text. It next compares the low word of `D3DCAPS9.VertexShaderVersion` against `0x0300`; a failed vertex check selects `DD3D60`.
+
+The capability buffer passed to `GetDeviceCaps` begins at `[ESP+0xB0]`. Therefore the observed stack operands map to:
+
+| Executable operand | D3DCAPS9 field | Field offset |
+|---|---|---:|
+| `[ESP+0x17C]` | `PixelShaderVersion` | `0xCC` |
+| `[ESP+0x174]` | `VertexShaderVersion` | `0xC4` |
+
+This matches the target log: `returned_vs=0xFFFE0300` and `returned_ps=0xFFFF0200`. The pixel version fails the executable's 3.0 comparison; the vertex version passes. This is direct evidence for the reported `DD3D50` gate, not a guess based on the error label.
+
+### New diagnostic-only PS3.0 capability probe
+
+The research branch now adds `EnablePS30CapabilityProbe`, disabled by default. When enabled, it:
+
+1. Changes only `D3DCAPS9.PixelShaderVersion` to the reported PS 3.0 token. The vertex-shader version and every other capability remain unchanged.
+2. Suppresses the broader VS+PS compatibility override.
+3. Forces shader fallback/substitution OFF.
+4. Enables D3D9 telemetry and source-bytecode capture.
+5. Logs the native and returned capability values for both IDirect3D9 and IDirect3DDevice9 queries.
+
+This is strictly a startup diagnostic. It does not implement PS3 execution on the GMA 3100. The first submitted PS3 shader may still fail in the driver's real `CreatePixelShader` call; that failure and its bytecode should now be logged/captured instead of being hidden behind the earlier capability gate.
+
+The ready-to-use profile is `profiles/gtaiv-1040-gma3100-ps30-probe.ini`. The CI artifact also includes the existing lowest-settings command-line profile. All caches, draw telemetry and frame profiling are disabled in the probe profile to avoid adding measurement overhead or changing rendering state during diagnosis.
+
+### Performance and feasibility
+
+The lowest-settings command-line profile targets 640×480, minimum render/texture quality, no shadows, and short view/detail distances. It is a workload-reduction profile, not an FPS guarantee. Do not enable redundant-state, binding or shader-constant caches until a correctly rendered scene has been verified; they can alter state submission and have no proven GTA IV performance result on this target.
+
+**Current milestone:** executable gate disassembled and matched to the target log; pixel-only probe implemented in source. The probe build still requires CI and a target-PC run. No real shader capture, stable scene render, playable result, or FPS measurement has been established.
+
 ---
 
 ## Research source index
