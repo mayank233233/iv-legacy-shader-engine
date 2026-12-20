@@ -38,11 +38,11 @@ References:
 
 ### Critical finding: the previous ASI build is not for this installation
 
-The current experimental branch `gtaiv-gma3100-sm2-compat` still hard-codes `GTAIV.exe` file version **1.0.0.0** in `ValidateTargetExecutable`. Its test version resource is also 1.0.0.0, its executable-inspection tool defaults to requiring 1.0.0.0, and its capture preflight/research docs were written for that build.
+The previous `gtaiv-gma3100-sm2-compat` capability-shim branch and its `GTAIV-GMA3100-SM2-Capture.zip` are strictly tied to file version **1.0.0.0**. That ZIP remains unsuitable for the user's 1.0.4.0 installation.
 
-Therefore the previous `GTAIV-GMA3100-SM2-Capture.zip` is a 1.0.0.0-targeted experiment and **must not be installed into the user's 1.0.4.0 game**. Disabling `StrictGTAIV100` is not the correct workaround: the runtime explicitly disables shader fallbacks and optimization caches when strict validation is off.
+A separate branch, `research/gtaiv-1040-gma3100-compat`, now has a strict **1.0.4.0** runtime gate, a synthetic 1.0.4.0 PE version resource, a 1.0.4.0-default executable inspector, and a capture validator that requires 1.0.4.0. The previous 1.0.0.0 build was not made permissive and the strict version gate was not disabled. Unknown versions remain rejected in strict mode.
 
-The 1.0.4.0 work must be a separately version-gated target. It must update the runtime gate, test PE version resource, static inspector default, capture validator, synthetic fixtures, and all documentation together. The target must remain fail-closed for unknown versions.
+This is source-level and synthetic-test support. The actual user's `GTAIV.exe` version resource and D3D9 import path have not been inspected yet.
 
 ## 3. What the GMA 3100 can actually execute
 
@@ -74,10 +74,10 @@ The virtual caps option is only a gate experiment. It does not implement an SM3 
 - If it is not a direct import, establish the actual dynamic D3D9 resolution path before relying on the existing main-executable IAT hook.
 - Preserve COM vtable method order and HRESULT behaviour; these are D3D9 API contracts, but that does not prove the hook is reached by this executable.
 - Record real adapter VendorId/DeviceId, driver version, VS/PS caps, PS2 instruction/temp limits, render-target count, depth formats, and `CreateDevice` flags/results.
-- Test the software vertex-processing route when the adapter does not advertise HW T&L. The current hook logs requested VP mode but does not yet prove that it can safely retry a rejected hardware-VP device request as software VP.
+- An opt-in SWVP retry is now implemented and covered by the synthetic runtime test. It only retries a failed `D3DERR_NOTAVAILABLE` request when the caller explicitly requested hardware VP, the original device caps query succeeds and shows no `D3DDEVCAPS_HWTRANSFORMANDLIGHT`, and the request is not mixed/software/pure-device. It leaves all other creation flags unchanged, changes only the vertex-processing mode, logs both HRESULTs, and is disabled by default. It does not downlevel pixel shaders or fix SM3.
 - Only enable the cap override after the hook is proven to run before the game's capability gate.
 
-The repository already has `tools/inspect_gtaiv_executable.py` for read-only PE32 version/import inspection. Its default is currently 1.0.0.0 and must be invoked/configured for 1.0.4.0 in this workstream.
+The repository has `tools/inspect_gtaiv_executable.py` for read-only PE32 version/import inspection. Its default required version is now 1.0.4.0. Run it against the installed executable before treating the patch version or the D3D9 IAT hook path as independently verified.
 
 ## 5. Shader conversion is the main technical project
 
@@ -196,30 +196,34 @@ Do not stack multiple graphics wrappers or ASI mods during the first 1.0.4.0 cap
 
 ## 10. Explicit current state
 
+Implementation update (2026-12-20): branch `research/gtaiv-1040-gma3100-compat` contains the strict 1.0.4.0 gate, matching synthetic test executable, version-aware inspector/capture validator, and optional SWVP fallback. GitHub Actions run #625 (run ID 50582612970) passed the Windows x86 build and synthetic runtime smoke test. This is not a real-game test.
+
 | Item | State |
 |---|---|
 | User-reported game patch | 1.0.4.0; binary resource not yet independently read |
 | User-reported error text | DD3D50 + 'Shader Model 3.0 or higher is required' |
 | GMA 3100 native capability | D3D9 / PS2 / VS2 path; no native SM3 |
-| Existing SM2 capability shim | Implemented on the earlier 1.0.0.0 research branch only |
-| Earlier ZIP build compatibility | Not suitable for the user's 1.0.4.0 target |
-| 1.0.4.0 executable version gate | Not implemented yet |
-| 1.0.4.0 IAT/import route | Not inspected on the user's binary yet |
+| Previous 1.0.0.0 ZIP | Not suitable for this 1.0.4.0 installation |
+| 1.0.4.0 strict runtime gate | Implemented; synthetic host identifies as 1.0.4.0 |
+| 1.0.4.0 inspector and capture validator | Updated to require 1.0.4.0 |
+| Optional HW-VP → SW-VP retry | Implemented, off by default; synthetic no-HW-T&L rejection test passes |
+| Windows x86 CI | Run #625 passed source checks, ASI build, shader inventory and synthetic runtime smoke |
+| Actual user's executable version/import path | Not independently inspected |
 | Actual game SM3 shader captures | None from this user's game session |
 | Real GMA 3100 gameplay | Not tested |
 | FPS improvement | Not measured |
 
 ## 11. Engineering sequence
 
-1. Retarget the runtime to an explicit, strict 1.0.4.0 allowlist; update the synthetic version resource and every tool/test that currently assumes 1.0.0.0. Keep 1.0.0.0 support as a separate accepted build if desired.
-2. Inspect the real 1.0.4.0 `GTAIV.exe` version and import table. Verify the D3D9 creation hook is reached before the game checks shader caps.
-3. Add a 1.0.4.0 synthetic runtime host test covering the cap shim, device creation, software vertex-processing fallback policy, and shader capture-before-failure.
-4. Produce a capture-only mode that can inventory the shader library without claiming to render correctly.
+1. [Completed in source and synthetic CI] Retarget the runtime to a strict 1.0.4.0 gate; update the PE test resource, inspector, capture validator and docs.
+2. [Completed in synthetic CI] Exercise the virtual capability shim and an explicitly opt-in HW-VP → SW-VP retry when native caps lack HW T&L and hardware VP is rejected as unavailable.
+3. Inspect the real 1.0.4.0 `GTAIV.exe` file version, SHA-256 and normal/delay import table. Verify whether the main-executable D3D9 IAT hook can attach before capability checks.
+4. Capture real 1.0.4.0 D3D9 caps, resources, shader bytecode and paired draw state. A real game capture is still unavailable.
 5. Map real shader pairs and reduce the easiest materials first. Do not auto-approve converter output.
 6. Determine whether the GMA's real render-target/format capabilities can support the game's scene graph. If not, prototype a lower-end forward pass for selected effects/materials.
 7. Only after a correct scene renders, run controlled performance A/Bs and package a separate 1.0.4.0 gameplay build.
 
-**Bottom line:** the goal remains an SM2 compatibility and optimisation mod. The current virtual-capability shim is only a gate/capture tool. For this patched retail install, the next real work is 1.0.4.0 version/hook support plus actual shader/render-path coverage—not another INI flag and not an SM3 capability lie.
+**Bottom line:** the strict 1.0.4.0 source target and synthetic device-creation tests now pass CI. The virtual-capability shim and SWVP retry are still only diagnostic/startup mechanisms. The next evidence-dependent task is inspecting the user's real 1.0.4.0 executable/import path and obtaining actual game shader/render-target captures. This branch is not a playable compatibility fix and no target-PC FPS result exists.
 
 ---
 
