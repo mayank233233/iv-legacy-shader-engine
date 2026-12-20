@@ -45,6 +45,10 @@ namespace
     volatile LONG g_fakeEndStateBlockCalls = 0;
     volatile LONG g_fakeGetRenderStateCalls = 0;
     volatile LONG g_fakeSetViewportCalls = 0;
+    volatile LONG g_fakeBeginSceneCalls = 0;
+    volatile LONG g_fakeEndSceneCalls = 0;
+    volatile LONG g_fakeClearCalls = 0;
+    volatile LONG g_fakeFailClear = 0;
     volatile LONG g_fakeSetVertexFloatConstantsCalls = 0;
     volatile LONG g_fakeSetPixelFloatConstantsCalls = 0;
     volatile LONG g_fakeSetVertexIntegerConstantsCalls = 0;
@@ -402,6 +406,33 @@ namespace
         const RGNDATA*)
     {
         return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceBeginScene(IDirect3DDevice9*)
+    {
+        InterlockedIncrement(&g_fakeBeginSceneCalls);
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceEndScene(IDirect3DDevice9*)
+    {
+        InterlockedIncrement(&g_fakeEndSceneCalls);
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceClear(
+        IDirect3DDevice9*,
+        DWORD,
+        const D3DRECT*,
+        DWORD,
+        D3DCOLOR,
+        float,
+        DWORD)
+    {
+        InterlockedIncrement(&g_fakeClearCalls);
+        return InterlockedCompareExchange(&g_fakeFailClear, 0, 0)
+            ? D3DERR_INVALIDCALL
+            : D3D_OK;
     }
 
     HRESULT WINAPI FakeDeviceCreateRenderTarget(
@@ -822,6 +853,9 @@ namespace
         g_fakeDeviceVTable[7] = reinterpret_cast<void*>(FakeDeviceGetDeviceCaps);
         g_fakeDeviceVTable[16] = reinterpret_cast<void*>(FakeDeviceReset);
         g_fakeDeviceVTable[17] = reinterpret_cast<void*>(FakeDevicePresent);
+        g_fakeDeviceVTable[41] = reinterpret_cast<void*>(FakeDeviceBeginScene);
+        g_fakeDeviceVTable[42] = reinterpret_cast<void*>(FakeDeviceEndScene);
+        g_fakeDeviceVTable[43] = reinterpret_cast<void*>(FakeDeviceClear);
         g_fakeDeviceVTable[28] = reinterpret_cast<void*>(FakeDeviceCreateRenderTarget);
         g_fakeDeviceVTable[29] = reinterpret_cast<void*>(FakeDeviceCreateDepthStencilSurface);
         g_fakeDeviceVTable[37] = reinterpret_cast<void*>(FakeDeviceSetRenderTarget);
@@ -1183,6 +1217,29 @@ int main()
         InterlockedCompareExchange(&g_fakeGetDepthStencilSurfaceCount, 0, 0) < 2)
         return Fail("surface inventory was not refreshed after successful Reset");
     HRESULT presentHr = device->Present(NULL, NULL, NULL, NULL);
+
+    // Exercise the newly installed scene-call hooks and inject one controlled
+    // driver failure. This verifies pass-through HRESULT preservation and
+    // the diagnostic callsite/RVA record without touching real game state.
+    const HRESULT beginSceneHr = device->BeginScene();
+    InterlockedExchange(&g_fakeFailClear, TRUE);
+    const HRESULT clearHr = device->Clear(
+        0, NULL, D3DCLEAR_TARGET, D3DCOLOR_XRGB(8, 16, 24), 1.0f, 0);
+    InterlockedExchange(&g_fakeFailClear, FALSE);
+    const HRESULT endSceneHr = device->EndScene();
+    if (beginSceneHr != D3D_OK || clearHr != D3DERR_INVALIDCALL ||
+        endSceneHr != D3D_OK ||
+        InterlockedCompareExchange(&g_fakeBeginSceneCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeClearCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeEndSceneCalls, 0, 0) != 1)
+        return Fail("BeginScene/Clear/EndScene hooks did not forward exactly once and preserve HRESULTs");
+    if (!HasText("D3D9_SCENE_CALL_ENTER") ||
+        !HasText("D3D9_SCENE_CALL_RETURN") ||
+        !HasText("D3D9_API_FAILURE failure_index=1 api=IDirect3DDevice9::Clear") ||
+        !HasText("D3D9_API_FIRST_FAILURE api=IDirect3DDevice9::Clear") ||
+        !HasText("caller_rva=0x") ||
+        HasText("caller_rva=0xFFFFFFFF"))
+        return Fail("first failed D3D9 API result did not include Clear, caller RVA and HRESULT");
 
     IDirect3DSurface9* renderTarget = NULL;
     const HRESULT renderTargetHr = device->CreateRenderTarget(
