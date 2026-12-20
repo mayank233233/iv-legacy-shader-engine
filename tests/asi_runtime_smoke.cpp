@@ -30,6 +30,9 @@ namespace
     DWORD g_fakeLastPixelShaderVersion = 0;
     DWORD g_fakeLastVertexShaderVersion = 0;
     volatile LONG g_fakePixelShaderCreateCount = 0;
+    volatile LONG g_fakeHardwareTnlEnabled = TRUE;
+    volatile LONG g_fakeCreateDeviceCalls = 0;
+    volatile LONG g_fakeLastCreateDeviceFlags = 0;
     volatile LONG g_fakeVertexShaderCreateCount = 0;
     volatile LONG g_fakePixelShaderObjectCount = 0;
     volatile LONG g_fakeGetRenderTargetCount = 0;
@@ -288,7 +291,8 @@ namespace
         caps->MaxSimultaneousTextures = 2;
         caps->MaxTextureBlendStages = 2;
         caps->NumSimultaneousRTs = 1;
-        caps->DevCaps = D3DDEVCAPS_HWTRANSFORMANDLIGHT;
+        caps->DevCaps = InterlockedCompareExchange(&g_fakeHardwareTnlEnabled, 0, 0)
+            ? D3DDEVCAPS_HWTRANSFORMANDLIGHT : 0;
         caps->VertexProcessingCaps = D3DVTXPCAPS_TEXGEN;
         caps->MaxStreams = 16;
         caps->MaxStreamStride = 255;
@@ -748,11 +752,17 @@ namespace
         UINT,
         D3DDEVTYPE,
         HWND,
-        DWORD,
+        DWORD behaviorFlags,
         D3DPRESENT_PARAMETERS*,
         IDirect3DDevice9** device)
     {
+        InterlockedIncrement(&g_fakeCreateDeviceCalls);
+        InterlockedExchange(&g_fakeLastCreateDeviceFlags, static_cast<LONG>(behaviorFlags));
         if (!device)
+            return D3DERR_INVALIDCALL;
+        if ((behaviorFlags & D3DCREATE_HARDWARE_VERTEXPROCESSING) != 0)
+            return D3DERR_NOTAVAILABLE;
+        if ((behaviorFlags & D3DCREATE_SOFTWARE_VERTEXPROCESSING) == 0)
             return D3DERR_INVALIDCALL;
         *device = reinterpret_cast<IDirect3DDevice9*>(&g_fakeDevice);
         return D3D_OK;
@@ -945,7 +955,9 @@ int main()
     WritePrivateProfileStringW(
         L"General", L"EnableD3D9Telemetry", L"1", iniPath);
     WritePrivateProfileStringW(
-        L"General", L"StrictGTAIV100", L"1", iniPath);
+        L"General", L"StrictGTAIV1040", L"1", iniPath);
+    WritePrivateProfileStringW(
+        L"General", L"EnableSoftwareVertexProcessingRetry", L"1", iniPath);
     WritePrivateProfileStringW(
         L"General", L"EnableSM2CompatibilityMode", L"1", iniPath);
     WritePrivateProfileStringW(
@@ -1088,18 +1100,24 @@ int main()
     parameters.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
 
     IDirect3DDevice9* device = NULL;
+    InterlockedExchange(&g_fakeHardwareTnlEnabled, FALSE);
     SmokeMark("before-synthetic-CreateDevice");
     const HRESULT createDeviceHr = d3d->CreateDevice(
         0,
         D3DDEVTYPE_HAL,
         NULL,
-        D3DCREATE_SOFTWARE_VERTEXPROCESSING,
+        D3DCREATE_HARDWARE_VERTEXPROCESSING,
         &parameters,
         &device);
     SmokeMark("after-synthetic-CreateDevice");
+    InterlockedExchange(&g_fakeHardwareTnlEnabled, TRUE);
 
     if (FAILED(createDeviceHr) || !device)
-        return Fail("Synthetic IDirect3D9::CreateDevice hook returned failure");
+        return Fail("Synthetic IDirect3D9::CreateDevice did not recover through guarded SWVP retry");
+    if (InterlockedCompareExchange(&g_fakeCreateDeviceCalls, 0, 0) != 2 ||
+        static_cast<DWORD>(InterlockedCompareExchange(&g_fakeLastCreateDeviceFlags, 0, 0)) !=
+            D3DCREATE_SOFTWARE_VERTEXPROCESSING)
+        return Fail("CreateDevice did not retry exactly once with software vertex processing");
     if (InterlockedCompareExchange(&g_fakeGetRenderTargetCount, 0, 0) < 4 ||
         InterlockedCompareExchange(&g_fakeGetDepthStencilSurfaceCount, 0, 0) < 1)
         return Fail("initial surface inventory did not call the typed D3D9 getter slots");
@@ -1702,8 +1720,10 @@ int main()
 
     if (!HasText("DEVICE_GET_DEVICE_CAPS"))
         return Fail("IDirect3DDevice9::GetDeviceCaps hook was not observed");
-    if (!HasText("request_software_vp=1"))
-        return Fail("CreateDevice did not record the requested software vertex-processing mode");
+    if (!HasText("request_hardware_vp=1") ||
+        !HasText("D3D9_CREATE_DEVICE_SWVP_RETRY original_hr=") ||
+        !HasText("D3D9_CREATE_DEVICE_SWVP_RETRY_RESULT hr=0x00000000"))
+        return Fail("CreateDevice did not record the guarded hardware-to-software VP retry");
     if (!HasText("DEVICE_RESET_REQUEST") || !HasText("DEVICE_RESET_RESULT"))
         return Fail("IDirect3DDevice9::Reset hook was not observed");
     if (!HasText("CREATE_RENDER_TARGET") || !HasText("CREATE_DEPTH_STENCIL_SURFACE"))
