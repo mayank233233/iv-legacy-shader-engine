@@ -1428,7 +1428,7 @@ int main()
         queriedViewport.Width != 64 || queriedViewport.Height != 64 ||
         InterlockedCompareExchange(&g_fakeGetRenderTargetCount, 0, 0) < 9 ||
         InterlockedCompareExchange(&g_fakeGetDepthStencilSurfaceCount, 0, 0) < 3 ||
-        InterlockedCompareExchange(&g_fakeGetViewportCalls, 0, 0) != 1)
+        InterlockedCompareExchange(&g_fakeGetViewportCalls, 0, 0) != 3)
         return Fail("render-target/depth/viewport getters did not preserve fake results");
     if (!HasText("api=GetRenderTarget") ||
         !HasText("api=GetDepthStencilSurface") ||
