@@ -2399,7 +2399,8 @@ int main()
 
     // Exercise failure propagation through every scene and surface-transfer
     // wrapper, not merely successful forwarding. The earlier smoke sequence
-    // has already produced failure indices 1 through 7.
+    // has already produced failure indices 1 through 9, including the
+    // state-block failure probes.
     InterlockedExchange(&g_fakeFailBeginScene, TRUE);
     const HRESULT failedBeginSceneHr = device->BeginScene();
     InterlockedExchange(&g_fakeFailBeginScene, FALSE);
@@ -2439,14 +2440,14 @@ int main()
         failedOffscreenSurface != NULL)
         return Fail("scene/surface-transfer failure HRESULTs were not preserved");
 
-    if (!HasText("D3D9_API_FAILURE failure_index=8 api=IDirect3DDevice9::BeginScene") ||
-        !HasText("D3D9_API_FAILURE failure_index=9 api=IDirect3DDevice9::EndScene") ||
-        !HasText("D3D9_API_FAILURE failure_index=10 api=IDirect3DDevice9::UpdateSurface") ||
-        !HasText("D3D9_API_FAILURE failure_index=11 api=IDirect3DDevice9::UpdateTexture") ||
-        !HasText("D3D9_API_FAILURE failure_index=12 api=IDirect3DDevice9::GetFrontBufferData") ||
-        !HasText("D3D9_API_FAILURE failure_index=13 api=IDirect3DDevice9::StretchRect") ||
-        !HasText("D3D9_API_FAILURE failure_index=14 api=IDirect3DDevice9::ColorFill") ||
-        !HasText("D3D9_API_FAILURE failure_index=15 api=IDirect3DDevice9::CreateOffscreenPlainSurface"))
+    if (!HasText("D3D9_API_FAILURE failure_index=10 api=IDirect3DDevice9::BeginScene") ||
+        !HasText("D3D9_API_FAILURE failure_index=11 api=IDirect3DDevice9::EndScene") ||
+        !HasText("D3D9_API_FAILURE failure_index=12 api=IDirect3DDevice9::UpdateSurface") ||
+        !HasText("D3D9_API_FAILURE failure_index=13 api=IDirect3DDevice9::UpdateTexture") ||
+        !HasText("D3D9_API_FAILURE failure_index=14 api=IDirect3DDevice9::GetFrontBufferData") ||
+        !HasText("D3D9_API_FAILURE failure_index=15 api=IDirect3DDevice9::StretchRect") ||
+        !HasText("D3D9_API_FAILURE failure_index=16 api=IDirect3DDevice9::ColorFill") ||
+        !HasText("D3D9_API_FAILURE failure_index=17 api=IDirect3DDevice9::CreateOffscreenPlainSurface"))
         return Fail("scene/surface-transfer injected failures were not recorded in order");
 
     std::printf("PASS: synthetic D3D9 interface/device hooks, shader capture and constant telemetry executed.\n");
