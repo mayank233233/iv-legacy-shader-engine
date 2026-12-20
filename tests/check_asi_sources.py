@@ -286,6 +286,10 @@ if not (render_state_enter < render_state_forward < render_state_return):
     fail("SetRenderState entry/return trace must bracket the original D3D9 call")
 if "reinterpret_cast<PVOID>(g_realDeviceSetRenderState)" not in render_state_hook:
     fail("SetRenderState trace must record the original driver function pointer")
+if "g_setRenderStateTraceCount" not in source or "kSetRenderStateTraceMaxRecords = 64" not in source:
+    fail("SetRenderState diagnostic trace must have an independent 64-call budget")
+if "InterlockedIncrement(&g_setRenderStateTraceCount)" not in render_state_hook:
+    fail("SetRenderState trace must not consume the shared material telemetry budget")
 
 device_hook_start = source.find("bool HookD3D9Device(")
 device_hook_end = source.find("HRESULT WINAPI HookD3D9CreateDevice(", device_hook_start)
