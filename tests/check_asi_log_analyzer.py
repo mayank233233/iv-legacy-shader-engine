@@ -47,8 +47,8 @@ def main() -> None:
 [12:00:00.0051] D3D9_SCENE_CALL_ENTER seq=1 api=BeginScene caller=0x00C61000 caller_rva=0x00001000 thread=77
 [12:00:00.0052] D3D9_SCENE_CALL_RETURN seq=1 api=BeginScene hr=0x00000000
 [12:00:00.0053] D3D9_SCENE_CALL_ENTER seq=2 api=Clear rect_count=0 flags=0x00000001 color=0xFF081018 z=1.000000 stencil=0 caller=0x00C62000 caller_rva=0x00002000 thread=77
-[12:00:00.0054] D3D9_API_FAILURE failure_index=1 api=IDirect3DDevice9::Clear caller=0x00C62000 caller_rva=0x00002000 thread=77 hr=0x8876086C first=1
-[12:00:00.0055] D3D9_API_FIRST_FAILURE api=IDirect3DDevice9::Clear caller=0x00C62000 caller_rva=0x00002000 thread=77 hr=0x8876086C
+[12:00:00.0054] D3D9_API_FAILURE failure_index=1 api=IDirect3DDevice9::Clear caller=0x00C62000 caller_rva=0x00002000 thread=77 qpc_ticks=123456789 hr=0x8876086C first=1
+[12:00:00.0055] D3D9_API_FIRST_FAILURE api=IDirect3DDevice9::Clear caller=0x00C62000 caller_rva=0x00002000 thread=77 qpc_ticks=123456789 hr=0x8876086C
 [12:00:00.0056] D3D9_SCENE_CALL_RETURN seq=2 api=Clear hr=0x8876086C
 [12:00:00.0057] D3D9_RESOURCE_TRANSFER seq=1 api=GetRenderTargetData src=00008000 dst=00009000 hr=0x8876086C
 [12:00:00.0058] D3D9_DEVICE_QUERY seq=2 api=TestCooperativeLevel hr=0x88760868
@@ -73,7 +73,9 @@ def main() -> None:
     assert first_failure["caller_va"] == 0x00C62000
     assert first_failure["caller_rva"] == 0x00002000
     assert first_failure["hr"] == "0x8876086C"
+    assert first_failure["qpc_ticks"] == 123456789
     assert first_failure["first_marker_log_line"] is not None
+    assert report["d3d9_api_failures"][0]["qpc_ticks"] == 123456789
     assert report["d3d9_api_failures"][0]["first"] is True
     assert len(report["d3d9_scene_call_events"]) == 4
     assert report["d3d9_scene_call_events"][2]["api"] == "Clear"
