@@ -48,6 +48,13 @@ required_source_markers = (
     "TARGET_VERSION_MISMATCH",
     "Direct3DCreate9",
     "D3D9_ADAPTER",
+    "D3D9_GET_ADAPTER_DISPLAY_MODE",
+    "D3D9_CHECK_DEVICE_TYPE",
+    "D3D9_GET_DEVICE_CAPS_NATIVE",
+    "kD3D9GetAdapterDisplayModeSlot = 8",
+    "kD3D9CheckDeviceTypeSlot = 9",
+    "HookD3D9GetAdapterDisplayMode",
+    "HookD3D9CheckDeviceType",
     "D3D9_CHECK_DEVICE_FORMAT",
     "D3D9_CHECK_DEPTH_MATCH",
     "D3D9_GET_DEVICE_CAPS",
@@ -252,6 +259,16 @@ required_source_markers = (
 for marker in required_source_markers:
     if marker not in source:
         fail(f"required telemetry hook marker missing: {marker}")
+
+caps_hook_start = source.find("HRESULT WINAPI HookD3D9GetDeviceCaps(")
+caps_hook_end = source.find("HRESULT WINAPI HookD3D9GetAdapterIdentifier(", caps_hook_start)
+if caps_hook_start < 0 or caps_hook_end <= caps_hook_start:
+    fail("could not locate the IDirect3D9 native caps hook")
+caps_hook = source[caps_hook_start:caps_hook_end]
+native_log = caps_hook.find("D3D9_GET_DEVICE_CAPS_NATIVE")
+compat_override = caps_hook.find('ApplySM2CompatibilityCaps(caps, "IDirect3D9")')
+if native_log < 0 or compat_override < 0 or native_log > compat_override:
+    fail("native IDirect3D9 caps must be logged before optional virtual capability changes")
 
 if 'extern "C" __declspec(dllexport) void InitializeASI()' not in source:
     fail("ASI must directly export the C-linkage InitializeASI entry point")
