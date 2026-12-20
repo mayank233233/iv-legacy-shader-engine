@@ -206,6 +206,7 @@ namespace
     DWORD g_captureMaxFiles = 1024;
     BOOL g_shaderFallbacksEnabled = FALSE;
     BOOL g_sm2CompatibilityModeEnabled = FALSE;
+    BOOL g_softwareVertexProcessingRetryEnabled = FALSE;
     wchar_t g_shaderFallbackIniPath[MAX_PATH] = {};
     volatile LONG g_shaderFallbackAppliedCount = 0;
     volatile LONG g_shaderFallbackMissCount = 0;
@@ -1876,7 +1877,9 @@ namespace
             WritePrivateProfileStringW(
                 L"General", L"EnableD3D9Telemetry", L"1", g_iniPath);
             WritePrivateProfileStringW(
-                L"General", L"StrictGTAIV100", L"1", g_iniPath);
+                L"General", L"StrictGTAIV1040", L"1", g_iniPath);
+            WritePrivateProfileStringW(
+                L"General", L"EnableSoftwareVertexProcessingRetry", L"0", g_iniPath);
             WritePrivateProfileStringW(
                 L"General", L"CaptureShaderBytecode", L"0", g_iniPath);
             WritePrivateProfileStringW(
@@ -1938,9 +1941,9 @@ namespace
             "EXECUTABLE path=%ls PE=I386 file_version=%u.%u.%u.%u",
             g_gamePath, major, minor, build, revision);
 
-        if (major != 1 || minor != 0 || build != 0 || revision != 0)
+        if (major != 1 || minor != 0 || build != 4 || revision != 0)
         {
-            Log("TARGET_VERSION_MISMATCH expected=1.0.0.0 actual=%u.%u.%u.%u",
+            Log("TARGET_VERSION_MISMATCH expected=1.0.4.0 actual=%u.%u.%u.%u",
                 major, minor, build, revision);
             if (strictVersion)
                 return false;
@@ -1948,7 +1951,7 @@ namespace
             return true;
         }
 
-        Log("TARGET_VERSION_GATE passed=1.0.0.0");
+        Log("TARGET_VERSION_GATE passed=1.0.4.0");
         return true;
     }
 
@@ -4909,13 +4912,65 @@ namespace
             (behaviorFlags & D3DCREATE_MIXED_VERTEXPROCESSING) ? 1 : 0,
             (behaviorFlags & D3DCREATE_SOFTWARE_VERTEXPROCESSING) ? 1 : 0);
 
-        const HRESULT hr = g_realD3D9CreateDevice
+        HRESULT hr = g_realD3D9CreateDevice
             ? g_realD3D9CreateDevice(
                 self, adapter, deviceType, focusWindow,
                 behaviorFlags, parameters, device)
             : D3DERR_INVALIDCALL;
 
         Log("D3D9_CREATE_DEVICE_RESULT hr=0x%08lX", static_cast<unsigned long>(hr));
+
+        // Some GMA-class adapters do not advertise hardware transform & lighting.
+        // Retry only an explicit HW-VP request rejected as unavailable, only when
+        // native caps confirm no HW T&L, and only when the opt-in is enabled.
+        // Do not rewrite mixed/software/pure-device requests or retry other errors.
+        const DWORD incompatibleVpFlags =
+            D3DCREATE_MIXED_VERTEXPROCESSING |
+            D3DCREATE_SOFTWARE_VERTEXPROCESSING |
+            D3DCREATE_PUREDEVICE;
+        if (hr == D3DERR_NOTAVAILABLE &&
+            g_softwareVertexProcessingRetryEnabled &&
+            g_realD3D9CreateDevice &&
+            g_realD3D9GetDeviceCaps &&
+            (behaviorFlags & D3DCREATE_HARDWARE_VERTEXPROCESSING) != 0 &&
+            (behaviorFlags & incompatibleVpFlags) == 0)
+        {
+            D3DCAPS9 nativeCaps = {};
+            const HRESULT capsHr =
+                g_realD3D9GetDeviceCaps(self, adapter, deviceType, &nativeCaps);
+            if (SUCCEEDED(capsHr) &&
+                (nativeCaps.DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT) == 0)
+            {
+                const DWORD retryFlags =
+                    (behaviorFlags & ~D3DCREATE_HARDWARE_VERTEXPROCESSING) |
+                    D3DCREATE_SOFTWARE_VERTEXPROCESSING;
+                if (device)
+                    *device = NULL;
+                Log(
+                    "D3D9_CREATE_DEVICE_SWVP_RETRY original_hr=0x%08lX "
+                    "native_hw_tnl=0 caps_hr=0x%08lX original_flags=0x%08lX "
+                    "retry_flags=0x%08lX",
+                    static_cast<unsigned long>(hr),
+                    static_cast<unsigned long>(capsHr),
+                    static_cast<unsigned long>(behaviorFlags),
+                    static_cast<unsigned long>(retryFlags));
+                hr = g_realD3D9CreateDevice(
+                    self, adapter, deviceType, focusWindow,
+                    retryFlags, parameters, device);
+                Log(
+                    "D3D9_CREATE_DEVICE_SWVP_RETRY_RESULT hr=0x%08lX",
+                    static_cast<unsigned long>(hr));
+            }
+            else
+            {
+                Log(
+                    "D3D9_CREATE_DEVICE_SWVP_RETRY_SKIPPED reason=native_hw_tnl_present_or_caps_failed "
+                    "caps_hr=0x%08lX native_dev_caps=0x%08lX",
+                    static_cast<unsigned long>(capsHr),
+                    static_cast<unsigned long>(nativeCaps.DevCaps));
+            }
+        }
+
         if (SUCCEEDED(hr) && device && *device)
         {
             HookD3D9Device(*device);
@@ -5140,7 +5195,7 @@ namespace
             Log(
                 "SM2_COMPATIBILITY_MODE_ENABLED virtual_caps=vs_3_0,ps_3_0 "
                 "native_shader_hardware_unchanged=1 bytecode_capture=1 "
-                "requires_strict_gtaiv_1_0_0_0=1");
+                "requires_strict_gtaiv_1_0_4_0=1");
         }
         g_captureMaxFiles = GetPrivateProfileIntW(
             L"General", L"CaptureMaxFiles", 1024, g_iniPath);
@@ -5284,9 +5339,21 @@ namespace
             }
         }
 
+        g_softwareVertexProcessingRetryEnabled =
+            GetPrivateProfileIntW(
+                L"General", L"EnableSoftwareVertexProcessingRetry", 0, g_iniPath) != 0;
+        if (g_softwareVertexProcessingRetryEnabled)
+            Log("SOFTWARE_VERTEX_PROCESSING_RETRY_ENABLED default=off policy=hardware_request_rejected_no_hw_tnl_only");
+
         const BOOL strictVersion =
             GetPrivateProfileIntW(
-                L"General", L"StrictGTAIV100", 1, g_iniPath) != 0;
+                L"General", L"StrictGTAIV1040", 1, g_iniPath) != 0;
+
+        if (!strictVersion && g_softwareVertexProcessingRetryEnabled)
+        {
+            g_softwareVertexProcessingRetryEnabled = FALSE;
+            Log("SOFTWARE_VERTEX_PROCESSING_RETRY_DISABLED reason=strict_version_gate_disabled");
+        }
 
         if (!strictVersion && g_sm2CompatibilityModeEnabled)
         {
@@ -5325,7 +5392,7 @@ namespace
         }
 
         if (!strictVersion)
-            Log("WARNING non-1.0.0.0 executable may use different runtime behavior; telemetry only");
+            Log("WARNING non-1.0.4.0 executable may use different runtime behavior; telemetry only");
 
         if (!g_telemetryEnabled)
         {
@@ -5337,7 +5404,7 @@ namespace
             Log("BOOTSTRAP_WARNING D3D9 import hook could not be installed");
 
         Log(
-            "BOOTSTRAP_COMPLETE target=GTAIV_1.0.0.0 telemetry=%u",
+            "BOOTSTRAP_COMPLETE target=GTAIV_1.0.4.0 telemetry=%u",
             g_telemetryEnabled ? 1 : 0);
         return 0;
     }
