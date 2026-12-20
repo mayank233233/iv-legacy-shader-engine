@@ -509,7 +509,7 @@ required_vtable_bindings = (
     "hooked[kDeviceGetPixelShaderConstantFSlot] =",
     "hooked[kDeviceGetPixelShaderConstantISlot] =",
     "hooked[kDeviceGetPixelShaderConstantBSlot] =",
-    "hooked[kDeviceDrawPrimitiveSlot] ="
+    "hooked[kDeviceDrawPrimitiveSlot] =",
     "reinterpret_cast<void*>(HookDeviceDrawPrimitive)",
     "hooked[kDeviceDrawIndexedPrimitiveSlot] =",
     "reinterpret_cast<void*>(HookDeviceDrawIndexedPrimitive)",
