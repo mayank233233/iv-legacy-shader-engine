@@ -23,6 +23,9 @@ PS2_VERSION = 0xFFFF0200
 OP_END = 0xFFFF
 OP_COMMENT = 0xFFFE
 OP_DCL = 31
+DCL_TOKEN_MARKER = 0x80000000
+DCL_INPUT_ALLOWED_MASK = 0x800F000F
+DCL_SAMPLER_ALLOWED_MASK = 0xF8000000
 OP_DEF = 81
 OP_TEXKILL = 65
 OP_TEX = 66
@@ -374,7 +377,11 @@ def audit_and_lower_ps3(
         destination_number = reg_number(destination)
 
         if destination_type == REG_SAMPLER:
-            if declaration & ~0x78000000:
+            if (declaration & DCL_TOKEN_MARKER) == 0:
+                reasons.append(
+                    f"sampler s{destination_number} DCL is missing the DCL declaration marker bit"
+                )
+            if declaration & ~DCL_SAMPLER_ALLOWED_MASK:
                 reasons.append(
                     f"sampler s{destination_number} DCL contains unsupported reserved/control bits"
                 )
@@ -400,7 +407,11 @@ def audit_and_lower_ps3(
             continue
 
         source_register = destination_number
-        if declaration & ~0x000F000F:
+        if (declaration & DCL_TOKEN_MARKER) == 0:
+            reasons.append(
+                f"input v{source_register} DCL is missing the DCL declaration marker bit"
+            )
+        if declaration & ~DCL_INPUT_ALLOWED_MASK:
             reasons.append(
                 f"input v{source_register} DCL contains unsupported interpolation/reserved bits"
             )
@@ -889,14 +900,16 @@ def _self_test() -> None:
     # v0 = TEXCOORD0 -> t0, v1 = COLOR0 -> v0.
     words = [PS3_VERSION]
     emit_instruction(words, OP_DCL,
-        (USAGE_TEXCOORD | (0 << 16)),
+        (DCL_TOKEN_MARKER | USAGE_TEXCOORD | (0 << 16)),
         make_register(REG_INPUT, 0))
     emit_instruction(words, OP_DCL,
-        (USAGE_COLOR | (0 << 16)),
+        (DCL_TOKEN_MARKER | USAGE_COLOR | (0 << 16)),
         make_register(REG_INPUT, 1))
     emit_instruction(words, OP_DCL,
-        (2 << 27),
+        (DCL_TOKEN_MARKER | (2 << 27)),
         make_register(REG_SAMPLER, 0))
+    assert (DCL_TOKEN_MARKER | USAGE_TEXCOORD) == 0x80000005
+    assert (DCL_TOKEN_MARKER | (2 << 27)) == 0x90000000
     emit_instruction(words, OP_MOV,
         make_register(REG_TEMP, 0),
         make_source(REG_INPUT, 0))
@@ -987,13 +1000,46 @@ def _self_test() -> None:
     flagged_dcl = [PS3_VERSION]
     emit_instruction(
         flagged_dcl, OP_DCL,
-        USAGE_TEXCOORD | (1 << 20),
+        DCL_TOKEN_MARKER | USAGE_TEXCOORD | (1 << 20),
         make_register(REG_INPUT, 0)
     )
     emit_instruction(flagged_dcl, OP_MOV,
         make_register(REG_COLOROUT, 0), make_source(REG_CONST, 0))
     flagged_dcl.append(OP_END)
     assert not audit_and_lower_ps3(pack_words(*flagged_dcl))["eligible"]
+
+    # A declaration without D3DSP_DCL_USAGE's required bit-31 marker is invalid.
+    missing_input_marker = [PS3_VERSION]
+    emit_instruction(
+        missing_input_marker, OP_DCL,
+        USAGE_TEXCOORD,
+        make_register(REG_INPUT, 0)
+    )
+    emit_instruction(
+        missing_input_marker, OP_MOV,
+        make_register(REG_COLOROUT, 0), make_source(REG_CONST, 0)
+    )
+    missing_input_marker.append(OP_END)
+    missing_input_result = audit_and_lower_ps3(pack_words(*missing_input_marker))
+    assert not missing_input_result["eligible"]
+    assert any(
+        "input v0 DCL is missing the DCL declaration marker bit" in reason
+        for reason in missing_input_result["reasons"]
+    )
+
+    missing_sampler_marker = [PS3_VERSION]
+    emit_instruction(
+        missing_sampler_marker, OP_DCL,
+        (2 << 27),
+        make_register(REG_SAMPLER, 0)
+    )
+    missing_sampler_marker.append(OP_END)
+    missing_sampler_result = audit_and_lower_ps3(pack_words(*missing_sampler_marker))
+    assert not missing_sampler_result["eligible"]
+    assert any(
+        "sampler s0 DCL is missing the DCL declaration marker bit" in reason
+        for reason in missing_sampler_result["reasons"]
+    )
 
     # Matrix instructions need contiguous c# registers and cannot negate the matrix source.
     matrix_range = [PS3_VERSION]
