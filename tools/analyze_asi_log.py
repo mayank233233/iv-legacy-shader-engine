@@ -619,7 +619,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 api_first_failure = failure
         elif "D3D9_API_FIRST_FAILURE " in raw_line:
             fields = parse_fields(raw_line)
-            api_first_failure = {
+            marker = {
                 "api": fields.get("api", "unknown"),
                 "caller": fields.get("caller"),
                 "caller_va": int_field(fields, "caller", -1),
@@ -628,6 +628,10 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "hr": fields.get("hr"),
                 "first_marker_log_line": line_number,
             }
+            if api_first_failure is None:
+                api_first_failure = marker
+            else:
+                api_first_failure["first_marker_log_line"] = line_number
         elif "D3D9_SCENE_CALL_ENTER " in raw_line or "D3D9_SCENE_CALL_RETURN " in raw_line:
             fields = parse_fields(raw_line)
             scene_call_events.append({
