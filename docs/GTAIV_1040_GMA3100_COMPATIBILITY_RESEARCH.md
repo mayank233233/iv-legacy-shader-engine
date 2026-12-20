@@ -488,3 +488,53 @@ Artifact contents checked directly:
 These log records are produced by fake D3D9 methods in a synthetic test process. Their HRESULTs, caller addresses and RVAs are not observations from GTA IV or an Intel GMA driver. The caller RVAs in this synthetic run resolve against the smoke-test host, not the game's `GTAIV.exe`.
 
 **Current research status:** the post-gate failure telemetry, source guards, parser, and synthetic runtime tests pass Windows x86 CI. The target-PC PS 3.0 probe has not yet generated a continuous post-gate log. The only valid next diagnosis is based on that real trace; no GTA IV runtime failure after the gate, fix, scene render, compatibility or FPS result is established.
+
+
+### Addendum — pre-device D3D9 checks and native/returned caps parsing (2026-12-20)
+
+#### Interface-level failure tracing
+
+The common failed-HRESULT tracer now also covers these earlier `IDirect3D9` methods:
+
+- `GetDeviceCaps`
+- `GetAdapterIdentifier`
+- `GetAdapterDisplayMode`
+- `CreateDevice` (already traced by the existing device-creation wrapper)
+
+These calls happen before an `IDirect3DDevice9` exists, so their failures can now appear in the same `D3D9_API_FAILURE` sequence as later device-method failures. The adapter-identifier and display-mode wrappers preserve their separate, more detailed operation records as well.
+
+The candidate-support methods `CheckDeviceType`, `CheckDeviceFormat` and `CheckDepthStencilMatch` deliberately remain outside the common first-failure counter. A failure while testing one candidate format is often an ordinary unsupported-combination result, not necessarily a fatal startup failure. Their existing dedicated logs preserve the adapter/type/format/usage arguments and HRESULT, and their records are now parsed separately. This prevents a routine negative capability probe from stealing the first-error marker while keeping the result visible for later analysis.
+
+#### Analyzer distinction between native and virtual capabilities
+
+The ASI source emits different log tags for raw and modified results:
+- `D3D9_GET_DEVICE_CAPS_NATIVE`: native `IDirect3D9` caps;
+- `DEVICE_GET_DEVICE_CAPS_NATIVE`: unmodified device caps plus caller VA/RVA;
+- `DEVICE_GET_DEVICE_CAPS_RETURNED`: caller-visible device caps after the optional compatibility override.
+
+The analyzer previously recognized older, unsuffixed event names. It now parses the actual `_NATIVE` and `_RETURNED` tags and stores each as an independent entry in `device_capability_snapshots`, retaining `stage`, source, decoded VS/PS profile, caller VA/RVA where present, HRESULT, and available capability fields. It also parses `D3D9_GET_ADAPTER_DISPLAY_MODE` into `adapter_display_modes` and `D3D9_CHECK_DEVICE_TYPE` into `device_type_checks`.
+
+A fixture now contains the exact three-way comparison:
+- adapter-native: VS 2.0 / PS 2.0;
+- device-native: VS 2.0 / PS 2.0, caller VA `0x00C65EAD`, caller RVA `0x00005EAD`;
+- device caller-visible: VS 3.0 / PS 3.0, same caller VA/RVA.
+
+This guards against accidentally merging the native hardware response with the virtual values returned to the game.
+
+#### Windows x86 verification and inspected artifact
+
+Latest validation run: [Actions run #50636281754](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/50636281754), commit `ab230b533b5f6e5e56f69b09f77601866ec45a3b`. Both the Windows x86 build/runtime-smoke job and paired-shader vertex-audit job passed. The run compiled the D3D9 probe and x86 ASI, passed source checks and the synthetic runtime smoke test, staged outputs and uploaded artifact ID `17370182560`.
+
+I inspected the actual `synthetic_draw_analysis.json` generated from the artifact's `IVLegacy.log`. Its parsed results include:
+- 3 distinct caps snapshots (adapter-native, device-native, device caller-visible);
+- 1 adapter display-mode event and 1 device-type check in this synthetic fixture;
+- 7 failed-HRESULT events, 6 scene events, 7 resource-transfer records and 6 device-query records;
+- first synthetic failure is the intentionally injected `IDirect3DDevice9::Clear` result `0x8876086C`, at smoke-host caller RVA `0x00002D72`.
+
+Artifact hashes:
+- `IVLegacy.log`: SHA-256 `26eef07d9359a546eb79de23dca2ad30206d45aa62544a485723965c0601ee40`
+- `IVLegacyASI.asi`: SHA-256 `ed72380ff2d9f998ef68dbedf498b695adbd3a49b454a489c4651cc2be1b0eb5`
+
+These are synthetic host outputs. In particular, the `0x00C65EAD`/RVA `0x5EAD` values in the analyzer fixture demonstrate the parser's preservation of the address fields; the CI synthetic runtime artifact itself uses the smoke-host executable and its own caller RVAs. None of the injected HRESULTs or the fake adapter data are target-PC observations.
+
+**Status remains:** all added source, parser and synthetic tests pass Windows x86 CI. The actual GTA IV 1.0.4.0 post-gate trace on the physical GMA 3100 has not been collected. The next decisive evidence still comes from running the PS 3.0 diagnostic profile on the target PC and capturing the complete post-gate log, probe report, and shader captures.
