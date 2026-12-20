@@ -634,7 +634,7 @@ expected_draw_test_markers = (
     "device->GetPixelShaderConstantB(",
     "ASSERT_READBACK_FAILURE(",
     "state/shader readback wrappers changed successful outputs",
-    "state/shader readback failure was not forwarded and logged",
+    "state/shader readback failure was not logged by the wrapper",
     "D3D9_STATE_READBACK",
     "device->SetVertexShaderConstantF(",
     "device->SetPixelShaderConstantF(",
