@@ -608,6 +608,16 @@ expected_draw_test_markers = (
     'HasText("avg_draw_calls=4.00")',
     'HasText("gpu_time=not_measured")',
     'HasText("viewport=0:0:64:64:00000000:3F800000")',
+    "g_fakeDeviceVTable[41] = reinterpret_cast<void*>(FakeDeviceBeginScene)",
+    "g_fakeDeviceVTable[42] = reinterpret_cast<void*>(FakeDeviceEndScene)",
+    "g_fakeDeviceVTable[43] = reinterpret_cast<void*>(FakeDeviceClear)",
+    "device->BeginScene()",
+    "device->Clear(",
+    "device->EndScene()",
+    "g_fakeFailClear",
+    "D3D9_API_FAILURE failure_index=1 api=IDirect3DDevice9::Clear",
+    "D3D9_API_FIRST_FAILURE api=IDirect3DDevice9::Clear",
+    "BeginScene/Clear/EndScene hooks did not forward exactly once and preserve HRESULTs",
 )
 for marker in expected_draw_test_markers:
     if marker not in smoke_source:
