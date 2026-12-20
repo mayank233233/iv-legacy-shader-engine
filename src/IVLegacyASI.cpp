@@ -2739,9 +2739,9 @@ namespace
         {
             Log(
                 "D3D9_RESOURCE_TRANSFER seq=%ld api=CreateOffscreenPlainSurface "
-                "width=%u height=%u format=%u pool=%u surface=%p hr=0x%08lX",
+                "width=%u height=%u format=%u pool=%u surface_out=%p hr=0x%08lX",
                 sequence, width, height, static_cast<unsigned>(format),
-                static_cast<unsigned>(pool), surface ? *surface : NULL,
+                static_cast<unsigned>(pool), surface,
                 static_cast<unsigned long>(hr));
         }
         TraceD3D9ApiFailure(
