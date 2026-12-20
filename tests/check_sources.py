@@ -5,6 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SHADERS = {
     "basic_vs20.hlsl": "vs_2_0",
     "flat_lod_vs20.hlsl": "vs_2_0",
+    "color_passthrough_vs20.hlsl": "vs_2_0",
     "basic_ps20.hlsl": "ps_2_0",
     "unlit_ps20.hlsl": "ps_2_0",
     "water_ps20.hlsl": "ps_2_0",
@@ -49,7 +50,7 @@ for marker in (
 if "ps_3_0" in compile_script or "vs_3_0" in compile_script or "ps_2_x" in compile_script:
     fail("unexpected shader profile in compile script")
 
-if len(re.findall(r"call :compile shaders\\", compile_script, flags=re.IGNORECASE)) != 6:
-    fail("expected exactly six FXC compile entries")
+if len(re.findall(r"call :compile shaders\\", compile_script, flags=re.IGNORECASE)) != 7:
+    fail("expected exactly seven FXC compile entries")
 
-print("PASS: six shader sources, SM2 compile entries and v0.3 probe markers are present")
+print("PASS: seven shader sources, SM2 compile entries and v0.3 probe markers are present")
