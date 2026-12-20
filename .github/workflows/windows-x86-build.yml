@@ -29,6 +29,7 @@ jobs:
           python tests/check_binding_cache_benchmark.py
           python tests/check_gma_edition_render_path.py
           python tests/check_shader_constant_cache.py
+          python tests/check_ps30_capability_probe.py
           python tools/audit_sm3_to_sm2.py --self-test
           python tools/audit_vs3_to_vs2.py --self-test
           python tools/audit_shader_pairs.py --self-test
@@ -84,6 +85,8 @@ jobs:
           python tests\check_sources.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests\check_asi_sources.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests\check_ps30_capability_probe.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests\check_asi_log_analyzer.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -225,6 +228,8 @@ jobs:
           Copy-Item build\bin\IVLegacyFallbacks artifact\build\bin\ -Recurse
           Copy-Item build\bin\D3D9ShaderProbe.exe artifact\build\bin\
           Copy-Item build\bin\IVLegacyASI.asi artifact\
+          Copy-Item profiles\gtaiv-1040-gma3100-ps30-probe.ini artifact\
+          Copy-Item profiles\gma3100-lowest.commandline.txt artifact\
           Copy-Item build\run_probe.bat artifact\build\
           if (-not (Test-Path artifact\build\bin\D3D9ShaderProbe.exe)) { throw 'Staged x86 probe executable is missing.' }
           if (-not (Test-Path artifact\IVLegacyASI.asi)) { throw 'Staged GTA IV telemetry ASI is missing.' }
