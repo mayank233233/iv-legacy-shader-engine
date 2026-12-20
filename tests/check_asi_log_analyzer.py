@@ -53,6 +53,8 @@ def main() -> None:
 [12:00:00.0056] D3D9_SCENE_CALL_RETURN seq=2 api=Clear hr=0x8876086C
 [12:00:00.0057] D3D9_RESOURCE_TRANSFER seq=1 api=GetRenderTargetData src=00008000 dst=00009000 hr=0x8876086C
 [12:00:00.0058] D3D9_DEVICE_QUERY seq=2 api=TestCooperativeLevel hr=0x88760868
+[12:00:00.00585] D3D9_STATE_READBACK seq=1 api=GetFVF fvf=0x00000002 hr=0x00000000
+[12:00:00.00587] D3D9_STATE_READBACK seq=2 api=GetPixelShaderConstantF start=4 count=2 output=0x00123400 hr=0x8876086C
 [12:00:00.0059] DEVICE_PRESENT_FAILED hr=0x88760868
 [12:00:00.006] DEVICE_RESET_RESULT hr=0x88760868
 """
@@ -87,6 +89,16 @@ def main() -> None:
     assert report["d3d9_resource_transfer_events"][0]["succeeded"] is False
     assert report["d3d9_device_query_events"][0]["api"] == "TestCooperativeLevel"
     assert report["d3d9_device_query_events"][0]["succeeded"] is False
+    readbacks = report["d3d9_state_readback_events"]
+    assert len(readbacks) == 2
+    assert readbacks[0]["api"] == "GetFVF"
+    assert readbacks[0]["arguments"]["fvf"] == "0x00000002"
+    assert readbacks[0]["succeeded"] is True
+    assert readbacks[1]["api"] == "GetPixelShaderConstantF"
+    assert readbacks[1]["arguments"]["start"] == "4"
+    assert readbacks[1]["arguments"]["count"] == "2"
+    assert readbacks[1]["succeeded"] is False
+    assert readbacks[1]["hr"] == "0x8876086C"
     assert report["frames_observed"] == 3
     assert report["unresolved_shader_references"] == 1
 
