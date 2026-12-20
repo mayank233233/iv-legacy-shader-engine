@@ -707,7 +707,7 @@ for marker in (
     "caller_rva=0x%08lX",
     "QueryPerformanceCounter(&failureQpc)",
     "qpc_ticks=%I64d",
-    "g_d3d9FirstApiFailureLogged",
+    "failureIndex == 1",
 ):
     if marker not in failure_trace:
         fail(f"D3D9 HRESULT failure tracer is missing {marker}")
