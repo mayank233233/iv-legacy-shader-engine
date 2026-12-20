@@ -242,19 +242,51 @@ def analyze_log(path: Path) -> dict[str, Any]:
             })
             continue
 
-        if "D3D9_GET_DEVICE_CAPS " in raw_line or "DEVICE_GET_DEVICE_CAPS " in raw_line:
+        is_device_caps_native = (
+            "D3D9_GET_DEVICE_CAPS_NATIVE " in raw_line
+            or "DEVICE_GET_DEVICE_CAPS_NATIVE " in raw_line
+        )
+        is_device_caps_returned = "DEVICE_GET_DEVICE_CAPS_RETURNED " in raw_line
+        is_legacy_device_caps = (
+            "D3D9_GET_DEVICE_CAPS " in raw_line
+            or "DEVICE_GET_DEVICE_CAPS " in raw_line
+        )
+        if is_device_caps_native or is_device_caps_returned or is_legacy_device_caps:
             fields = parse_fields(raw_line)
-            vertex_version = decode_shader_version(fields.get("VS"), "VS")
-            pixel_version = decode_shader_version(fields.get("PS"), "PS")
+            if is_device_caps_native:
+                vertex_token = fields.get("native_vs")
+                pixel_token = fields.get("native_ps")
+                capability_prefix = "native_"
+                snapshot_stage = "native"
+            elif is_device_caps_returned:
+                vertex_token = fields.get("returned_vs")
+                pixel_token = fields.get("returned_ps")
+                capability_prefix = "returned_"
+                snapshot_stage = "caller_visible"
+            else:
+                vertex_token = fields.get("VS")
+                pixel_token = fields.get("PS")
+                capability_prefix = ""
+                snapshot_stage = "legacy"
+            vertex_version = decode_shader_version(vertex_token, "VS")
+            pixel_version = decode_shader_version(pixel_token, "PS")
+            is_d3d9_interface = "D3D9_GET_DEVICE_CAPS" in raw_line
             device_capability_snapshots.append({
                 "source": (
                     "d3d9_adapter_query"
-                    if "D3D9_GET_DEVICE_CAPS " in raw_line else "device_query"
+                    if is_d3d9_interface else "device_query"
                 ),
+                "stage": snapshot_stage,
                 "adapter": int_field(fields, "adapter", -1),
                 "device_type": int_field(fields, "type", -1),
+                "caller_va": int_field(fields, "caller", -1),
+                "caller_rva": int_field(fields, "caller_rva", -1),
+                "hr": fields.get("hr"),
                 "vertex_shader": vertex_version,
                 "pixel_shader": pixel_version,
+                "dev_caps": int_field(fields, f"{capability_prefix}devcaps", int_field(fields, "DevCaps", -1)),
+                "hardware_tnl": int_field(fields, f"{capability_prefix}hw_tnl", int_field(fields, "HWTransformAndLight", -1)),
+                "vertex_processing_caps": int_field(fields, "VertexProcessingCaps", -1),
                 "max_simultaneous_textures": int_field(fields, "MaxSimTextures", -1),
                 "max_texture_stages": int_field(fields, "MaxTextureStages", -1),
                 "max_simultaneous_render_targets": int_field(fields, "MaxRTs", -1),
@@ -262,9 +294,9 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "vs20_temps": int_field(fields, "VS20Temps", -1),
                 "vs20_dynamic_flow_depth": int_field(fields, "VS20DynamicFlow", -1),
                 "vs20_static_flow_depth": int_field(fields, "VS20StaticFlow", -1),
-                "ps20_caps": int_field(fields, "PS20Caps", -1),
-                "ps20_temps": int_field(fields, "PS20Temps", -1),
-                "ps20_instruction_slots": int_field(fields, "PS20Slots", -1),
+                "ps20_caps": int_field(fields, f"{capability_prefix}ps20_caps", int_field(fields, "PS20Caps", -1)),
+                "ps20_temps": int_field(fields, f"{capability_prefix}ps20_temps", int_field(fields, "PS20Temps", -1)),
+                "ps20_instruction_slots": int_field(fields, f"{capability_prefix}ps20_slots", int_field(fields, "PS20Slots", -1)),
                 "ps20_dynamic_flow_depth": int_field(fields, "PS20DynamicFlow", -1),
                 "ps20_static_flow_depth": int_field(fields, "PS20StaticFlow", -1),
                 "log_line": line_number,
