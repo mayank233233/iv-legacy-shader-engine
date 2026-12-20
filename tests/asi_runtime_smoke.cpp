@@ -62,6 +62,16 @@ namespace
     volatile LONG g_fakeGetDisplayModeCalls = 0;
     volatile LONG g_fakeGetBackBufferCalls = 0;
     volatile LONG g_fakeGetViewportCalls = 0;
+    volatile LONG g_fakeEvictManagedResourcesCalls = 0;
+    volatile LONG g_fakeGetDirect3DCalls = 0;
+    volatile LONG g_fakeGetCreationParametersCalls = 0;
+    volatile LONG g_fakeCreateAdditionalSwapChainCalls = 0;
+    volatile LONG g_fakeGetSwapChainCalls = 0;
+    volatile LONG g_fakeGetRasterStatusCalls = 0;
+    volatile LONG g_fakeSetDialogBoxModeCalls = 0;
+    volatile LONG g_fakeValidateDeviceCalls = 0;
+    volatile LONG g_fakeProcessVerticesCalls = 0;
+    volatile LONG g_fakeCreateQueryCalls = 0;
     volatile LONG g_fakeSetVertexFloatConstantsCalls = 0;
     volatile LONG g_fakeSetPixelFloatConstantsCalls = 0;
     volatile LONG g_fakeSetVertexIntegerConstantsCalls = 0;
@@ -419,6 +429,94 @@ namespace
         const RGNDATA*)
     {
         return D3D_OK;
+    }
+
+
+    HRESULT WINAPI FakeDeviceEvictManagedResources(IDirect3DDevice9*)
+    {
+        InterlockedIncrement(&g_fakeEvictManagedResourcesCalls);
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceGetDirect3D(IDirect3DDevice9*, IDirect3D9** d3d)
+    {
+        InterlockedIncrement(&g_fakeGetDirect3DCalls);
+        if (d3d)
+            *d3d = NULL;
+        return d3d ? D3D_OK : D3DERR_INVALIDCALL;
+    }
+
+    HRESULT WINAPI FakeDeviceGetCreationParameters(
+        IDirect3DDevice9*, D3DDEVICE_CREATION_PARAMETERS* parameters)
+    {
+        InterlockedIncrement(&g_fakeGetCreationParametersCalls);
+        if (!parameters)
+            return D3DERR_INVALIDCALL;
+        parameters->AdapterOrdinal = 0;
+        parameters->DeviceType = D3DDEVTYPE_HAL;
+        parameters->hFocusWindow = NULL;
+        parameters->BehaviorFlags = D3DCREATE_SOFTWARE_VERTEXPROCESSING;
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceCreateAdditionalSwapChain(
+        IDirect3DDevice9*, D3DPRESENT_PARAMETERS*, IDirect3DSwapChain9** swapChain)
+    {
+        InterlockedIncrement(&g_fakeCreateAdditionalSwapChainCalls);
+        if (swapChain)
+            *swapChain = NULL;
+        return D3DERR_NOTAVAILABLE;
+    }
+
+    HRESULT WINAPI FakeDeviceGetSwapChain(
+        IDirect3DDevice9*, UINT, IDirect3DSwapChain9** swapChain)
+    {
+        InterlockedIncrement(&g_fakeGetSwapChainCalls);
+        if (swapChain)
+            *swapChain = NULL;
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceGetRasterStatus(
+        IDirect3DDevice9*, UINT, D3DRASTER_STATUS* status)
+    {
+        InterlockedIncrement(&g_fakeGetRasterStatusCalls);
+        if (!status)
+            return D3DERR_INVALIDCALL;
+        status->InVBlank = FALSE;
+        status->ScanLine = 12;
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceSetDialogBoxMode(IDirect3DDevice9*, BOOL)
+    {
+        InterlockedIncrement(&g_fakeSetDialogBoxModeCalls);
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceValidateDevice(IDirect3DDevice9*, DWORD* passes)
+    {
+        InterlockedIncrement(&g_fakeValidateDeviceCalls);
+        if (passes)
+            *passes = 1;
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceProcessVertices(
+        IDirect3DDevice9*, UINT, UINT, UINT, IDirect3DVertexBuffer9*,
+        IDirect3DVertexDeclaration9*, DWORD)
+    {
+        InterlockedIncrement(&g_fakeProcessVerticesCalls);
+        return D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceCreateQuery(
+        IDirect3DDevice9*, D3DQUERYTYPE, IDirect3DQuery9** query)
+    {
+        InterlockedIncrement(&g_fakeCreateQueryCalls);
+        if (query)
+            *query = NULL;
+        return D3DERR_NOTAVAILABLE;
     }
 
     HRESULT WINAPI FakeDeviceTestCooperativeLevel(IDirect3DDevice9*)
@@ -951,11 +1049,18 @@ namespace
         g_fakeDeviceVTable[1] = reinterpret_cast<void*>(FakeAddRef);
         g_fakeDeviceVTable[2] = reinterpret_cast<void*>(FakeRelease);
         g_fakeDeviceVTable[3] = reinterpret_cast<void*>(FakeDeviceTestCooperativeLevel);
+        g_fakeDeviceVTable[5] = reinterpret_cast<void*>(FakeDeviceEvictManagedResources);
+        g_fakeDeviceVTable[6] = reinterpret_cast<void*>(FakeDeviceGetDirect3D);
         g_fakeDeviceVTable[7] = reinterpret_cast<void*>(FakeDeviceGetDeviceCaps);
         g_fakeDeviceVTable[8] = reinterpret_cast<void*>(FakeDeviceGetDisplayMode);
+        g_fakeDeviceVTable[9] = reinterpret_cast<void*>(FakeDeviceGetCreationParameters);
+        g_fakeDeviceVTable[13] = reinterpret_cast<void*>(FakeDeviceCreateAdditionalSwapChain);
+        g_fakeDeviceVTable[14] = reinterpret_cast<void*>(FakeDeviceGetSwapChain);
         g_fakeDeviceVTable[16] = reinterpret_cast<void*>(FakeDeviceReset);
         g_fakeDeviceVTable[17] = reinterpret_cast<void*>(FakeDevicePresent);
         g_fakeDeviceVTable[18] = reinterpret_cast<void*>(FakeDeviceGetBackBuffer);
+        g_fakeDeviceVTable[19] = reinterpret_cast<void*>(FakeDeviceGetRasterStatus);
+        g_fakeDeviceVTable[20] = reinterpret_cast<void*>(FakeDeviceSetDialogBoxMode);
         g_fakeDeviceVTable[41] = reinterpret_cast<void*>(FakeDeviceBeginScene);
         g_fakeDeviceVTable[42] = reinterpret_cast<void*>(FakeDeviceEndScene);
         g_fakeDeviceVTable[43] = reinterpret_cast<void*>(FakeDeviceClear);
@@ -978,6 +1083,7 @@ namespace
         g_fakeDeviceVTable[82] = reinterpret_cast<void*>(FakeDeviceDrawIndexedPrimitive);
         g_fakeDeviceVTable[83] = reinterpret_cast<void*>(FakeDeviceDrawPrimitiveUP);
         g_fakeDeviceVTable[84] = reinterpret_cast<void*>(FakeDeviceDrawIndexedPrimitiveUP);
+        g_fakeDeviceVTable[85] = reinterpret_cast<void*>(FakeDeviceProcessVertices);
         g_fakeDeviceVTable[91] = reinterpret_cast<void*>(FakeDeviceCreateVertexShader);
         g_fakeDeviceVTable[92] = reinterpret_cast<void*>(FakeDeviceSetVertexShader);
         g_fakeDeviceVTable[106] = reinterpret_cast<void*>(FakeDeviceCreatePixelShader);
@@ -994,6 +1100,7 @@ namespace
         g_fakeDeviceVTable[57] = reinterpret_cast<void*>(FakeDeviceSetRenderState);
         g_fakeDeviceVTable[58] = reinterpret_cast<void*>(FakeDeviceGetRenderState);
         g_fakeDeviceVTable[59] = reinterpret_cast<void*>(FakeDeviceCreateStateBlock);
+        g_fakeDeviceVTable[70] = reinterpret_cast<void*>(FakeDeviceValidateDevice);
         g_fakeDeviceVTable[60] = reinterpret_cast<void*>(FakeDeviceBeginStateBlock);
         g_fakeDeviceVTable[61] = reinterpret_cast<void*>(FakeDeviceEndStateBlock);
         g_fakeDeviceVTable[67] = reinterpret_cast<void*>(FakeDeviceSetTextureStageState);
@@ -1005,6 +1112,7 @@ namespace
         g_fakeDeviceVTable[104] = reinterpret_cast<void*>(FakeDeviceSetIndices);
         g_fakeDeviceVTable[26] = reinterpret_cast<void*>(FakeDeviceCreateVertexBuffer);
         g_fakeDeviceVTable[27] = reinterpret_cast<void*>(FakeDeviceCreateIndexBuffer);
+        g_fakeDeviceVTable[115] = reinterpret_cast<void*>(FakeDeviceCreateQuery);
         g_fakeDevice.vtable = g_fakeDeviceVTable;
 
         g_fakeShaderVTable[0] = reinterpret_cast<void*>(FakeQueryInterface);
@@ -1435,6 +1543,59 @@ int main()
         !HasText("D3D9_API_FAILURE failure_index=4 api=IDirect3DDevice9::GetRenderTarget") ||
         !HasText("D3D9_API_FAILURE failure_index=5 api=IDirect3DDevice9::GetDepthStencilSurface"))
         return Fail("render-target/depth/viewport query failure trace is incomplete");
+
+    IDirect3D9* owningD3D = NULL;
+    D3DDEVICE_CREATION_PARAMETERS creationParameters = {};
+    D3DPRESENT_PARAMETERS additionalParameters = {};
+    IDirect3DSwapChain9* additionalSwapChain = NULL;
+    IDirect3DSwapChain9* swapChain = NULL;
+    D3DRASTER_STATUS rasterStatus = {};
+    DWORD validationPasses = 0;
+    IDirect3DQuery9* queryObject = NULL;
+    const HRESULT evictHr = device->EvictManagedResources();
+    const HRESULT getDirect3DHr = device->GetDirect3D(&owningD3D);
+    const HRESULT getCreationParametersHr = device->GetCreationParameters(&creationParameters);
+    const HRESULT createAdditionalSwapChainHr =
+        device->CreateAdditionalSwapChain(&additionalParameters, &additionalSwapChain);
+    const HRESULT getSwapChainHr = device->GetSwapChain(0, &swapChain);
+    const HRESULT getRasterStatusHr = device->GetRasterStatus(0, &rasterStatus);
+    const HRESULT setDialogBoxModeHr = device->SetDialogBoxMode(FALSE);
+    const HRESULT validateDeviceHr = device->ValidateDevice(&validationPasses);
+    const HRESULT processVerticesHr = device->ProcessVertices(
+        0, 0, 0, NULL, NULL, 0);
+    const HRESULT createQueryHr = device->CreateQuery(D3DQUERYTYPE_EVENT, &queryObject);
+    if (evictHr != D3D_OK || getDirect3DHr != D3D_OK ||
+        getCreationParametersHr != D3D_OK ||
+        createAdditionalSwapChainHr != D3DERR_NOTAVAILABLE ||
+        getSwapChainHr != D3D_OK || getRasterStatusHr != D3D_OK ||
+        setDialogBoxModeHr != D3D_OK || validateDeviceHr != D3D_OK ||
+        processVerticesHr != D3D_OK || createQueryHr != D3DERR_NOTAVAILABLE ||
+        owningD3D != NULL || additionalSwapChain != NULL || swapChain != NULL ||
+        creationParameters.DeviceType != D3DDEVTYPE_HAL ||
+        creationParameters.BehaviorFlags != D3DCREATE_SOFTWARE_VERTEXPROCESSING ||
+        rasterStatus.ScanLine != 12 || validationPasses != 1 || queryObject != NULL ||
+        InterlockedCompareExchange(&g_fakeEvictManagedResourcesCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeGetDirect3DCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeGetCreationParametersCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeCreateAdditionalSwapChainCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeGetSwapChainCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeGetRasterStatusCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeSetDialogBoxModeCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeValidateDeviceCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeProcessVerticesCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeCreateQueryCalls, 0, 0) != 1)
+        return Fail("device lifecycle/validation methods did not forward and preserve their results");
+    if (!HasText("api=GetDirect3D") ||
+        !HasText("api=GetCreationParameters") ||
+        !HasText("api=CreateAdditionalSwapChain") ||
+        !HasText("api=GetSwapChain") ||
+        !HasText("api=GetRasterStatus") ||
+        !HasText("api=ValidateDevice") ||
+        !HasText("api=ProcessVertices") ||
+        !HasText("api=CreateQuery") ||
+        !HasText("D3D9_API_FAILURE failure_index=6 api=IDirect3DDevice9::CreateAdditionalSwapChain") ||
+        !HasText("D3D9_API_FAILURE failure_index=7 api=IDirect3DDevice9::CreateQuery"))
+        return Fail("device lifecycle/validation failure trace is incomplete");
 
     IDirect3DSurface9* renderTarget = NULL;
     const HRESULT renderTargetHr = device->CreateRenderTarget(
