@@ -290,3 +290,78 @@ The lowest-settings command-line profile targets 640×480, minimum render/textur
 ### Post-gate trace update
 
 The disassembly at RVA `0x5F0D` shows a call through `IDirect3DDevice9::SetRenderState` (vtable slot 57), with render-state value `0x1D` and value `1`. The previous probe profile left draw/material telemetry disabled, so this call could execute without an associated log entry. The probe profile now enables bounded state/draw telemetry to expose subsequent D3D9 activity without turning on the frame profiler or correctness-sensitive caches. The target-PC log supplied after the first probe ends at the returned PS 3.0 caps; it does not yet demonstrate a shader-creation call or a specific subsequent failure.
+
+
+---
+
+## 13. Instruction-level reconstruction of the 1.0.4.0 DD3D50 gate (2026-12-20)
+
+### Branch and image-base mapping
+
+The target executable is PE32 with preferred image base `0x00400000`. Preserve the address forms:
+
+- RVA `0x00005EAD`
+- Preferred-base VA `0x00405EAD`
+- Runtime VA reported by the target log: `0x00C65EAD`
+- Implied runtime image base for that run: `0x00C60000`
+
+The runtime mapping for later instructions below is derived by adding each RVA to `0x00C60000`; those later runtime addresses are not separately observed breakpoints.
+
+### Disassembly and conditions
+
+| RVA | Preferred VA | Instruction / operation | Control-flow meaning |
+|---:|---:|---|---|
+| `0x5EAD` | `0x00405EAD` | `test eax,eax` | Sets ZF/SF from HRESULT; clears CF and OF. |
+| `0x5EAF` | `0x00405EAF` | `jge 0x5EC0` | Signed condition SF=OF. Since TEST cleared OF, this is taken when EAX is nonnegative. |
+| `0x5EC0` | `0x00405EC0` | `cmp word ptr [esp+0x17C],0x0300` | Compares the low 16 bits of PixelShaderVersion with 0x0300. |
+| `0x5ECA` | `0x00405ECA` | `movzx edi,word ptr [esp+0x174]` | Loads the low 16 bits of VertexShaderVersion into EDI. |
+| `0x5ED2` | `0x00405ED2` | `jnb 0x5EE3` | Unsigned condition CF=0. Branches over the DD3D50 error path only if pixel version is >= 0x0300. |
+| `0x5ED6` | `0x00405ED6` | Pushes the DD3D50 error argument | Reached when the preceding JNB is not taken. |
+| `0x5EE3` | `0x00405EE3` | `cmp edi,0x0300` | Compares the loaded vertex version. |
+| not recorded | not recorded | `jge 0x5EFA` | Signed comparison; skips DD3D60 when EDI >= 0x0300. Exact branch-instruction RVA is not asserted here. |
+| `0x5EED` | `0x00405EED` | Pushes the DD3D60 error argument | Vertex-version failure path. |
+
+The byte sequence at RVA `0x5EAD` is recorded as `85 C0 7D 0F`, i.e. `test eax,eax` followed by `jge 0x5EC0`.
+
+### Correlation with the target runtime log
+
+The target log records:
+
+- `GetDeviceCaps` HRESULT: `0x00000000`
+- caller/runtime address: `0x00C65EAD`
+- caller RVA: `0x00005EAD`
+- native `VertexShaderVersion`: `0xFFFE0300`
+- native `PixelShaderVersion`: `0xFFFF0200`
+
+The capability buffer begins at `[ESP+0xB0]`; therefore `[ESP+0x17C]` is offset `0xCC` (PixelShaderVersion), and `[ESP+0x174]` is offset `0xC4` (VertexShaderVersion).
+
+For the recorded HRESULT of zero, TEST produces SF=0 and OF=0, so JGE is taken to RVA `0x5EC0`. The pixel comparison is `0x0200 - 0x0300` as an unsigned 16-bit comparison: CF=1. Thus JNB at RVA `0x5ED2` is not taken, and the DD3D50 error path is selected. The vertex value's low word is `0x0300`; if execution reaches its comparison, JGE is taken and the DD3D60 path is skipped.
+
+This establishes the DD3D50 selection from the actual returned caps and the disassembled comparisons. It does not rely on the generic Rockstar error-code table.
+
+### Diagnostic PS 3.0 override and later initialization
+
+In the diagnostic run, the probe returned `PixelShaderVersion=0xFFFF0300` while the native value remained `0xFFFF0200`. Under that returned value, the CMP/JNB pair at RVA `0x5EC0/0x5ED2` has CF=0 and the JNB skips DD3D50. The unchanged vertex version also satisfies the subsequent >= 0x0300 check.
+
+Static disassembly separately identifies a later call at RVA `0x5F0D` through `IDirect3DDevice9::SetRenderState` (vtable slot 57), with state `0x1D` set to `1`. This is consistent with execution proceeding beyond the shader-version gate in the diagnostic path. It is not, by itself, proof that the later call was observed in the same target runtime trace or that shader creation succeeded.
+
+### Evidence classification and remaining gap
+
+**Confirmed by executable analysis and target log**
+- The RVA/preferred-VA/runtime-VA distinction above.
+- Successful native `GetDeviceCaps` result (`hr=0`).
+- Native VS/PS version values and their offsets in the returned D3DCAPS9 structure.
+- The HRESULT success branch and the pixel/vertex shader-version comparisons.
+- With native PS 2.0, the unsigned JNB condition fails and the DD3D50 path is selected.
+- With the diagnostic returned PS 3.0 token, that same conditional branch skips DD3D50.
+
+**Not yet established**
+- Runtime EFLAGS capture at the actual CMP/JNB instruction addresses; the branch outcome is derived from the recorded operand values and x86 instruction semantics, not from a saved EFLAGS snapshot.
+- The exact runtime VA and observed single-step result for each later instruction; only the caller runtime VA is explicitly present in the supplied log.
+- The first failing D3D9 operation after the diagnostic gate, if any. The SetRenderState disassembly does not identify a subsequent failure.
+- Successful real shader creation, scene rendering, or GMA 3100 compatibility.
+
+**Next evidence required**
+Run the existing diagnostic profile with bounded state/draw telemetry and capture one continuous log from the successful `GetDeviceCaps` return through the first failing D3D9 call. The capture should include (a) native and returned caps, (b) HRESULTs and arguments/results for each subsequent D3D9 method, (c) shader bytecode hashes and exact `CreatePixelShader`/`CreateVertexShader` HRESULTs if reached, and (d) the last successful call before termination. If a debugger is available, set execution breakpoints at runtime VA `0x00C65EC0` and `0x00C65ED2` for the native-cap run and record EAX, the compared word, EFLAGS, and whether the branch is taken. For the diagnostic-cap run, record the same values to confirm the bypass and then continue until the first failure. Do not infer a later shader failure from the DD3D50 gate itself.
+
+No compatibility fix or target-PC rendering result is claimed by this analysis.
