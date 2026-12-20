@@ -1699,6 +1699,9 @@ int main()
 
     if (!WaitForLog("DIRECT3DCREATE9", 5000))
         return Fail("Direct3DCreate9 wrapper was not called");
+    if (!HasText("TARGET_VERSION_GATE passed=1.0.4.0") ||
+        !HasText("BOOTSTRAP_COMPLETE target=GTAIV_1.0.4.0 telemetry=1"))
+        return Fail("strict GTA IV 1.0.4.0 target gate did not complete");
     if (!HasText("D3D9_ADAPTER"))
         return Fail("IDirect3D9::GetAdapterIdentifier hook was not observed");
     if (!HasText("D3D9_GET_DEVICE_CAPS") ||
