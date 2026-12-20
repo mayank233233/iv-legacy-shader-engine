@@ -2676,10 +2676,21 @@ int main()
         InterlockedExchange(&g_fakeReadbackFailureMask, 1L << (bit)); \
         const HRESULT readbackFailureHr = (expression); \
         InterlockedExchange(&g_fakeReadbackFailureMask, 0); \
-        if (readbackFailureHr != D3DERR_INVALIDCALL || \
-            InterlockedCompareExchange(&g_fakeReadbackCalls[(bit)], 0, 0) < 2 || \
-            !HasText("D3D9_API_FAILURE failure_index=" #failureIndex " api=IDirect3DDevice9::" #apiName)) \
-            return Fail("state/shader readback failure was not forwarded and logged"); \
+        const LONG readbackCallCount = InterlockedCompareExchange(&g_fakeReadbackCalls[(bit)], 0, 0); \
+        if (readbackFailureHr != D3DERR_INVALIDCALL) { \
+            std::printf("READBACK_HRESULT_MISMATCH api=%s hr=0x%08lX mask=0x%08lX calls=%ld\\n", \
+                #apiName, static_cast<unsigned long>(readbackFailureHr), \
+                static_cast<unsigned long>(InterlockedCompareExchange(&g_fakeReadbackFailureMask, 0, 0)), readbackCallCount); \
+            return Fail("state/shader readback fake did not return its injected HRESULT"); \
+        } \
+        if (readbackCallCount < 2) { \
+            std::printf("READBACK_CALLCOUNT_MISMATCH api=%s calls=%ld\\n", #apiName, readbackCallCount); \
+            return Fail("state/shader readback fake was not called for success and failure"); \
+        } \
+        if (!HasText("D3D9_API_FAILURE failure_index=" #failureIndex " api=IDirect3DDevice9::" #apiName)) { \
+            std::printf("READBACK_LOG_MISSING api=%s expected_index=%s\\n", #apiName, #failureIndex); \
+            return Fail("state/shader readback failure was not logged by the wrapper"); \
+        } \
     } while (0)
 
     ASSERT_READBACK_FAILURE(kFakeReadbackGetRenderState,
