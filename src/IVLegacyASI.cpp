@@ -46,6 +46,9 @@ namespace
         kDeviceGetRenderTargetSlot = 38,
         kDeviceSetDepthStencilSurfaceSlot = 39,
         kDeviceGetDepthStencilSurfaceSlot = 40,
+        kDeviceBeginSceneSlot = 41,
+        kDeviceEndSceneSlot = 42,
+        kDeviceClearSlot = 43,
         kDeviceCreateVertexShaderSlot = 91,
         kDeviceSetVertexShaderSlot = 92,
         kDeviceCreatePixelShaderSlot = 106,
@@ -106,7 +109,11 @@ namespace
     volatile LONG g_presentFrameIndex = 0;
     volatile LONG g_materialStateLogCount = 0;
     volatile LONG g_setRenderStateTraceCount = 0;
+    volatile LONG g_d3d9ApiFailureCount = 0;
+    volatile LONG g_d3d9FirstApiFailureLogged = 0;
+    volatile LONG g_sceneApiLogCount = 0;
     static const LONG kSetRenderStateTraceMaxRecords = 64;
+    static const LONG kSceneApiTraceMaxRecords = 256;
     volatile LONG g_specularEnableBypassUsed = 0;
     BOOL g_specularEnableBypassOnceEnabled = FALSE;
     DWORD g_materialStateLogMaxRecords = 4096;
@@ -248,6 +255,10 @@ namespace
         IDirect3DDevice9*, D3DPRESENT_PARAMETERS*);
     typedef HRESULT (WINAPI* DevicePresentFn)(
         IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*);
+    typedef HRESULT (WINAPI* DeviceBeginSceneFn)(IDirect3DDevice9*);
+    typedef HRESULT (WINAPI* DeviceEndSceneFn)(IDirect3DDevice9*);
+    typedef HRESULT (WINAPI* DeviceClearFn)(
+        IDirect3DDevice9*, DWORD, const D3DRECT*, DWORD, D3DCOLOR, float, DWORD);
     typedef HRESULT (WINAPI* DeviceSetViewportFn)(
         IDirect3DDevice9*, const D3DVIEWPORT9*);
     typedef HRESULT (WINAPI* DeviceCreateRenderTargetFn)(
@@ -339,6 +350,9 @@ namespace
     DeviceGetDeviceCapsFn g_realDeviceGetDeviceCaps = NULL;
     DeviceResetFn g_realDeviceReset = NULL;
     DevicePresentFn g_realDevicePresent = NULL;
+    DeviceBeginSceneFn g_realDeviceBeginScene = NULL;
+    DeviceEndSceneFn g_realDeviceEndScene = NULL;
+    DeviceClearFn g_realDeviceClear = NULL;
     DeviceSetViewportFn g_realDeviceSetViewport = NULL;
     DeviceCreateRenderTargetFn g_realDeviceCreateRenderTarget = NULL;
     DeviceCreateDepthStencilSurfaceFn g_realDeviceCreateDepthStencilSurface = NULL;
@@ -1320,6 +1334,7 @@ namespace
         D3DSTATEBLOCKTYPE type,
         IDirect3DStateBlock9** stateBlock)
     {
+        const void* callerAddress = _ReturnAddress();
         Log("STATE_BLOCK_CREATE_ENTER device=%p original=%p type=%u",
             self, reinterpret_cast<PVOID>(g_realDeviceCreateStateBlock),
             static_cast<unsigned long>(type));
@@ -1330,11 +1345,13 @@ namespace
             : D3DERR_INVALIDCALL;
         Log("STATE_BLOCK_CREATE_RETURN device=%p hr=0x%08lX",
             self, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("HookDeviceCreateStateBlock", callerAddress, hr);
         return hr;
     }
 
     HRESULT WINAPI HookDeviceBeginStateBlock(IDirect3DDevice9* self)
     {
+        const void* callerAddress = _ReturnAddress();
         Log("STATE_BLOCK_BEGIN_ENTER device=%p original=%p",
             self, reinterpret_cast<PVOID>(g_realDeviceBeginStateBlock));
         DisableRedundantStateCacheForStateBlock();
@@ -1346,6 +1363,7 @@ namespace
             : D3DERR_INVALIDCALL;
         Log("STATE_BLOCK_BEGIN_RETURN device=%p hr=0x%08lX",
             self, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("HookDeviceBeginStateBlock", callerAddress, hr);
         return hr;
     }
 
@@ -1353,6 +1371,7 @@ namespace
         IDirect3DDevice9* self,
         IDirect3DStateBlock9** stateBlock)
     {
+        const void* callerAddress = _ReturnAddress();
         Log("STATE_BLOCK_END_ENTER device=%p original=%p",
             self, reinterpret_cast<PVOID>(g_realDeviceEndStateBlock));
         DisableRedundantStateCacheForStateBlock();
@@ -1362,6 +1381,7 @@ namespace
             : D3DERR_INVALIDCALL;
         Log("STATE_BLOCK_END_RETURN device=%p hr=0x%08lX",
             self, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("HookDeviceEndStateBlock", callerAddress, hr);
         return hr;
     }
 
@@ -1913,6 +1933,52 @@ namespace
         return static_cast<DWORD>(offset);
     }
 
+    // Log failed HRESULTs from installed D3D9 hooks without changing the
+    // original call's return value. The first entry is the first failure
+    // observed as a hooked method returns, not proof that the game treated it
+    // as fatal. Capability-query failures are intentionally excluded.
+    void TraceD3D9ApiFailure(
+        const char* api,
+        const void* callerAddress,
+        HRESULT hr)
+    {
+        if (!g_telemetryEnabled || SUCCEEDED(hr))
+            return;
+
+        const LONG failureIndex = InterlockedIncrement(&g_d3d9ApiFailureCount);
+        const DWORD callerRva = GetMainExecutableRva(callerAddress);
+        const DWORD callerVa = static_cast<DWORD>(
+            reinterpret_cast<ULONG_PTR>(callerAddress));
+        const DWORD first = failureIndex == 1 ? 1U : 0U;
+
+        if (failureIndex <= 256)
+        {
+            Log(
+                "D3D9_API_FAILURE failure_index=%ld api=%s caller=0x%08lX "
+                "caller_rva=0x%08lX thread=%lu hr=0x%08lX first=%u",
+                failureIndex,
+                api ? api : "unknown",
+                static_cast<unsigned long>(callerVa),
+                static_cast<unsigned long>(callerRva),
+                static_cast<unsigned long>(GetCurrentThreadId()),
+                static_cast<unsigned long>(hr),
+                first);
+        }
+
+        if (first && InterlockedCompareExchange(
+                &g_d3d9FirstApiFailureLogged, 1, 0) == 0)
+        {
+            Log(
+                "D3D9_API_FIRST_FAILURE api=%s caller=0x%08lX "
+                "caller_rva=0x%08lX thread=%lu hr=0x%08lX",
+                api ? api : "unknown",
+                static_cast<unsigned long>(callerVa),
+                static_cast<unsigned long>(callerRva),
+                static_cast<unsigned long>(GetCurrentThreadId()),
+                static_cast<unsigned long>(hr));
+        }
+    }
+
     void OpenLogAndPaths()
     {
         DWORD length = GetModuleFileNameW(NULL, g_gamePath, MAX_PATH);
@@ -2374,6 +2440,114 @@ namespace
                     static_cast<unsigned long>(callerRva));
             }
         }
+        TraceD3D9ApiFailure("HookDeviceGetDeviceCaps", callerAddress, hr);
+        return hr;
+    }
+
+
+    HRESULT WINAPI HookDeviceBeginScene(IDirect3DDevice9* self)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_sceneApiLogCount);
+        const DWORD callerRva = GetMainExecutableRva(callerAddress);
+        if (g_drawTelemetryEnabled && sequence <= kSceneApiTraceMaxRecords)
+        {
+            Log(
+                "D3D9_SCENE_CALL_ENTER seq=%ld api=BeginScene caller=0x%08lX "
+                "caller_rva=0x%08lX thread=%lu",
+                sequence,
+                static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
+                static_cast<unsigned long>(callerRva),
+                static_cast<unsigned long>(GetCurrentThreadId()));
+        }
+
+        const HRESULT hr = g_realDeviceBeginScene
+            ? g_realDeviceBeginScene(self)
+            : D3DERR_INVALIDCALL;
+        TraceD3D9ApiFailure("IDirect3DDevice9::BeginScene", callerAddress, hr);
+
+        if (g_drawTelemetryEnabled && sequence <= kSceneApiTraceMaxRecords)
+        {
+            Log(
+                "D3D9_SCENE_CALL_RETURN seq=%ld api=BeginScene hr=0x%08lX",
+                sequence,
+                static_cast<unsigned long>(hr));
+        }
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceEndScene(IDirect3DDevice9* self)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_sceneApiLogCount);
+        const DWORD callerRva = GetMainExecutableRva(callerAddress);
+        if (g_drawTelemetryEnabled && sequence <= kSceneApiTraceMaxRecords)
+        {
+            Log(
+                "D3D9_SCENE_CALL_ENTER seq=%ld api=EndScene caller=0x%08lX "
+                "caller_rva=0x%08lX thread=%lu",
+                sequence,
+                static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
+                static_cast<unsigned long>(callerRva),
+                static_cast<unsigned long>(GetCurrentThreadId()));
+        }
+
+        const HRESULT hr = g_realDeviceEndScene
+            ? g_realDeviceEndScene(self)
+            : D3DERR_INVALIDCALL;
+        TraceD3D9ApiFailure("IDirect3DDevice9::EndScene", callerAddress, hr);
+
+        if (g_drawTelemetryEnabled && sequence <= kSceneApiTraceMaxRecords)
+        {
+            Log(
+                "D3D9_SCENE_CALL_RETURN seq=%ld api=EndScene hr=0x%08lX",
+                sequence,
+                static_cast<unsigned long>(hr));
+        }
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceClear(
+        IDirect3DDevice9* self,
+        DWORD count,
+        const D3DRECT* rects,
+        DWORD flags,
+        D3DCOLOR color,
+        float z,
+        DWORD stencil)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_sceneApiLogCount);
+        const DWORD callerRva = GetMainExecutableRva(callerAddress);
+        if (g_drawTelemetryEnabled && sequence <= kSceneApiTraceMaxRecords)
+        {
+            Log(
+                "D3D9_SCENE_CALL_ENTER seq=%ld api=Clear rect_count=%lu "
+                "flags=0x%08lX color=0x%08lX z=%.6f stencil=%lu "
+                "caller=0x%08lX caller_rva=0x%08lX thread=%lu",
+                sequence,
+                static_cast<unsigned long>(count),
+                static_cast<unsigned long>(flags),
+                static_cast<unsigned long>(color),
+                static_cast<double>(z),
+                static_cast<unsigned long>(stencil),
+                static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
+                static_cast<unsigned long>(callerRva),
+                static_cast<unsigned long>(GetCurrentThreadId()));
+        }
+
+        const HRESULT hr = g_realDeviceClear
+            ? g_realDeviceClear(self, count, rects, flags, color, z, stencil)
+            : D3DERR_INVALIDCALL;
+        TraceD3D9ApiFailure("IDirect3DDevice9::Clear", callerAddress, hr);
+
+        if (g_drawTelemetryEnabled && sequence <= kSceneApiTraceMaxRecords)
+        {
+            Log(
+                "D3D9_SCENE_CALL_RETURN seq=%ld api=Clear hr=0x%08lX",
+                sequence,
+                static_cast<unsigned long>(hr));
+        }
         return hr;
     }
 
@@ -2381,6 +2555,7 @@ namespace
         IDirect3DDevice9* self,
         D3DPRESENT_PARAMETERS* parameters)
     {
+        const void* callerAddress = _ReturnAddress();
         Log(
             "DEVICE_RESET_REQUEST width=%u height=%u format=%u windowed=%u",
             parameters ? parameters->BackBufferWidth : 0,
@@ -2444,6 +2619,7 @@ namespace
         InvalidateRedundantStateCache(self);
         InvalidateBindingCache(self, FALSE);
         InvalidateShaderConstantCache();
+        TraceD3D9ApiFailure("HookDeviceReset", callerAddress, hr);
         return hr;
     }
 
@@ -2655,6 +2831,7 @@ namespace
         HWND overrideWindow,
         const RGNDATA* dirtyRegion)
     {
+        const void* callerAddress = _ReturnAddress();
         LARGE_INTEGER presentStart = {};
         const BOOL profilePresent =
             g_frameProfilerEnabled && QueryPerformanceCounter(&presentStart);
@@ -2686,6 +2863,7 @@ namespace
                 InterlockedIncrement(&g_presentFrameIndex);
         }
 
+        TraceD3D9ApiFailure("HookDevicePresent", callerAddress, hr);
         return hr;
     }
 
@@ -2700,6 +2878,7 @@ namespace
         IDirect3DSurface9** surface,
         HANDLE* sharedHandle)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = g_realDeviceCreateRenderTarget
             ? g_realDeviceCreateRenderTarget(
                 self, width, height, format, multisample,
@@ -2717,6 +2896,7 @@ namespace
                 lockable ? 1 : 0,
                 static_cast<unsigned long>(hr));
         }
+        TraceD3D9ApiFailure("HookDeviceCreateRenderTarget", callerAddress, hr);
         return hr;
     }
 
@@ -2731,6 +2911,7 @@ namespace
         IDirect3DSurface9** surface,
         HANDLE* sharedHandle)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = g_realDeviceCreateDepthStencilSurface
             ? g_realDeviceCreateDepthStencilSurface(
                 self, width, height, format, multisample,
@@ -2748,6 +2929,7 @@ namespace
                 discard ? 1 : 0,
                 static_cast<unsigned long>(hr));
         }
+        TraceD3D9ApiFailure("HookDeviceCreateDepthStencilSurface", callerAddress, hr);
         return hr;
     }
 
@@ -2755,6 +2937,7 @@ namespace
         IDirect3DDevice9* self,
         IDirect3DSurface9* surface)
     {
+        const void* callerAddress = _ReturnAddress();
         const LONG logSequence = InterlockedIncrement(&g_setDepthTargetLogCount);
         D3DSURFACE_DESC desc = {};
         BOOL hasDescription = FALSE;
@@ -2799,6 +2982,7 @@ namespace
                     static_cast<unsigned long>(hr));
             }
         }
+        TraceD3D9ApiFailure("HookDeviceSetDepthStencilSurface", callerAddress, hr);
         return hr;
     }
 
@@ -2806,6 +2990,7 @@ namespace
         IDirect3DDevice9* self,
         const D3DVIEWPORT9* viewport)
     {
+        const void* callerAddress = _ReturnAddress();
         D3DVIEWPORT9 requestedViewport = {};
         BOOL readable = FALSE;
         if (viewport)
@@ -2890,6 +3075,7 @@ namespace
                 }
             }
         }
+        TraceD3D9ApiFailure("HookDeviceSetViewport", callerAddress, hr);
         return hr;
     }
 
@@ -2898,6 +3084,7 @@ namespace
         DWORD index,
         IDirect3DSurface9* surface)
     {
+        const void* callerAddress = _ReturnAddress();
         const LONG logSequence = InterlockedIncrement(&g_setRenderTargetLogCount);
         D3DSURFACE_DESC desc = {};
         BOOL hasDescription = FALSE;
@@ -2954,6 +3141,7 @@ namespace
                     static_cast<unsigned long>(hr));
             }
         }
+        TraceD3D9ApiFailure("HookDeviceSetRenderTarget", callerAddress, hr);
         return hr;
     }
 
@@ -3007,6 +3195,7 @@ namespace
         const DWORD* function,
         IDirect3DVertexShader9** shader)
     {
+        const void* callerAddress = _ReturnAddress();
         HRESULT hr = D3DERR_INVALIDCALL;
         BYTE* fallbackBytes = NULL;
         DWORD fallbackByteCount = 0;
@@ -3102,6 +3291,7 @@ namespace
         if (SUCCEEDED(hr) && shader && *shader && !fallbackObjectLogged)
             LogShaderObject("VS", FALSE, function, hr, *shader);
         CaptureShaderBytecode(L"VS", FALSE, function);
+        TraceD3D9ApiFailure("HookDeviceCreateVertexShader", callerAddress, hr);
         return hr;
     }
 
@@ -3316,6 +3506,7 @@ namespace
         const DWORD* function,
         IDirect3DPixelShader9** shader)
     {
+        const void* callerAddress = _ReturnAddress();
         HRESULT hr = D3DERR_INVALIDCALL;
         BYTE* fallbackBytes = NULL;
         DWORD fallbackByteCount = 0;
@@ -3414,6 +3605,7 @@ namespace
         if (SUCCEEDED(hr) && shader && *shader && !fallbackObjectLogged)
             LogShaderObject("PS", TRUE, function, hr, *shader);
         CaptureShaderBytecode(L"PS", TRUE, function);
+        TraceD3D9ApiFailure("HookDeviceCreatePixelShader", callerAddress, hr);
         return hr;
     }
 
@@ -3421,6 +3613,7 @@ namespace
         IDirect3DDevice9* self,
         IDirect3DVertexShader9* shader)
     {
+        const void* callerAddress = _ReturnAddress();
         BOOL skipped = FALSE;
         HRESULT hr = D3DERR_INVALIDCALL;
         if (BindingCacheThreadAllowed(self))
@@ -3467,6 +3660,7 @@ namespace
             Log("SET_VERTEX_SHADER object=%p hr=0x%08lX cached=%u",
                 shader, static_cast<unsigned long>(hr), skipped ? 1 : 0);
         }
+        TraceD3D9ApiFailure("HookDeviceSetVertexShader", callerAddress, hr);
         return hr;
     }
 
@@ -3474,6 +3668,7 @@ namespace
         IDirect3DDevice9* self,
         IDirect3DPixelShader9* shader)
     {
+        const void* callerAddress = _ReturnAddress();
         BOOL skipped = FALSE;
         HRESULT hr = D3DERR_INVALIDCALL;
         if (BindingCacheThreadAllowed(self))
@@ -3520,6 +3715,7 @@ namespace
             Log("SET_PIXEL_SHADER object=%p hr=0x%08lX cached=%u",
                 shader, static_cast<unsigned long>(hr), skipped ? 1 : 0);
         }
+        TraceD3D9ApiFailure("HookDeviceSetPixelShader", callerAddress, hr);
         return hr;
     }
 
@@ -3664,6 +3860,7 @@ namespace
         IDirect3DVertexBuffer9** buffer,
         HANDLE* sharedHandle)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = g_realDeviceCreateVertexBuffer
             ? g_realDeviceCreateVertexBuffer(
                 self, length, usage, fvf, pool, buffer, sharedHandle)
@@ -3694,6 +3891,7 @@ namespace
                     static_cast<unsigned long>(hr));
             }
         }
+        TraceD3D9ApiFailure("HookDeviceCreateVertexBuffer", callerAddress, hr);
         return hr;
     }
 
@@ -3706,6 +3904,7 @@ namespace
         IDirect3DIndexBuffer9** buffer,
         HANDLE* sharedHandle)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = g_realDeviceCreateIndexBuffer
             ? g_realDeviceCreateIndexBuffer(
                 self, length, usage, format, pool, buffer, sharedHandle)
@@ -3736,6 +3935,7 @@ namespace
                     static_cast<unsigned long>(hr));
             }
         }
+        TraceD3D9ApiFailure("HookDeviceCreateIndexBuffer", callerAddress, hr);
         return hr;
     }
 
@@ -3744,6 +3944,7 @@ namespace
         const D3DVERTEXELEMENT9* elements,
         IDirect3DVertexDeclaration9** declaration)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = g_realDeviceCreateVertexDeclaration
             ? g_realDeviceCreateVertexDeclaration(self, elements, declaration)
             : D3DERR_INVALIDCALL;
@@ -3779,6 +3980,7 @@ namespace
                 }
             }
         }
+        TraceD3D9ApiFailure("HookDeviceCreateVertexDeclaration", callerAddress, hr);
         return hr;
     }
 
@@ -3786,6 +3988,7 @@ namespace
         IDirect3DDevice9* self,
         IDirect3DVertexDeclaration9* declaration)
     {
+        const void* callerAddress = _ReturnAddress();
         BOOL skipped = FALSE;
         HRESULT hr = D3DERR_INVALIDCALL;
         if (BindingCacheThreadAllowed(self))
@@ -3837,11 +4040,13 @@ namespace
             Log("SET_VERTEX_DECLARATION object=%p hr=0x%08lX cached=%u",
                 declaration, static_cast<unsigned long>(hr), skipped ? 1 : 0);
         }
+        TraceD3D9ApiFailure("HookDeviceSetVertexDeclaration", callerAddress, hr);
         return hr;
     }
 
     HRESULT WINAPI HookDeviceSetFVF(IDirect3DDevice9* self, DWORD fvf)
     {
+        const void* callerAddress = _ReturnAddress();
         BOOL skipped = FALSE;
         HRESULT hr = D3DERR_INVALIDCALL;
         if (BindingCacheThreadAllowed(self))
@@ -3894,6 +4099,7 @@ namespace
                 static_cast<unsigned long>(fvf),
                 static_cast<unsigned long>(hr), skipped ? 1 : 0);
         }
+        TraceD3D9ApiFailure("HookDeviceSetFVF", callerAddress, hr);
         return hr;
     }
 
@@ -3904,6 +4110,7 @@ namespace
         UINT offset,
         UINT stride)
     {
+        const void* callerAddress = _ReturnAddress();
         BOOL skipped = FALSE;
         HRESULT hr = D3DERR_INVALIDCALL;
         if (stream < 16 && BindingCacheThreadAllowed(self))
@@ -3962,6 +4169,7 @@ namespace
                 stream, buffer, offset, stride, static_cast<unsigned long>(hr),
                 skipped ? 1 : 0);
         }
+        TraceD3D9ApiFailure("HookDeviceSetStreamSource", callerAddress, hr);
         return hr;
     }
 
@@ -3970,6 +4178,7 @@ namespace
         UINT stream,
         UINT divider)
     {
+        const void* callerAddress = _ReturnAddress();
         BOOL skipped = FALSE;
         HRESULT hr = D3DERR_INVALIDCALL;
         if (stream < 16 && BindingCacheThreadAllowed(self))
@@ -4015,6 +4224,7 @@ namespace
             Log("SET_STREAM_SOURCE_FREQ stream=%u divider=%u hr=0x%08lX cached=%u",
                 stream, divider, static_cast<unsigned long>(hr), skipped ? 1 : 0);
         }
+        TraceD3D9ApiFailure("HookDeviceSetStreamSourceFreq", callerAddress, hr);
         return hr;
     }
 
@@ -4022,6 +4232,7 @@ namespace
         IDirect3DDevice9* self,
         IDirect3DIndexBuffer9* indices)
     {
+        const void* callerAddress = _ReturnAddress();
         BOOL skipped = FALSE;
         HRESULT hr = D3DERR_INVALIDCALL;
         if (BindingCacheThreadAllowed(self))
@@ -4067,6 +4278,7 @@ namespace
             Log("SET_INDICES object=%p hr=0x%08lX cached=%u",
                 indices, static_cast<unsigned long>(hr), skipped ? 1 : 0);
         }
+        TraceD3D9ApiFailure("HookDeviceSetIndices", callerAddress, hr);
         return hr;
     }
 
@@ -4075,6 +4287,7 @@ namespace
         D3DRENDERSTATETYPE state,
         DWORD value)
     {
+        const void* callerAddress = _ReturnAddress();
         const DWORD stateIndex = static_cast<DWORD>(state);
         LONG traceSequence = 0;
         BOOL traceCall = FALSE;
@@ -4134,6 +4347,7 @@ namespace
                 static_cast<unsigned long>(hr),
                 skipped ? 1 : 0);
         }
+        TraceD3D9ApiFailure("HookDeviceSetRenderState", callerAddress, hr);
         return hr;
     }
 
@@ -4143,6 +4357,7 @@ namespace
         D3DTEXTURESTAGESTATETYPE state,
         DWORD value)
     {
+        const void* callerAddress = _ReturnAddress();
         BOOL skipped = FALSE;
         const HRESULT hr = SetTextureStageStateWithCache(
             self, stage, state, value, &skipped);
@@ -4159,6 +4374,7 @@ namespace
                 static_cast<unsigned long>(hr),
                 skipped ? 1 : 0);
         }
+        TraceD3D9ApiFailure("HookDeviceSetTextureStageState", callerAddress, hr);
         return hr;
     }
 
@@ -4173,6 +4389,7 @@ namespace
         IDirect3DTexture9** texture,
         HANDLE* sharedHandle)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = g_realDeviceCreateTexture
             ? g_realDeviceCreateTexture(
                 self, width, height, levels, usage, format, pool,
@@ -4203,6 +4420,7 @@ namespace
                     static_cast<unsigned long>(hr));
             }
         }
+        TraceD3D9ApiFailure("HookDeviceCreateTexture", callerAddress, hr);
         return hr;
     }
 
@@ -4218,6 +4436,7 @@ namespace
         IDirect3DVolumeTexture9** texture,
         HANDLE* sharedHandle)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = g_realDeviceCreateVolumeTexture
             ? g_realDeviceCreateVolumeTexture(
                 self, width, height, depth, levels, usage, format, pool,
@@ -4238,6 +4457,7 @@ namespace
                     static_cast<unsigned long>(hr));
             }
         }
+        TraceD3D9ApiFailure("HookDeviceCreateVolumeTexture", callerAddress, hr);
         return hr;
     }
 
@@ -4251,6 +4471,7 @@ namespace
         IDirect3DCubeTexture9** texture,
         HANDLE* sharedHandle)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = g_realDeviceCreateCubeTexture
             ? g_realDeviceCreateCubeTexture(
                 self, edgeLength, levels, usage, format, pool,
@@ -4271,6 +4492,7 @@ namespace
                     static_cast<unsigned long>(hr));
             }
         }
+        TraceD3D9ApiFailure("HookDeviceCreateCubeTexture", callerAddress, hr);
         return hr;
     }
 
@@ -4279,6 +4501,7 @@ namespace
         DWORD stage,
         IDirect3DBaseTexture9* texture)
     {
+        const void* callerAddress = _ReturnAddress();
         BOOL skipped = FALSE;
         HRESULT hr = D3DERR_INVALIDCALL;
         if (stage < 16 && BindingCacheThreadAllowed(self))
@@ -4327,6 +4550,7 @@ namespace
                 static_cast<unsigned long>(stage), texture,
                 static_cast<unsigned long>(hr), skipped ? 1 : 0);
         }
+        TraceD3D9ApiFailure("HookDeviceSetTexture", callerAddress, hr);
         return hr;
     }
 
@@ -4336,6 +4560,7 @@ namespace
         D3DSAMPLERSTATETYPE type,
         DWORD value)
     {
+        const void* callerAddress = _ReturnAddress();
         BOOL skipped = FALSE;
         const HRESULT hr = SetSamplerStateWithCache(
             self, sampler, type, value, &skipped);
@@ -4352,6 +4577,7 @@ namespace
                 static_cast<unsigned long>(hr),
                 skipped ? 1 : 0);
         }
+        TraceD3D9ApiFailure("HookDeviceSetSamplerState", callerAddress, hr);
         return hr;
     }
 
@@ -4361,10 +4587,12 @@ namespace
         const float* data,
         UINT vectorCount)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = SetShaderFloatConstantsWithCache(
             self, FALSE, startRegister, data, vectorCount);
         if (SUCCEEDED(hr))
             CaptureShaderConstantRange(FALSE, startRegister, data, vectorCount);
+        TraceD3D9ApiFailure("HookDeviceSetVertexShaderConstantF", callerAddress, hr);
         return hr;
     }
 
@@ -4520,40 +4748,48 @@ namespace
     HRESULT WINAPI HookDeviceSetVertexShaderConstantI(
         IDirect3DDevice9* self, UINT startRegister, const int* data, UINT vectorCount)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = SetShaderIntegerConstantsWithCache(
             self, FALSE, startRegister, data, vectorCount);
         if (SUCCEEDED(hr))
             CaptureShaderIntegerConstantRange(FALSE, startRegister, data, vectorCount);
+        TraceD3D9ApiFailure("HookDeviceSetVertexShaderConstantI", callerAddress, hr);
         return hr;
     }
 
     HRESULT WINAPI HookDeviceSetPixelShaderConstantI(
         IDirect3DDevice9* self, UINT startRegister, const int* data, UINT vectorCount)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = SetShaderIntegerConstantsWithCache(
             self, TRUE, startRegister, data, vectorCount);
         if (SUCCEEDED(hr))
             CaptureShaderIntegerConstantRange(TRUE, startRegister, data, vectorCount);
+        TraceD3D9ApiFailure("HookDeviceSetPixelShaderConstantI", callerAddress, hr);
         return hr;
     }
 
     HRESULT WINAPI HookDeviceSetVertexShaderConstantB(
         IDirect3DDevice9* self, UINT startRegister, const BOOL* data, UINT boolCount)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = SetShaderBooleanConstantsWithCache(
             self, FALSE, startRegister, data, boolCount);
         if (SUCCEEDED(hr))
             CaptureShaderBooleanConstantRange(FALSE, startRegister, data, boolCount);
+        TraceD3D9ApiFailure("HookDeviceSetVertexShaderConstantB", callerAddress, hr);
         return hr;
     }
 
     HRESULT WINAPI HookDeviceSetPixelShaderConstantB(
         IDirect3DDevice9* self, UINT startRegister, const BOOL* data, UINT boolCount)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = SetShaderBooleanConstantsWithCache(
             self, TRUE, startRegister, data, boolCount);
         if (SUCCEEDED(hr))
             CaptureShaderBooleanConstantRange(TRUE, startRegister, data, boolCount);
+        TraceD3D9ApiFailure("HookDeviceSetPixelShaderConstantB", callerAddress, hr);
         return hr;
     }
 
@@ -4563,10 +4799,12 @@ namespace
         const float* data,
         UINT vectorCount)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = SetShaderFloatConstantsWithCache(
             self, TRUE, startRegister, data, vectorCount);
         if (SUCCEEDED(hr))
             CaptureShaderConstantRange(TRUE, startRegister, data, vectorCount);
+        TraceD3D9ApiFailure("HookDeviceSetPixelShaderConstantF", callerAddress, hr);
         return hr;
     }
 
@@ -4793,6 +5031,7 @@ namespace
         UINT startVertex,
         UINT primitiveCount)
     {
+        const void* callerAddress = _ReturnAddress();
         LARGE_INTEGER drawStart = {};
         const BOOL profileDraw = BeginDrawTiming(&drawStart);
         const HRESULT hr = g_realDeviceDrawPrimitive
@@ -4803,6 +5042,7 @@ namespace
         LogDrawTelemetry(
             "DrawPrimitive", self, primitiveType, primitiveCount, hr,
             startVertex, 0, 0, 0, 0);
+        TraceD3D9ApiFailure("HookDeviceDrawPrimitive", callerAddress, hr);
         return hr;
     }
 
@@ -4815,6 +5055,7 @@ namespace
         UINT startIndex,
         UINT primitiveCount)
     {
+        const void* callerAddress = _ReturnAddress();
         LARGE_INTEGER drawStart = {};
         const BOOL profileDraw = BeginDrawTiming(&drawStart);
         const HRESULT hr = g_realDeviceDrawIndexedPrimitive
@@ -4827,6 +5068,7 @@ namespace
         LogDrawTelemetry(
             "DrawIndexedPrimitive", self, primitiveType, primitiveCount, hr,
             0, baseVertexIndex, minVertexIndex, numVertices, startIndex);
+        TraceD3D9ApiFailure("HookDeviceDrawIndexedPrimitive", callerAddress, hr);
         return hr;
     }
 
@@ -4837,6 +5079,7 @@ namespace
         const void* vertexStreamZeroData,
         UINT vertexStreamZeroStride)
     {
+        const void* callerAddress = _ReturnAddress();
         LARGE_INTEGER drawStart = {};
         const BOOL profileDraw = BeginDrawTiming(&drawStart);
         const HRESULT hr = g_realDeviceDrawPrimitiveUP
@@ -4849,6 +5092,7 @@ namespace
         LogDrawTelemetry(
             "DrawPrimitiveUP", self, primitiveType, primitiveCount, hr,
             0, 0, 0, 0, 0);
+        TraceD3D9ApiFailure("HookDeviceDrawPrimitiveUP", callerAddress, hr);
         return hr;
     }
 
@@ -4863,6 +5107,7 @@ namespace
         const void* vertexStreamZeroData,
         UINT vertexStreamZeroStride)
     {
+        const void* callerAddress = _ReturnAddress();
         LARGE_INTEGER drawStart = {};
         const BOOL profileDraw = BeginDrawTiming(&drawStart);
         const HRESULT hr = g_realDeviceDrawIndexedPrimitiveUP
@@ -4876,6 +5121,7 @@ namespace
         LogDrawTelemetry(
             "DrawIndexedPrimitiveUP", self, primitiveType, primitiveCount, hr,
             0, 0, minVertexIndex, numVertices, 0);
+        TraceD3D9ApiFailure("HookDeviceDrawIndexedPrimitiveUP", callerAddress, hr);
         return hr;
     }
 
@@ -4934,6 +5180,12 @@ namespace
             reinterpret_cast<DeviceGetDeviceCapsFn>(original[kDeviceGetDeviceCapsSlot]);
         g_realDeviceReset = reinterpret_cast<DeviceResetFn>(original[kDeviceResetSlot]);
         g_realDevicePresent = reinterpret_cast<DevicePresentFn>(original[kDevicePresentSlot]);
+        g_realDeviceBeginScene =
+            reinterpret_cast<DeviceBeginSceneFn>(original[kDeviceBeginSceneSlot]);
+        g_realDeviceEndScene =
+            reinterpret_cast<DeviceEndSceneFn>(original[kDeviceEndSceneSlot]);
+        g_realDeviceClear =
+            reinterpret_cast<DeviceClearFn>(original[kDeviceClearSlot]);
         g_realDeviceSetViewport = reinterpret_cast<DeviceSetViewportFn>(original[kDeviceSetViewportSlot]);
         g_realDeviceCreateRenderTarget =
             reinterpret_cast<DeviceCreateRenderTargetFn>(original[kDeviceCreateRenderTargetSlot]);
@@ -5056,6 +5308,9 @@ namespace
         }
         if (g_drawTelemetryEnabled)
         {
+            hooked[kDeviceBeginSceneSlot] = reinterpret_cast<void*>(HookDeviceBeginScene);
+            hooked[kDeviceEndSceneSlot] = reinterpret_cast<void*>(HookDeviceEndScene);
+            hooked[kDeviceClearSlot] = reinterpret_cast<void*>(HookDeviceClear);
             hooked[kDeviceSetViewportSlot] = reinterpret_cast<void*>(HookDeviceSetViewport);
             hooked[kDeviceSetVertexShaderSlot] = reinterpret_cast<void*>(HookDeviceSetVertexShader);
             hooked[kDeviceSetPixelShaderSlot] = reinterpret_cast<void*>(HookDeviceSetPixelShader);
@@ -5152,6 +5407,7 @@ namespace
         D3DPRESENT_PARAMETERS* parameters,
         IDirect3DDevice9** device)
     {
+        const void* callerAddress = _ReturnAddress();
         if ((g_bindingCacheEnabled || g_shaderConstantCacheEnabled) &&
             (behaviorFlags & D3DCREATE_MULTITHREADED) != 0)
         {
@@ -5249,6 +5505,7 @@ namespace
                     static_cast<LONG>(GetCurrentThreadId()));
         }
 
+        TraceD3D9ApiFailure("HookD3D9CreateDevice", callerAddress, hr);
         return hr;
     }
 
