@@ -644,6 +644,16 @@ expected_draw_test_markers = (
     "D3D9_API_FAILURE failure_index=3 api=IDirect3DDevice9::TestCooperativeLevel",
     "device status/display/back-buffer queries were not forwarded exactly once",
     "device query trace missed the injected device-lost HRESULT",
+    "g_fakeDeviceVTable[38] = reinterpret_cast<void*>(FakeDeviceGetRenderTarget)",
+    "g_fakeDeviceVTable[40] = reinterpret_cast<void*>(FakeDeviceGetDepthStencilSurface)",
+    "g_fakeDeviceVTable[48] = reinterpret_cast<void*>(FakeDeviceGetViewport)",
+    "device->GetRenderTarget(0, &queriedRenderTarget)",
+    "device->GetDepthStencilSurface(&queriedDepthSurface)",
+    "device->GetViewport(&queriedViewport)",
+    "render-target/depth/viewport getters did not preserve fake results",
+    "D3D9_API_FAILURE failure_index=4 api=IDirect3DDevice9::GetRenderTarget",
+    "D3D9_API_FAILURE failure_index=5 api=IDirect3DDevice9::GetDepthStencilSurface",
+    "render-target/depth/viewport query failure trace is incomplete",
 )
 for marker in expected_draw_test_markers:
     if marker not in smoke_source:
@@ -714,7 +724,8 @@ api_result_hooks = (
     "HookDeviceStretchRect", "HookDeviceColorFill",
     "HookDeviceCreateOffscreenPlainSurface",
     "HookDeviceTestCooperativeLevel", "HookDeviceGetDisplayMode",
-    "HookDeviceGetBackBuffer",
+    "HookDeviceGetBackBuffer", "HookDeviceGetRenderTarget",
+    "HookDeviceGetDepthStencilSurface", "HookDeviceGetViewport",
 )
 for hook_name in api_result_hooks:
     hook_start = source.find(f"HRESULT WINAPI {hook_name}(")
@@ -766,6 +777,12 @@ for marker in (
     "hooked[kDeviceTestCooperativeLevelSlot] =",
     "hooked[kDeviceGetDisplayModeSlot] =",
     "hooked[kDeviceGetBackBufferSlot] =",
+    "kDeviceGetRenderTargetSlot = 38",
+    "kDeviceGetDepthStencilSurfaceSlot = 40",
+    "kDeviceGetViewportSlot = 48",
+    "hooked[kDeviceGetRenderTargetSlot] =",
+    "hooked[kDeviceGetDepthStencilSurfaceSlot] =",
+    "hooked[kDeviceGetViewportSlot] =",
     "D3D9_DEVICE_QUERY",
 ):
     if marker not in source:
