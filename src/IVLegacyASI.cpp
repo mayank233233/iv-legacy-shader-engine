@@ -37,11 +37,18 @@ namespace
     enum D3D9DeviceVTableSlot
     {
         kDeviceTestCooperativeLevelSlot = 3,
+        kDeviceEvictManagedResourcesSlot = 5,
+        kDeviceGetDirect3DSlot = 6,
         kDeviceGetDeviceCapsSlot = 7,
         kDeviceGetDisplayModeSlot = 8,
+        kDeviceGetCreationParametersSlot = 9,
+        kDeviceCreateAdditionalSwapChainSlot = 13,
+        kDeviceGetSwapChainSlot = 14,
         kDeviceResetSlot = 16,
         kDevicePresentSlot = 17,
         kDeviceGetBackBufferSlot = 18,
+        kDeviceGetRasterStatusSlot = 19,
+        kDeviceSetDialogBoxModeSlot = 20,
         kDeviceCreateRenderTargetSlot = 28,
         kDeviceCreateDepthStencilSurfaceSlot = 29,
         kDeviceUpdateSurfaceSlot = 30,
@@ -68,6 +75,7 @@ namespace
         kDeviceDrawIndexedPrimitiveSlot = 82,
         kDeviceDrawPrimitiveUPSlot = 83,
         kDeviceDrawIndexedPrimitiveUPSlot = 84,
+        kDeviceProcessVerticesSlot = 85,
         kDeviceSetTextureSlot = 65,
         kDeviceSetSamplerStateSlot = 69,
         kDeviceSetVertexShaderConstantFSlot = 94,
@@ -81,6 +89,7 @@ namespace
         kDeviceCreateCubeTextureSlot = 25,
         kDeviceSetRenderStateSlot = 57,
         kDeviceGetRenderStateSlot = 58,
+        kDeviceValidateDeviceSlot = 70,
         kDeviceCreateStateBlockSlot = 59,
         kDeviceBeginStateBlockSlot = 60,
         kDeviceEndStateBlockSlot = 61,
@@ -92,7 +101,8 @@ namespace
         kDeviceSetStreamSourceFreqSlot = 102,
         kDeviceSetIndicesSlot = 104,
         kDeviceCreateVertexBufferSlot = 26,
-        kDeviceCreateIndexBufferSlot = 27
+        kDeviceCreateIndexBufferSlot = 27,
+        kDeviceCreateQuerySlot = 115
     };
 
     HANDLE g_logFile = INVALID_HANDLE_VALUE;
@@ -263,6 +273,23 @@ namespace
         D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
 
     typedef HRESULT (WINAPI* DeviceTestCooperativeLevelFn)(IDirect3DDevice9*);
+    typedef HRESULT (WINAPI* DeviceEvictManagedResourcesFn)(IDirect3DDevice9*);
+    typedef HRESULT (WINAPI* DeviceGetDirect3DFn)(IDirect3DDevice9*, IDirect3D9**);
+    typedef HRESULT (WINAPI* DeviceGetCreationParametersFn)(
+        IDirect3DDevice9*, D3DDEVICE_CREATION_PARAMETERS*);
+    typedef HRESULT (WINAPI* DeviceCreateAdditionalSwapChainFn)(
+        IDirect3DDevice9*, D3DPRESENT_PARAMETERS*, IDirect3DSwapChain9**);
+    typedef HRESULT (WINAPI* DeviceGetSwapChainFn)(
+        IDirect3DDevice9*, UINT, IDirect3DSwapChain9**);
+    typedef HRESULT (WINAPI* DeviceGetRasterStatusFn)(
+        IDirect3DDevice9*, UINT, D3DRASTER_STATUS*);
+    typedef HRESULT (WINAPI* DeviceSetDialogBoxModeFn)(IDirect3DDevice9*, BOOL);
+    typedef HRESULT (WINAPI* DeviceValidateDeviceFn)(IDirect3DDevice9*, DWORD*);
+    typedef HRESULT (WINAPI* DeviceProcessVerticesFn)(
+        IDirect3DDevice9*, UINT, UINT, UINT, IDirect3DVertexBuffer9*,
+        IDirect3DVertexDeclaration9*, DWORD);
+    typedef HRESULT (WINAPI* DeviceCreateQueryFn)(
+        IDirect3DDevice9*, D3DQUERYTYPE, IDirect3DQuery9**);
     typedef HRESULT (WINAPI* DeviceGetDeviceCapsFn)(
         IDirect3DDevice9*, D3DCAPS9*);
     typedef HRESULT (WINAPI* DeviceGetDisplayModeFn)(
@@ -384,6 +411,16 @@ namespace
     D3D9CreateDeviceFn g_realD3D9CreateDevice = NULL;
 
     DeviceTestCooperativeLevelFn g_realDeviceTestCooperativeLevel = NULL;
+    DeviceEvictManagedResourcesFn g_realDeviceEvictManagedResources = NULL;
+    DeviceGetDirect3DFn g_realDeviceGetDirect3D = NULL;
+    DeviceGetCreationParametersFn g_realDeviceGetCreationParameters = NULL;
+    DeviceCreateAdditionalSwapChainFn g_realDeviceCreateAdditionalSwapChain = NULL;
+    DeviceGetSwapChainFn g_realDeviceGetSwapChain = NULL;
+    DeviceGetRasterStatusFn g_realDeviceGetRasterStatus = NULL;
+    DeviceSetDialogBoxModeFn g_realDeviceSetDialogBoxMode = NULL;
+    DeviceValidateDeviceFn g_realDeviceValidateDevice = NULL;
+    DeviceProcessVerticesFn g_realDeviceProcessVertices = NULL;
+    DeviceCreateQueryFn g_realDeviceCreateQuery = NULL;
     DeviceGetDeviceCapsFn g_realDeviceGetDeviceCaps = NULL;
     DeviceGetDisplayModeFn g_realDeviceGetDisplayMode = NULL;
     DeviceGetBackBufferFn g_realDeviceGetBackBuffer = NULL;
@@ -2657,6 +2694,170 @@ namespace
         }
         TraceD3D9ApiFailure(
             "IDirect3DDevice9::GetBackBuffer", callerAddress, hr);
+        return hr;
+    }
+
+
+    HRESULT WINAPI HookDeviceEvictManagedResources(IDirect3DDevice9* self)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceEvictManagedResources
+            ? g_realDeviceEvictManagedResources(self) : D3DERR_INVALIDCALL;
+        TraceD3D9ApiFailure("IDirect3DDevice9::EvictManagedResources", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetDirect3D(IDirect3DDevice9* self, IDirect3D9** d3d)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetDirect3D
+            ? g_realDeviceGetDirect3D(self, d3d) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+            Log("D3D9_DEVICE_QUERY seq=%ld api=GetDirect3D output=%p hr=0x%08lX",
+                sequence, d3d, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetDirect3D", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetCreationParameters(
+        IDirect3DDevice9* self, D3DDEVICE_CREATION_PARAMETERS* parameters)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetCreationParameters
+            ? g_realDeviceGetCreationParameters(self, parameters) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+            Log("D3D9_DEVICE_QUERY seq=%ld api=GetCreationParameters output=%p hr=0x%08lX",
+                sequence, parameters, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure(
+            "IDirect3DDevice9::GetCreationParameters", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceCreateAdditionalSwapChain(
+        IDirect3DDevice9* self,
+        D3DPRESENT_PARAMETERS* parameters,
+        IDirect3DSwapChain9** swapChain)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceCreateAdditionalSwapChain
+            ? g_realDeviceCreateAdditionalSwapChain(self, parameters, swapChain)
+            : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=CreateAdditionalSwapChain "
+                "width=%u height=%u format=%u windowed=%u output=%p hr=0x%08lX",
+                sequence,
+                parameters ? parameters->BackBufferWidth : 0,
+                parameters ? parameters->BackBufferHeight : 0,
+                parameters ? static_cast<unsigned>(parameters->BackBufferFormat) : 0,
+                parameters ? parameters->Windowed : 0,
+                swapChain, static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure(
+            "IDirect3DDevice9::CreateAdditionalSwapChain", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetSwapChain(
+        IDirect3DDevice9* self, UINT index, IDirect3DSwapChain9** swapChain)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetSwapChain
+            ? g_realDeviceGetSwapChain(self, index, swapChain) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=GetSwapChain index=%u output=%p hr=0x%08lX",
+                sequence, index, swapChain, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetSwapChain", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetRasterStatus(
+        IDirect3DDevice9* self, UINT swapChain, D3DRASTER_STATUS* rasterStatus)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceGetRasterStatus
+            ? g_realDeviceGetRasterStatus(self, swapChain, rasterStatus)
+            : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=GetRasterStatus swap_chain=%u "
+                "output=%p hr=0x%08lX",
+                sequence, swapChain, rasterStatus, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::GetRasterStatus", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceSetDialogBoxMode(IDirect3DDevice9* self, BOOL enabled)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceSetDialogBoxMode
+            ? g_realDeviceSetDialogBoxMode(self, enabled) : D3DERR_INVALIDCALL;
+        TraceD3D9ApiFailure("IDirect3DDevice9::SetDialogBoxMode", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceValidateDevice(IDirect3DDevice9* self, DWORD* passes)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceValidateDevice
+            ? g_realDeviceValidateDevice(self, passes) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=ValidateDevice passes_out=%p hr=0x%08lX",
+                sequence, passes, static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::ValidateDevice", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceProcessVertices(
+        IDirect3DDevice9* self,
+        UINT sourceStart,
+        UINT destinationIndex,
+        UINT vertexCount,
+        IDirect3DVertexBuffer9* destinationBuffer,
+        IDirect3DVertexDeclaration9* declaration,
+        DWORD flags)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceProcessVertices
+            ? g_realDeviceProcessVertices(
+                self, sourceStart, destinationIndex, vertexCount,
+                destinationBuffer, declaration, flags)
+            : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=ProcessVertices source_start=%u "
+                "destination_index=%u vertex_count=%u destination_buffer=%p "
+                "declaration=%p flags=0x%08lX hr=0x%08lX",
+                sequence, sourceStart, destinationIndex, vertexCount,
+                destinationBuffer, declaration, static_cast<unsigned long>(flags),
+                static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::ProcessVertices", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceCreateQuery(
+        IDirect3DDevice9* self, D3DQUERYTYPE type, IDirect3DQuery9** query)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const HRESULT hr = g_realDeviceCreateQuery
+            ? g_realDeviceCreateQuery(self, type, query) : D3DERR_INVALIDCALL;
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=CreateQuery type=%u output=%p hr=0x%08lX",
+                sequence, static_cast<unsigned>(type), query,
+                static_cast<unsigned long>(hr));
+        TraceD3D9ApiFailure("IDirect3DDevice9::CreateQuery", callerAddress, hr);
         return hr;
     }
 
@@ -5557,6 +5758,26 @@ namespace
 
         g_realDeviceTestCooperativeLevel =
             reinterpret_cast<DeviceTestCooperativeLevelFn>(original[kDeviceTestCooperativeLevelSlot]);
+        g_realDeviceEvictManagedResources =
+            reinterpret_cast<DeviceEvictManagedResourcesFn>(original[kDeviceEvictManagedResourcesSlot]);
+        g_realDeviceGetDirect3D =
+            reinterpret_cast<DeviceGetDirect3DFn>(original[kDeviceGetDirect3DSlot]);
+        g_realDeviceGetCreationParameters =
+            reinterpret_cast<DeviceGetCreationParametersFn>(original[kDeviceGetCreationParametersSlot]);
+        g_realDeviceCreateAdditionalSwapChain =
+            reinterpret_cast<DeviceCreateAdditionalSwapChainFn>(original[kDeviceCreateAdditionalSwapChainSlot]);
+        g_realDeviceGetSwapChain =
+            reinterpret_cast<DeviceGetSwapChainFn>(original[kDeviceGetSwapChainSlot]);
+        g_realDeviceGetRasterStatus =
+            reinterpret_cast<DeviceGetRasterStatusFn>(original[kDeviceGetRasterStatusSlot]);
+        g_realDeviceSetDialogBoxMode =
+            reinterpret_cast<DeviceSetDialogBoxModeFn>(original[kDeviceSetDialogBoxModeSlot]);
+        g_realDeviceValidateDevice =
+            reinterpret_cast<DeviceValidateDeviceFn>(original[kDeviceValidateDeviceSlot]);
+        g_realDeviceProcessVertices =
+            reinterpret_cast<DeviceProcessVerticesFn>(original[kDeviceProcessVerticesSlot]);
+        g_realDeviceCreateQuery =
+            reinterpret_cast<DeviceCreateQueryFn>(original[kDeviceCreateQuerySlot]);
         g_realDeviceGetDeviceCaps =
             reinterpret_cast<DeviceGetDeviceCapsFn>(original[kDeviceGetDeviceCapsSlot]);
         g_realDeviceGetDisplayMode =
@@ -5713,6 +5934,26 @@ namespace
         }
         if (g_drawTelemetryEnabled)
         {
+            hooked[kDeviceEvictManagedResourcesSlot] =
+                reinterpret_cast<void*>(HookDeviceEvictManagedResources);
+            hooked[kDeviceGetDirect3DSlot] =
+                reinterpret_cast<void*>(HookDeviceGetDirect3D);
+            hooked[kDeviceGetCreationParametersSlot] =
+                reinterpret_cast<void*>(HookDeviceGetCreationParameters);
+            hooked[kDeviceCreateAdditionalSwapChainSlot] =
+                reinterpret_cast<void*>(HookDeviceCreateAdditionalSwapChain);
+            hooked[kDeviceGetSwapChainSlot] =
+                reinterpret_cast<void*>(HookDeviceGetSwapChain);
+            hooked[kDeviceGetRasterStatusSlot] =
+                reinterpret_cast<void*>(HookDeviceGetRasterStatus);
+            hooked[kDeviceSetDialogBoxModeSlot] =
+                reinterpret_cast<void*>(HookDeviceSetDialogBoxMode);
+            hooked[kDeviceValidateDeviceSlot] =
+                reinterpret_cast<void*>(HookDeviceValidateDevice);
+            hooked[kDeviceProcessVerticesSlot] =
+                reinterpret_cast<void*>(HookDeviceProcessVertices);
+            hooked[kDeviceCreateQuerySlot] =
+                reinterpret_cast<void*>(HookDeviceCreateQuery);
             hooked[kDeviceTestCooperativeLevelSlot] =
                 reinterpret_cast<void*>(HookDeviceTestCooperativeLevel);
             hooked[kDeviceGetDisplayModeSlot] =
