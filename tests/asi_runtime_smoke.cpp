@@ -44,6 +44,26 @@ namespace
     volatile LONG g_fakeCreateStateBlockCalls = 0;
     volatile LONG g_fakeEndStateBlockCalls = 0;
     volatile LONG g_fakeGetRenderStateCalls = 0;
+    enum FakeReadbackIndex
+    {
+        kFakeReadbackGetRenderState = 0,
+        kFakeReadbackGetFVF,
+        kFakeReadbackGetIndices,
+        kFakeReadbackGetStreamSource,
+        kFakeReadbackGetStreamSourceFreq,
+        kFakeReadbackGetVertexDeclaration,
+        kFakeReadbackGetVertexShader,
+        kFakeReadbackGetPixelShader,
+        kFakeReadbackGetVertexShaderConstantF,
+        kFakeReadbackGetVertexShaderConstantI,
+        kFakeReadbackGetVertexShaderConstantB,
+        kFakeReadbackGetPixelShaderConstantF,
+        kFakeReadbackGetPixelShaderConstantI,
+        kFakeReadbackGetPixelShaderConstantB,
+        kFakeReadbackCount
+    };
+    volatile LONG g_fakeReadbackFailureMask = 0;
+    volatile LONG g_fakeReadbackCalls[kFakeReadbackCount] = {};
     volatile LONG g_fakeSetViewportCalls = 0;
     volatile LONG g_fakeBeginSceneCalls = 0;
     volatile LONG g_fakeEndSceneCalls = 0;
@@ -931,11 +951,152 @@ namespace
     HRESULT WINAPI FakeDeviceGetRenderState(
         IDirect3DDevice9*, D3DRENDERSTATETYPE, DWORD* value)
     {
-        if (!value)
-            return D3DERR_INVALIDCALL;
         InterlockedIncrement(&g_fakeGetRenderStateCalls);
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetRenderState);
+        if (FAILED(hr) || !value)
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
         *value = 0;
-        return D3D_OK;
+        return hr;
+    }
+
+    HRESULT FakeReadbackResult(FakeReadbackIndex index)
+    {
+        InterlockedIncrement(&g_fakeReadbackCalls[index]);
+        const LONG mask = InterlockedCompareExchange(&g_fakeReadbackFailureMask, 0, 0);
+        return (mask & (1L << index)) ? D3DERR_INVALIDCALL : D3D_OK;
+    }
+
+    HRESULT WINAPI FakeDeviceGetFVF(IDirect3DDevice9*, DWORD* fvf)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetFVF);
+        if (FAILED(hr) || !fvf)
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        *fvf = D3DFVF_XYZ;
+        return hr;
+    }
+
+    HRESULT WINAPI FakeDeviceGetIndices(IDirect3DDevice9*, IDirect3DIndexBuffer9** indices)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetIndices);
+        if (FAILED(hr) || !indices)
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        *indices = reinterpret_cast<IDirect3DIndexBuffer9*>(&g_fakeIndexBuffer);
+        return hr;
+    }
+
+    HRESULT WINAPI FakeDeviceGetStreamSource(
+        IDirect3DDevice9*, UINT, IDirect3DVertexBuffer9** data, UINT* offset, UINT* stride)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetStreamSource);
+        if (FAILED(hr) || !data || !offset || !stride)
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        *data = reinterpret_cast<IDirect3DVertexBuffer9*>(&g_fakeVertexBuffer);
+        *offset = 12;
+        *stride = 20;
+        return hr;
+    }
+
+    HRESULT WINAPI FakeDeviceGetStreamSourceFreq(IDirect3DDevice9*, UINT, UINT* setting)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetStreamSourceFreq);
+        if (FAILED(hr) || !setting)
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        *setting = 1;
+        return hr;
+    }
+
+    HRESULT WINAPI FakeDeviceGetVertexDeclaration(
+        IDirect3DDevice9*, IDirect3DVertexDeclaration9** declaration)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetVertexDeclaration);
+        if (FAILED(hr) || !declaration)
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        *declaration = reinterpret_cast<IDirect3DVertexDeclaration9*>(&g_fakeVertexDeclaration);
+        return hr;
+    }
+
+    HRESULT WINAPI FakeDeviceGetVertexShader(IDirect3DDevice9*, IDirect3DVertexShader9** shader)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetVertexShader);
+        if (FAILED(hr) || !shader)
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        *shader = reinterpret_cast<IDirect3DVertexShader9*>(&g_fakeVertexShader);
+        return hr;
+    }
+
+    HRESULT WINAPI FakeDeviceGetPixelShader(IDirect3DDevice9*, IDirect3DPixelShader9** shader)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetPixelShader);
+        if (FAILED(hr) || !shader)
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        *shader = reinterpret_cast<IDirect3DPixelShader9*>(&g_fakePixelShaderObjects[0]);
+        return hr;
+    }
+
+    HRESULT WINAPI FakeDeviceGetVertexShaderConstantF(
+        IDirect3DDevice9*, UINT, float* data, UINT count)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetVertexShaderConstantF);
+        if (FAILED(hr) || (!data && count))
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        for (UINT i = 0; i < count * 4; ++i)
+            data[i] = static_cast<float>(i + 1);
+        return hr;
+    }
+
+    HRESULT WINAPI FakeDeviceGetVertexShaderConstantI(
+        IDirect3DDevice9*, UINT, int* data, UINT count)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetVertexShaderConstantI);
+        if (FAILED(hr) || (!data && count))
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        for (UINT i = 0; i < count * 4; ++i)
+            data[i] = static_cast<int>(i + 1);
+        return hr;
+    }
+
+    HRESULT WINAPI FakeDeviceGetVertexShaderConstantB(
+        IDirect3DDevice9*, UINT, BOOL* data, UINT count)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetVertexShaderConstantB);
+        if (FAILED(hr) || (!data && count))
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        for (UINT i = 0; i < count; ++i)
+            data[i] = TRUE;
+        return hr;
+    }
+
+    HRESULT WINAPI FakeDeviceGetPixelShaderConstantF(
+        IDirect3DDevice9*, UINT, float* data, UINT count)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetPixelShaderConstantF);
+        if (FAILED(hr) || (!data && count))
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        for (UINT i = 0; i < count * 4; ++i)
+            data[i] = static_cast<float>(i + 11);
+        return hr;
+    }
+
+    HRESULT WINAPI FakeDeviceGetPixelShaderConstantI(
+        IDirect3DDevice9*, UINT, int* data, UINT count)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetPixelShaderConstantI);
+        if (FAILED(hr) || (!data && count))
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        for (UINT i = 0; i < count * 4; ++i)
+            data[i] = static_cast<int>(i + 11);
+        return hr;
+    }
+
+    HRESULT WINAPI FakeDeviceGetPixelShaderConstantB(
+        IDirect3DDevice9*, UINT, BOOL* data, UINT count)
+    {
+        const HRESULT hr = FakeReadbackResult(kFakeReadbackGetPixelShaderConstantB);
+        if (FAILED(hr) || (!data && count))
+            return FAILED(hr) ? hr : D3DERR_INVALIDCALL;
+        for (UINT i = 0; i < count; ++i)
+            data[i] = FALSE;
+        return hr;
     }
 
     HRESULT WINAPI FakeDeviceSetTextureStageState(
