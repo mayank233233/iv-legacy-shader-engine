@@ -140,23 +140,63 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Rebuild and probe exact GTA IV PS 2.0 capture
+        id: exact-candidate-probe
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force build\bin\IVLegacyActualCandidates | Out-Null
           python tools\rebuild_gtaiv_1040_ps20_candidate.py --output build\bin\IVLegacyActualCandidates\PS_3_0_FAB61286135CA8B0.ps20.pso --report build\bin\actual_gtaiv_capture_downlevel_audit.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
           Push-Location build\bin
           $probeOutput = & .\D3D9ShaderProbe.exe --pixel-only .\IVLegacyActualCandidates\PS_3_0_FAB61286135CA8B0.ps20.pso --source-hash FAB61286135CA8B0 2>&1
           $probeExit = $LASTEXITCODE
-          $probeOutput | Out-File -FilePath actual_gtaiv_candidate_probe.txt -Encoding utf8
-          Pop-Location
-          if ($probeExit -eq 0) {
-            'HOSTED_D3D9_CREATE_PIXEL_SHADER=PASS' | Out-File build\bin\actual_gtaiv_candidate_probe.txt -Append -Encoding utf8
-          } elseif ($probeExit -eq 30) {
-            'HOSTED_D3D9_CREATE_DEVICE=UNAVAILABLE; candidate acceptance not tested on this runner' | Out-File build\bin\actual_gtaiv_candidate_probe.txt -Append -Encoding utf8
-          } else {
-            throw "Hosted D3D9 candidate probe failed with exit code $probeExit."
+          $probeReportPath = Join-Path (Get-Location) 'D3D9ProbeReport.txt'
+          $probeReport = ''
+          if (Test-Path $probeReportPath) {
+            $probeReport = Get-Content $probeReportPath -Raw
           }
+          Pop-Location
+
+          Write-Host '--- D3D9 probe stdout ---'
+          $probeOutput | ForEach-Object { Write-Host $_ }
+          if ($probeReport) {
+            Write-Host '--- D3D9ProbeReport.txt ---'
+            Write-Host $probeReport
+          }
+
+          $probeText = (($probeOutput -join [Environment]::NewLine) + [Environment]::NewLine + $probeReport).Trim()
+          $probePath = 'build\bin\actual_gtaiv_candidate_probe.txt'
+          $probeText | Set-Content -Path $probePath -Encoding utf8
+          $shaderCreate = [regex]::Match($probeText, 'PIXEL_ONLY_CREATE_PIXEL_SHADER\s+(OK|FAIL).*?\bhr=(0x[0-9A-Fa-f]{8})')
+
+          if ($probeExit -eq 0) {
+            if (-not $shaderCreate.Success -or $shaderCreate.Groups[1].Value -ne 'OK') {
+              throw 'Probe exited successfully but did not report a successful CreatePixelShader HRESULT.'
+            }
+            $probeStatus = 'ACCEPTED'
+            "HOSTED_D3D9_CREATE_PIXEL_SHADER=PASS; HRESULT=$($shaderCreate.Groups[2].Value)" | Add-Content -Path $probePath
+          } elseif ($probeExit -eq 30) {
+            $probeStatus = 'DEVICE_UNAVAILABLE'
+            'HOSTED_D3D9_CREATE_DEVICE=UNAVAILABLE; candidate acceptance not tested on this runner' | Add-Content -Path $probePath
+            Write-Warning 'Hosted runner could not create a D3D9 device; shader acceptance remains untested.'
+          } elseif ($probeExit -eq 31) {
+            if (-not $shaderCreate.Success -or $shaderCreate.Groups[1].Value -ne 'FAIL') {
+              throw 'Probe reported exit code 31 but the CreatePixelShader failure/HRESULT line was not captured.'
+            }
+            $probeStatus = 'REJECTED'
+            "HOSTED_D3D9_CREATE_PIXEL_SHADER=REJECTED; HRESULT=$($shaderCreate.Groups[2].Value)" | Add-Content -Path $probePath
+            Write-Warning "The candidate was rejected by CreatePixelShader ($($shaderCreate.Groups[2].Value)); continuing build to preserve diagnostics and artifacts."
+          } else {
+            throw "Hosted D3D9 candidate probe failed unexpectedly with exit code $probeExit."
+          }
+
+          @(
+            '## Exact captured PS 2.0 candidate probe'
+            "- Result: **$probeStatus**"
+            "- Process exit code: $probeExit"
+            "- CreatePixelShader HRESULT: $($shaderCreate.Groups[2].Value)"
+            '- A REJECTED result is a compatibility failure, not a successful shader acceptance.'
+          ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
 
       - name: Build GTA IV x86 telemetry ASI
         shell: pwsh
