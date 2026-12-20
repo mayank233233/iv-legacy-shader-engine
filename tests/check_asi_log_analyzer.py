@@ -47,6 +47,7 @@ def main() -> None:
 [12:00:00.0051] D3D9_SCENE_CALL_ENTER seq=1 api=BeginScene caller=0x00C61000 caller_rva=0x00001000 thread=77
 [12:00:00.0052] D3D9_SCENE_CALL_RETURN seq=1 api=BeginScene hr=0x00000000
 [12:00:00.0053] D3D9_SCENE_CALL_ENTER seq=2 api=Clear rect_count=0 flags=0x00000001 color=0xFF081018 z=1.000000 stencil=0 caller=0x00C62000 caller_rva=0x00002000 thread=77
+[12:00:00.00535] D3D9_API_FAILURE failure_index=2 api=IDirect3DDevice9::EndScene caller=0x00C63000 caller_rva=0x00003000 thread=78 qpc_ticks=123456790 hr=0x8876086C first=0
 [12:00:00.0054] D3D9_API_FAILURE failure_index=1 api=IDirect3DDevice9::Clear caller=0x00C62000 caller_rva=0x00002000 thread=77 qpc_ticks=123456789 hr=0x8876086C first=1
 [12:00:00.0055] D3D9_API_FIRST_FAILURE api=IDirect3DDevice9::Clear caller=0x00C62000 caller_rva=0x00002000 thread=77 qpc_ticks=123456789 hr=0x8876086C
 [12:00:00.0056] D3D9_SCENE_CALL_RETURN seq=2 api=Clear hr=0x8876086C
@@ -66,7 +67,8 @@ def main() -> None:
     assert report["failed_draw_calls"] == 1
     assert report["present_failures"] == 1
     assert report["reset_failures"] == 1
-    assert report["d3d9_api_failure_count"] == 1
+    assert report["d3d9_api_failure_count"] == 2
+    assert [item["failure_index"] for item in report["d3d9_api_failures"]] == [1, 2]
     first_failure = report["d3d9_api_first_failure"]
     assert first_failure["api"] == "IDirect3DDevice9::Clear"
     assert first_failure["failure_index"] == 1
