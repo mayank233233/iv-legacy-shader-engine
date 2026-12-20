@@ -221,6 +221,26 @@ namespace
         if (file == INVALID_HANDLE_VALUE)
             return false;
 
+        // Read the newest bounded window. The expanded synthetic trace can
+        // exceed 32 KB; reading only from byte zero hid later failure records
+        // from HasText() and falsely reported missing wrapper telemetry.
+        LARGE_INTEGER fileSize = {};
+        if (!GetFileSizeEx(file, &fileSize))
+        {
+            CloseHandle(file);
+            return false;
+        }
+
+        LARGE_INTEGER start = {};
+        const LONGLONG windowBytes = static_cast<LONGLONG>(capacity - 1);
+        if (fileSize.QuadPart > windowBytes)
+            start.QuadPart = fileSize.QuadPart - windowBytes;
+        if (!SetFilePointerEx(file, start, NULL, FILE_BEGIN))
+        {
+            CloseHandle(file);
+            return false;
+        }
+
         DWORD read = 0;
         const BOOL ok = ReadFile(file, buffer, capacity - 1, &read, NULL);
         CloseHandle(file);
