@@ -105,6 +105,7 @@ namespace
     volatile LONG g_drawCallCount = 0;
     volatile LONG g_presentFrameIndex = 0;
     volatile LONG g_materialStateLogCount = 0;
+    DWORD g_materialStateLogMaxRecords = 4096;
     volatile LONG g_textureCreateLogCount = 0;
     volatile LONG g_bufferCreateLogCount = 0;
     volatile LONG g_redundantStateCacheEnabled = FALSE;
@@ -1958,6 +1959,8 @@ namespace
                 L"General", L"CaptureDrawTelemetry", L"0", g_iniPath);
             WritePrivateProfileStringW(
                 L"General", L"CaptureDrawMaxCalls", L"4096", g_iniPath);
+            WritePrivateProfileStringW(
+                L"General", L"CaptureMaterialStateMaxRecords", L"4096", g_iniPath);
             WritePrivateProfileStringW(
                 L"General", L"CaptureShaderConstants", L"0", g_iniPath);
             WritePrivateProfileStringW(
@@ -3823,7 +3826,7 @@ namespace
             }
         }
         if (g_drawTelemetryEnabled &&
-            InterlockedIncrement(&g_materialStateLogCount) <= 4096)
+            InterlockedIncrement(&g_materialStateLogCount) <= g_materialStateLogMaxRecords)
         {
             Log("SET_VERTEX_DECLARATION object=%p hr=0x%08lX cached=%u",
                 declaration, static_cast<unsigned long>(hr), skipped ? 1 : 0);
@@ -3879,7 +3882,7 @@ namespace
             }
         }
         if (g_drawTelemetryEnabled &&
-            InterlockedIncrement(&g_materialStateLogCount) <= 4096)
+            InterlockedIncrement(&g_materialStateLogCount) <= g_materialStateLogMaxRecords)
         {
             Log("SET_FVF value=0x%08lX hr=0x%08lX cached=%u",
                 static_cast<unsigned long>(fvf),
@@ -3946,7 +3949,7 @@ namespace
             }
         }
         if (g_drawTelemetryEnabled &&
-            InterlockedIncrement(&g_materialStateLogCount) <= 4096)
+            InterlockedIncrement(&g_materialStateLogCount) <= g_materialStateLogMaxRecords)
         {
             Log(
                 "SET_STREAM_SOURCE stream=%u buffer=%p offset=%u stride=%u hr=0x%08lX cached=%u",
@@ -4001,7 +4004,7 @@ namespace
                 InterlockedExchange(&g_streamFrequencies[stream], static_cast<LONG>(divider));
         }
         if (g_drawTelemetryEnabled &&
-            InterlockedIncrement(&g_materialStateLogCount) <= 4096)
+            InterlockedIncrement(&g_materialStateLogCount) <= g_materialStateLogMaxRecords)
         {
             Log("SET_STREAM_SOURCE_FREQ stream=%u divider=%u hr=0x%08lX cached=%u",
                 stream, divider, static_cast<unsigned long>(hr), skipped ? 1 : 0);
@@ -4053,7 +4056,7 @@ namespace
                 InterlockedExchangePointer(&g_currentIndexBuffer, indices);
         }
         if (g_drawTelemetryEnabled &&
-            InterlockedIncrement(&g_materialStateLogCount) <= 4096)
+            InterlockedIncrement(&g_materialStateLogCount) <= g_materialStateLogMaxRecords)
         {
             Log("SET_INDICES object=%p hr=0x%08lX cached=%u",
                 indices, static_cast<unsigned long>(hr), skipped ? 1 : 0);
@@ -4071,7 +4074,7 @@ namespace
         const DWORD stateIndex = static_cast<DWORD>(state);
 
         if (g_drawTelemetryEnabled &&
-            InterlockedIncrement(&g_materialStateLogCount) <= 4096)
+            InterlockedIncrement(&g_materialStateLogCount) <= g_materialStateLogMaxRecords)
         {
             Log(
                 "SET_RENDER_STATE state=%u value=%lu hr=0x%08lX cached=%u",
@@ -4095,7 +4098,7 @@ namespace
         const DWORD stateIndex = static_cast<DWORD>(state);
 
         if (g_drawTelemetryEnabled &&
-            InterlockedIncrement(&g_materialStateLogCount) <= 4096)
+            InterlockedIncrement(&g_materialStateLogCount) <= g_materialStateLogMaxRecords)
         {
             Log(
                 "SET_TEXTURE_STAGE_STATE stage=%lu state=%u value=%lu hr=0x%08lX cached=%u",
@@ -4266,7 +4269,7 @@ namespace
         }
 
         if (g_drawTelemetryEnabled &&
-            InterlockedIncrement(&g_materialStateLogCount) <= 4096)
+            InterlockedIncrement(&g_materialStateLogCount) <= g_materialStateLogMaxRecords)
         {
             Log(
                 "SET_TEXTURE stage=%lu object=%p hr=0x%08lX cached=%u",
@@ -4288,7 +4291,7 @@ namespace
         const DWORD stateIndex = static_cast<DWORD>(type);
 
         if (g_drawTelemetryEnabled &&
-            InterlockedIncrement(&g_materialStateLogCount) <= 4096)
+            InterlockedIncrement(&g_materialStateLogCount) <= g_materialStateLogMaxRecords)
         {
             Log(
                 "SET_SAMPLER_STATE sampler=%lu type=%u value=%lu hr=0x%08lX cached=%u",
@@ -5425,6 +5428,19 @@ namespace
                 L"General", L"CaptureDrawTelemetry", 0, g_iniPath) != 0;
         g_drawTelemetryMaxCalls = GetPrivateProfileIntW(
             L"General", L"CaptureDrawMaxCalls", 4096, g_iniPath);
+        g_materialStateLogMaxRecords = GetPrivateProfileIntW(
+            L"General", L"CaptureMaterialStateMaxRecords", 4096, g_iniPath);
+        if (g_materialStateLogMaxRecords == 0)
+            g_materialStateLogMaxRecords = 1;
+        if (g_materialStateLogMaxRecords > 4096)
+            g_materialStateLogMaxRecords = 4096;
+        if (g_pixelShader30CapabilityProbeEnabled && g_drawTelemetryEnabled)
+        {
+            Log(
+                "STARTUP_D3D_TRACE_ENABLED material_state_records=%lu draw_calls=%lu",
+                static_cast<unsigned long>(g_materialStateLogMaxRecords),
+                static_cast<unsigned long>(g_drawTelemetryMaxCalls));
+        }
         g_redundantStateCacheEnabled = GetPrivateProfileIntW(
             L"General", L"EnableRedundantStateCache", 0, g_iniPath) != 0;
         g_bindingCacheEnabled = GetPrivateProfileIntW(
