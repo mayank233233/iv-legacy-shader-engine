@@ -444,3 +444,47 @@ Run this exact PS 3.0 diagnostic profile on the actual GTA IV 1.0.4.0 installati
 If the game exits without any `D3D9_API_FAILURE`, that is useful evidence too: the failure may occur outside the hooked methods, in an unhooked COM interface, in code that does not return a failed HRESULT, or through a crash/termination path. Use a debugger to capture the actual exception or exit callsite rather than guessing.
 
 **Status:** the instrumented source and synthetic tests build and pass Windows x86 CI. No target-PC post-gate trace has been produced yet. No first failing GTA IV D3D9 operation, compatibility fix, successful scene render or GMA 3100 gameplay result is claimed.
+
+
+### Addendum to section 14 — query getters, analyzer output and self-observation guard (2026-12-20)
+
+Three additional state getters are now covered by the `CaptureDrawTelemetry=1` device hook set:
+
+| Method | Vtable slot | Record |
+|---|---:|---|
+| `GetRenderTarget` | 38 | `D3D9_DEVICE_QUERY` |
+| `GetDepthStencilSurface` | 40 | `D3D9_DEVICE_QUERY` |
+| `GetViewport` | 48 | `D3D9_DEVICE_QUERY` |
+
+Their output pointers are logged as pointers, not dereferenced by the wrapper. On a successful GetViewport call, the returned viewport dimensions/depth range are recorded. The HRESULT still passes through unchanged and failed results are also sent to the common failure tracer.
+
+#### Important instrumentation correction
+
+The first getter-hook smoke-test attempt exposed a false-positive source: immediately after hooking the new device, the ASI calls `CaptureCurrentSurfaceState` and `CaptureCurrentViewport` to seed its internal telemetry snapshots. Those helpers originally queried through the live device vtable, which now pointed at the new wrappers. The synthetic log showed the ASI's own initial `GetRenderTarget` / `GetDepthStencilSurface` calls (caller RVA `0xFFFFFFFF`) being recorded as if they were game callsites and claiming the first-failure marker. That would have made the diagnostic misleading.
+
+The correction changes the internal surface and viewport snapshot helpers to call the saved original COM function pointers directly. Game calls still enter through the hooked vtable; ASI-owned sampling bypasses the wrappers. A source guard now rejects regressions back to querying those helpers through the live hooked vtable. The corrected synthetic log shows the first *hook-observed* failure as the deliberate game-facing `Clear` test call at caller RVA `0x00002D72`, rather than the ASI's startup snapshot. This distinction is necessary for the later target-PC trace to be interpretable.
+
+#### Log analyzer additions
+
+`tools/analyze_asi_log.py` now parses the new records into structured JSON fields:
+
+- `d3d9_api_failure_count`, `d3d9_api_first_failure`, and `d3d9_api_failures`;
+- `d3d9_scene_call_events`;
+- `d3d9_resource_transfer_events`;
+- `d3d9_device_query_events`.
+
+Each failure record includes API, HRESULT, caller VA, caller RVA, thread, failure index and log-line number. Scene events pair enter/return records by sequence. Transfer and device-query records preserve their parsed arguments and HRESULT outcome. The analyzer's fixture test now covers a Clear failure, the first-failure marker, a failed render-target readback and a device-lost query. The existing JSON schema version remains backward-compatible with the prior fields; these are additive keys.
+
+#### Latest synthetic build evidence
+
+Windows x86 Actions run #50635741649 completed successfully on source commit `cd2e41a58e235ebfaa1507bff255fa886a439a9a`. Both the x86 build/runtime-smoke job and paired-shader vertex-audit job passed. The uploaded artifact ID is `17370485329`.
+
+Artifact contents checked directly:
+
+- `IVLegacy.log` SHA-256: `cbf06960631aeeeabc1bada9f03c6e711da4dbd538a38e69e9d5a4f829711ba8`
+- `IVLegacyASI.asi` SHA-256: `4223eb49d9897ccfa2dd3e2ba21796551f816a525707c71f409a7ac4e7959b37`
+- The generated `synthetic_draw_analysis.json` reports 7 failed-HRESULT events, 6 scene enter/return records, 7 resource-transfer records, and the device-query records. Its first failure is the deliberately injected `Clear` result `0x8876086C`; later injected results include `GetRenderTargetData`, `TestCooperativeLevel`, `GetRenderTarget`, `GetDepthStencilSurface`, and the existing state-block negative cases.
+
+These log records are produced by fake D3D9 methods in a synthetic test process. Their HRESULTs, caller addresses and RVAs are not observations from GTA IV or an Intel GMA driver. The caller RVAs in this synthetic run resolve against the smoke-test host, not the game's `GTAIV.exe`.
+
+**Current research status:** the post-gate failure telemetry, source guards, parser, and synthetic runtime tests pass Windows x86 CI. The target-PC PS 3.0 probe has not yet generated a continuous post-gate log. The only valid next diagnosis is based on that real trace; no GTA IV runtime failure after the gate, fix, scene render, compatibility or FPS result is established.
