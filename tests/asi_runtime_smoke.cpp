@@ -1898,7 +1898,7 @@ int main()
         return Fail("SetRenderState vtable installation or entry/return telemetry was not observed");
     if (!HasText("SET_RENDER_STATE") ||
         !HasText("SET_TEXTURE_STAGE_STATE") ||
-        !HasText("render_state_count=2") ||
+        !HasText("render_state_count=3") ||
         !HasText("texture_stage_count=2"))
         return Fail("D3D9 render-state or texture-stage snapshot hooks were not observed");
     if (!HasText("VERTEX_DECL_OBJECT_CREATED") ||
