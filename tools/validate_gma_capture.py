@@ -20,7 +20,7 @@ import audit_shader_pairs
 
 EXPECTED_VENDOR_ID = 0x8086
 EXPECTED_DEVICE_ID = 0x29C2
-EXPECTED_GTAIV_VERSION = "1.0.0.0"
+EXPECTED_GTAIV_VERSION = "1.0.4.0"
 
 
 def _has_marker(text: str, marker: str) -> bool:
@@ -261,7 +261,7 @@ def validate_capture(
         "blockers": blockers,
         "warnings": warnings,
         "interpretation": (
-            "Ready means a non-synthetic target capture from GTA IV 1.0.0.0 on the expected "
+            "Ready means a non-synthetic target capture from GTA IV 1.0.4.0 on the expected "
             "adapter, with successful D3D9 setup and draws correlated to captured VS and PS "
             "bytecode. It does not mean a pair is convertible, driver-accepted, visually "
             "equivalent, or safe to add to a runtime fallback map."
@@ -306,10 +306,10 @@ def _self_test() -> None:
         log_path = root / "IVLegacy.log"
         lines = [
             "IV LEGACY SHADER ENGINE instrumentation build starting",
-            r"EXECUTABLE path=C:\Games\GTAIV\GTAIV.exe PE=I386 file_version=1.0.0.0",
-            "TARGET_VERSION_GATE passed=1.0.0.0",
+            r"EXECUTABLE path=C:\Games\GTAIV\GTAIV.exe PE=I386 file_version=1.0.4.0",
+            "TARGET_VERSION_GATE passed=1.0.4.0",
             "D3D9_IAT_HOOK_INSTALLED original=00100000 replacement=00200000",
-            "BOOTSTRAP_COMPLETE target=GTAIV_1.0.0.0 telemetry=1",
+            "BOOTSTRAP_COMPLETE target=GTAIV_1.0.4.0 telemetry=1",
             "DIRECT3DCREATE9 sdk=32 result=00300000",
             "D3D9_INTERFACE_HOOK_INSTALLED interface=00300000",
             f"D3D9_ADAPTER adapter=0 vendor=0x8086 device=0x29C2 subsys=0x00000000 revision=0x00000001 driver_version=00000001:00000001 description={description} driver={driver}",
