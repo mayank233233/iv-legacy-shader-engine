@@ -14,6 +14,7 @@ from pathlib import Path
 
 PS2_VERSION = 0xFFFF0200
 OP_DCL = 31
+OP_COMMENT = 0xFFFE
 OP_END = 0xFFFF
 REG_INPUT = 1
 REG_TEXTURE = 3
@@ -51,6 +52,14 @@ def repair_ps20_input_dcl(data: bytes) -> tuple[bytes, int]:
             if any(words[cursor:]):
                 raise RepairError("non-zero DWORDs follow END")
             break
+        if opcode == OP_COMMENT:
+            comment_length = (token >> 16) & 0x7FFF
+            if comment_length > len(words) - cursor:
+                raise RepairError("COMMENT payload runs past end of bytecode")
+            output.append(token)
+            output.extend(words[cursor:cursor + comment_length])
+            cursor += comment_length
+            continue
         if count > len(words) - cursor:
             raise RepairError("instruction operands run past end of bytecode")
         operands = words[cursor:cursor + count]
@@ -102,6 +111,20 @@ def _self_test() -> None:
     sampler_bytes = struct.pack("<" + "I" * len(sampler), *sampler)
     unchanged, count = repair_ps20_input_dcl(sampler_bytes)
     assert count == 0 and unchanged == sampler_bytes
+
+    # COMMENT payloads are opaque DWORD data, not instructions. Preserve them
+    # verbatim, even when their contents resemble DCL instruction tokens.
+    payload = [(2 << 24) | OP_DCL, 0x8000000A, 0x900F0000]
+    comment = (len(payload) << 16) | OP_COMMENT
+    with_comment = [PS2_VERSION, comment, *payload,
+                    (2 << 24) | OP_DCL, 0x8000000A, 0x900F0000, OP_END]
+    comment_bytes = struct.pack("<" + "I" * len(with_comment), *with_comment)
+    comment_fixed, comment_count = repair_ps20_input_dcl(comment_bytes)
+    comment_words = list(struct.unpack("<" + "I" * (len(comment_fixed) // 4), comment_fixed))
+    assert comment_count == 1
+    assert comment_words[1] == comment and comment_words[2:5] == payload
+    assert comment_words[5] == (1 << 24) | OP_DCL
+    assert comment_words[6] == 0x900F0000
 
     # Already-lowered one-operand input DCL is idempotent.
     again, count = repair_ps20_input_dcl(fixed)
