@@ -618,6 +618,23 @@ expected_draw_test_markers = (
     "D3D9_API_FAILURE failure_index=1 api=IDirect3DDevice9::Clear",
     "D3D9_API_FIRST_FAILURE api=IDirect3DDevice9::Clear",
     "BeginScene/Clear/EndScene hooks did not forward exactly once and preserve HRESULTs",
+    "g_fakeDeviceVTable[30] = reinterpret_cast<void*>(FakeDeviceUpdateSurface)",
+    "g_fakeDeviceVTable[31] = reinterpret_cast<void*>(FakeDeviceUpdateTexture)",
+    "g_fakeDeviceVTable[32] = reinterpret_cast<void*>(FakeDeviceGetRenderTargetData)",
+    "g_fakeDeviceVTable[33] = reinterpret_cast<void*>(FakeDeviceGetFrontBufferData)",
+    "g_fakeDeviceVTable[34] = reinterpret_cast<void*>(FakeDeviceStretchRect)",
+    "g_fakeDeviceVTable[35] = reinterpret_cast<void*>(FakeDeviceColorFill)",
+    "g_fakeDeviceVTable[36] = reinterpret_cast<void*>(FakeDeviceCreateOffscreenPlainSurface)",
+    "device->UpdateSurface(",
+    "device->UpdateTexture(",
+    "device->GetRenderTargetData(",
+    "device->GetFrontBufferData(",
+    "device->StretchRect(",
+    "device->ColorFill(",
+    "device->CreateOffscreenPlainSurface(",
+    "D3D9_API_FAILURE failure_index=2 api=IDirect3DDevice9::GetRenderTargetData",
+    "surface transfer/readback hooks did not forward exactly once and preserve HRESULTs",
+    "surface-transfer trace omitted a method or its failed HRESULT",
 )
 for marker in expected_draw_test_markers:
     if marker not in smoke_source:
@@ -683,6 +700,10 @@ api_result_hooks = (
     "HookDeviceDrawIndexedPrimitive", "HookDeviceDrawPrimitiveUP",
     "HookDeviceDrawIndexedPrimitiveUP", "HookD3D9CreateDevice",
     "HookDeviceBeginScene", "HookDeviceEndScene", "HookDeviceClear",
+    "HookDeviceUpdateSurface", "HookDeviceUpdateTexture",
+    "HookDeviceGetRenderTargetData", "HookDeviceGetFrontBufferData",
+    "HookDeviceStretchRect", "HookDeviceColorFill",
+    "HookDeviceCreateOffscreenPlainSurface",
 )
 for hook_name in api_result_hooks:
     hook_start = source.find(f"HRESULT WINAPI {hook_name}(")
@@ -713,6 +734,21 @@ for marker in (
     "hooked[kDeviceClearSlot] = reinterpret_cast<void*>(HookDeviceClear)",
     "D3D9_SCENE_CALL_ENTER",
     "D3D9_SCENE_CALL_RETURN",
+    "kDeviceUpdateSurfaceSlot = 30",
+    "kDeviceUpdateTextureSlot = 31",
+    "kDeviceGetRenderTargetDataSlot = 32",
+    "kDeviceGetFrontBufferDataSlot = 33",
+    "kDeviceStretchRectSlot = 34",
+    "kDeviceColorFillSlot = 35",
+    "kDeviceCreateOffscreenPlainSurfaceSlot = 36",
+    "hooked[kDeviceUpdateSurfaceSlot] = reinterpret_cast<void*>(HookDeviceUpdateSurface)",
+    "hooked[kDeviceUpdateTextureSlot] = reinterpret_cast<void*>(HookDeviceUpdateTexture)",
+    "hooked[kDeviceGetRenderTargetDataSlot] = reinterpret_cast<void*>(HookDeviceGetRenderTargetData)",
+    "hooked[kDeviceGetFrontBufferDataSlot] = reinterpret_cast<void*>(HookDeviceGetFrontBufferData)",
+    "hooked[kDeviceStretchRectSlot] = reinterpret_cast<void*>(HookDeviceStretchRect)",
+    "hooked[kDeviceColorFillSlot] = reinterpret_cast<void*>(HookDeviceColorFill)",
+    "hooked[kDeviceCreateOffscreenPlainSurfaceSlot] =",
+    "D3D9_RESOURCE_TRANSFER",
 ):
     if marker not in source:
         fail(f"scene-call D3D9 instrumentation is missing {marker}")
