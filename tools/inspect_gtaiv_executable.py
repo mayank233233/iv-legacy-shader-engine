@@ -476,13 +476,15 @@ def _synthetic_delay_pe32(rva_based: bool = True) -> bytes:
     struct.pack_into(
         "<IIIIIIII", data, 0x300,
         1 if rva_based else 0,
-        field(0x1128), 0, field(0x1160), field(0x1140), 0, 0, 0
+        field(0x1148), 0, field(0x1160), field(0x1180), 0, 0, 0
     )
-    data[0x328:0x331] = b"d3d9.dll\0"
-    struct.pack_into("<II", data, 0x340, 0x1180, 0)
-    struct.pack_into("<II", data, 0x360, 0x1180, 0)
-    struct.pack_into("<H", data, 0x380, 0)
-    data[0x382:0x392] = b"Direct3DCreate9\0"
+    # Keep descriptor terminator at 0x320-0x33f clear; strings and thunk
+    # arrays live after it so they cannot make the terminator look non-null.
+    data[0x348:0x351] = b"d3d9.dll\\0"
+    struct.pack_into("<II", data, 0x360, 0x11A0, 0)  # IAT
+    struct.pack_into("<II", data, 0x380, 0x11A0, 0)  # INT
+    struct.pack_into("<H", data, 0x3A0, 0)
+    data[0x3A2:0x3B2] = b"Direct3DCreate9\\0"
     return bytes(data)
 
 
