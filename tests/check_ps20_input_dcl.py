@@ -55,6 +55,39 @@ def main():
     assert reg_type(candidate_words[5]) == REG_INPUT
     assert reg_number(candidate_words[5]) == 0
 
+    # D3D9 requires all DCL instructions to precede executable instructions.
+    # The previous audit gathered declarations out of order and incorrectly
+    # accepted this stream, then preserved the invalid ordering in its output.
+    late_dcl_source = pack(
+        PS3_VERSION,
+        (2 << 24) | 1, make_register(REG_COLOROUT, 0), make_source(REG_INPUT, 0),
+        (2 << 24) | OP_DCL, 0x8000000A, make_register(REG_INPUT, 0),
+        OP_END,
+    )
+    late_dcl_audit = audit_and_lower_ps3(late_dcl_source)
+    assert not late_dcl_audit["eligible"]
+    assert any(
+        "appears after the first executable instruction" in reason
+        for reason in late_dcl_audit["reasons"]
+    ), late_dcl_audit["reasons"]
+
+    # A DCL destination must be a marked D3D shader parameter token. Without
+    # bit 31 the register fields still decode, which previously let malformed
+    # declarations through the remapper.
+    unmarked_dest_source = pack(
+        PS3_VERSION,
+        (2 << 24) | OP_DCL, 0x8000000A,
+        make_register(REG_INPUT, 0) & 0x7FFFFFFF,
+        (2 << 24) | 1, make_register(REG_COLOROUT, 0), make_source(REG_INPUT, 0),
+        OP_END,
+    )
+    unmarked_dest_audit = audit_and_lower_ps3(unmarked_dest_source)
+    assert not unmarked_dest_audit["eligible"]
+    assert any(
+        "destination parameter is missing its marker bit" in reason
+        for reason in unmarked_dest_audit["reasons"]
+    ), unmarked_dest_audit["reasons"]
+
     # Exercise the real candidate-file emission path as well.
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
