@@ -36,9 +36,12 @@ namespace
     // CreateVertexShader = 91; CreatePixelShader = 106.
     enum D3D9DeviceVTableSlot
     {
+        kDeviceTestCooperativeLevelSlot = 3,
         kDeviceGetDeviceCapsSlot = 7,
+        kDeviceGetDisplayModeSlot = 8,
         kDeviceResetSlot = 16,
         kDevicePresentSlot = 17,
+        kDeviceGetBackBufferSlot = 18,
         kDeviceCreateRenderTargetSlot = 28,
         kDeviceCreateDepthStencilSurfaceSlot = 29,
         kDeviceUpdateSurfaceSlot = 30,
@@ -258,8 +261,13 @@ namespace
         IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD,
         D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
 
+    typedef HRESULT (WINAPI* DeviceTestCooperativeLevelFn)(IDirect3DDevice9*);
     typedef HRESULT (WINAPI* DeviceGetDeviceCapsFn)(
         IDirect3DDevice9*, D3DCAPS9*);
+    typedef HRESULT (WINAPI* DeviceGetDisplayModeFn)(
+        IDirect3DDevice9*, UINT, D3DDISPLAYMODE*);
+    typedef HRESULT (WINAPI* DeviceGetBackBufferFn)(
+        IDirect3DDevice9*, UINT, UINT, D3DBACKBUFFER_TYPE, IDirect3DSurface9**);
     typedef HRESULT (WINAPI* DeviceResetFn)(
         IDirect3DDevice9*, D3DPRESENT_PARAMETERS*);
     typedef HRESULT (WINAPI* DevicePresentFn)(
@@ -372,7 +380,10 @@ namespace
     D3D9GetDeviceCapsFn g_realD3D9GetDeviceCaps = NULL;
     D3D9CreateDeviceFn g_realD3D9CreateDevice = NULL;
 
+    DeviceTestCooperativeLevelFn g_realDeviceTestCooperativeLevel = NULL;
     DeviceGetDeviceCapsFn g_realDeviceGetDeviceCaps = NULL;
+    DeviceGetDisplayModeFn g_realDeviceGetDisplayMode = NULL;
+    DeviceGetBackBufferFn g_realDeviceGetBackBuffer = NULL;
     DeviceResetFn g_realDeviceReset = NULL;
     DevicePresentFn g_realDevicePresent = NULL;
     DeviceBeginSceneFn g_realDeviceBeginScene = NULL;
@@ -2478,6 +2489,72 @@ namespace
         return hr;
     }
 
+
+
+    HRESULT WINAPI HookDeviceTestCooperativeLevel(IDirect3DDevice9* self)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceTestCooperativeLevel
+            ? g_realDeviceTestCooperativeLevel(self)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=TestCooperativeLevel hr=0x%08lX",
+                sequence, static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure(
+            "IDirect3DDevice9::TestCooperativeLevel", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetDisplayMode(
+        IDirect3DDevice9* self,
+        UINT swapChain,
+        D3DDISPLAYMODE* mode)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceGetDisplayMode
+            ? g_realDeviceGetDisplayMode(self, swapChain, mode)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=GetDisplayMode swap_chain=%u "
+                "mode_out=%p hr=0x%08lX",
+                sequence, swapChain, mode, static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure(
+            "IDirect3DDevice9::GetDisplayMode", callerAddress, hr);
+        return hr;
+    }
+
+    HRESULT WINAPI HookDeviceGetBackBuffer(
+        IDirect3DDevice9* self,
+        UINT swapChain,
+        UINT backBuffer,
+        D3DBACKBUFFER_TYPE type,
+        IDirect3DSurface9** surface)
+    {
+        const void* callerAddress = _ReturnAddress();
+        const LONG sequence = InterlockedIncrement(&g_resourceTransferLogCount);
+        const HRESULT hr = g_realDeviceGetBackBuffer
+            ? g_realDeviceGetBackBuffer(self, swapChain, backBuffer, type, surface)
+            : D3DERR_INVALIDCALL;
+        if (g_drawTelemetryEnabled && sequence <= kResourceTransferTraceMaxRecords)
+        {
+            Log(
+                "D3D9_DEVICE_QUERY seq=%ld api=GetBackBuffer swap_chain=%u "
+                "back_buffer=%u type=%u surface_out=%p hr=0x%08lX",
+                sequence, swapChain, backBuffer, static_cast<unsigned>(type),
+                surface, static_cast<unsigned long>(hr));
+        }
+        TraceD3D9ApiFailure(
+            "IDirect3DDevice9::GetBackBuffer", callerAddress, hr);
+        return hr;
+    }
 
     HRESULT WINAPI HookDeviceBeginScene(IDirect3DDevice9* self)
     {
@@ -5374,10 +5451,16 @@ namespace
         CopyMemory(hooked, original, vtableBytes);
         Log("D3D9_DEVICE_VTABLE_COPIED bytes=%lu", static_cast<unsigned long>(vtableBytes));
 
+        g_realDeviceTestCooperativeLevel =
+            reinterpret_cast<DeviceTestCooperativeLevelFn>(original[kDeviceTestCooperativeLevelSlot]);
         g_realDeviceGetDeviceCaps =
             reinterpret_cast<DeviceGetDeviceCapsFn>(original[kDeviceGetDeviceCapsSlot]);
+        g_realDeviceGetDisplayMode =
+            reinterpret_cast<DeviceGetDisplayModeFn>(original[kDeviceGetDisplayModeSlot]);
         g_realDeviceReset = reinterpret_cast<DeviceResetFn>(original[kDeviceResetSlot]);
         g_realDevicePresent = reinterpret_cast<DevicePresentFn>(original[kDevicePresentSlot]);
+        g_realDeviceGetBackBuffer =
+            reinterpret_cast<DeviceGetBackBufferFn>(original[kDeviceGetBackBufferSlot]);
         g_realDeviceBeginScene =
             reinterpret_cast<DeviceBeginSceneFn>(original[kDeviceBeginSceneSlot]);
         g_realDeviceEndScene =
@@ -5520,6 +5603,12 @@ namespace
         }
         if (g_drawTelemetryEnabled)
         {
+            hooked[kDeviceTestCooperativeLevelSlot] =
+                reinterpret_cast<void*>(HookDeviceTestCooperativeLevel);
+            hooked[kDeviceGetDisplayModeSlot] =
+                reinterpret_cast<void*>(HookDeviceGetDisplayMode);
+            hooked[kDeviceGetBackBufferSlot] =
+                reinterpret_cast<void*>(HookDeviceGetBackBuffer);
             hooked[kDeviceBeginSceneSlot] = reinterpret_cast<void*>(HookDeviceBeginScene);
             hooked[kDeviceEndSceneSlot] = reinterpret_cast<void*>(HookDeviceEndScene);
             hooked[kDeviceClearSlot] = reinterpret_cast<void*>(HookDeviceClear);
