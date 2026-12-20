@@ -1168,6 +1168,13 @@ int main()
         deviceCaps.VertexShaderVersion != D3DVS_VERSION(3, 0) ||
         deviceCaps.PixelShaderVersion != D3DPS_VERSION(3, 0))
         return Fail("IDirect3DDevice9 did not retain the virtual SM3 capability profile");
+    if (!HasText("DEVICE_GET_DEVICE_CAPS_NATIVE hr=0x00000000") ||
+        !HasText("native_vs=0xFFFE0200 native_ps=0xFFFF0200") ||
+        !HasText("DEVICE_GET_DEVICE_CAPS_RETURNED hr=0x00000000") ||
+        !HasText("returned_vs=0xFFFE0300 returned_ps=0xFFFF0300") ||
+        !HasText("caller_rva=0x") ||
+        HasText("caller_rva=0xFFFFFFFF"))
+        return Fail("Device GetDeviceCaps did not record native caps, caller RVA and virtual return caps separately");
 
     HRESULT resetHr = device->Reset(&parameters);
     if (InterlockedCompareExchange(&g_fakeGetRenderTargetCount, 0, 0) < 8 ||
@@ -1765,8 +1772,9 @@ int main()
         !HasText("D3D9_DEVICE_HOOK_INSTALLED"))
         return Fail("IDirect3DDevice9 vtable hook was not installed");
 
-    if (!HasText("DEVICE_GET_DEVICE_CAPS"))
-        return Fail("IDirect3DDevice9::GetDeviceCaps hook was not observed");
+    if (!HasText("DEVICE_GET_DEVICE_CAPS_NATIVE") ||
+        !HasText("DEVICE_GET_DEVICE_CAPS_RETURNED"))
+        return Fail("IDirect3DDevice9::GetDeviceCaps native/returned telemetry was not observed");
     if (!HasText("request_hardware_vp=1") ||
         !HasText("D3D9_CREATE_DEVICE_SWVP_RETRY original_hr=") ||
         !HasText("D3D9_CREATE_DEVICE_SWVP_RETRY_RESULT hr=0x00000000"))
