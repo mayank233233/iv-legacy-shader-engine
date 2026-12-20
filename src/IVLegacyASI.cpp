@@ -2186,8 +2186,13 @@ namespace
         D3DDEVTYPE deviceType,
         D3DCAPS9* caps)
     {
+        const void* callerAddress = _ReturnAddress();
         if (!g_realD3D9GetDeviceCaps)
+        {
+            TraceD3D9ApiFailure(
+                "IDirect3D9::GetDeviceCaps", callerAddress, D3DERR_INVALIDCALL);
             return D3DERR_INVALIDCALL;
+        }
 
         const HRESULT hr =
             g_realD3D9GetDeviceCaps(self, adapter, deviceType, caps);
@@ -2250,6 +2255,7 @@ namespace
                 static_cast<unsigned long>(hr));
         }
 
+        TraceD3D9ApiFailure("IDirect3D9::GetDeviceCaps", callerAddress, hr);
         return hr;
     }
 
@@ -2259,8 +2265,13 @@ namespace
         DWORD flags,
         D3DADAPTER_IDENTIFIER9* identifier)
     {
+        const void* callerAddress = _ReturnAddress();
         if (!g_realD3D9GetAdapterIdentifier)
+        {
+            TraceD3D9ApiFailure(
+                "IDirect3D9::GetAdapterIdentifier", callerAddress, D3DERR_INVALIDCALL);
             return D3DERR_INVALIDCALL;
+        }
 
         const HRESULT hr =
             g_realD3D9GetAdapterIdentifier(self, adapter, flags, identifier);
@@ -2287,6 +2298,7 @@ namespace
                 "D3D9_ADAPTER_IDENTIFIER_FAILED adapter=%u hr=0x%08lX",
                 adapter, static_cast<unsigned long>(hr));
         }
+        TraceD3D9ApiFailure("IDirect3D9::GetAdapterIdentifier", callerAddress, hr);
         return hr;
     }
 
@@ -2295,6 +2307,7 @@ namespace
         UINT adapter,
         D3DDISPLAYMODE* mode)
     {
+        const void* callerAddress = _ReturnAddress();
         const HRESULT hr = g_realD3D9GetAdapterDisplayMode
             ? g_realD3D9GetAdapterDisplayMode(self, adapter, mode)
             : D3DERR_INVALIDCALL;
@@ -2320,6 +2333,7 @@ namespace
             Log("D3D9_GET_ADAPTER_DISPLAY_MODE_NULL_OUTPUT adapter=%u hr=0x%08lX",
                 adapter, static_cast<unsigned long>(hr));
         }
+        TraceD3D9ApiFailure("IDirect3D9::GetAdapterDisplayMode", callerAddress, hr);
         return hr;
     }
 
