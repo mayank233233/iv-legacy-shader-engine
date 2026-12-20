@@ -647,3 +647,52 @@ Do not add every remaining method blindly. The strongest candidates for a target
 This inventory covers only the `IDirect3DDevice9` methods listed by Microsoft Learn. It does not claim coverage of methods on `IDirect3D9`, `IDirect3DSwapChain9`, shader/resource/state-block/query COM interfaces, or other interfaces returned by the device.
 
 Reference: Microsoft Learn, [IDirect3DDevice9 interface](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nn-d3d9-idirect3ddevice9). The current ASI source audit found 76 unique installed device wrappers at branch HEAD `789751b582bbe10fd3dc2efc5d82d5c4d55cc452`; this is a source inventory, not proof that GTA IV calls those methods on the target machine.
+
+
+### Addendum — state/shader readback diagnostics (2026-12-20)
+
+#### New method coverage
+
+A second targeted wave adds 14 HRESULT-returning readback wrappers to the opt-in draw-telemetry installation block:
+
+| Method | Device vtable slot |
+|---|---:|
+| `GetRenderState` | 58 |
+| `GetVertexDeclaration` | 88 |
+| `GetFVF` | 90 |
+| `GetVertexShader` | 93 |
+| `GetVertexShaderConstantF` | 95 |
+| `GetVertexShaderConstantI` | 97 |
+| `GetVertexShaderConstantB` | 99 |
+| `GetStreamSource` | 101 |
+| `GetStreamSourceFreq` | 103 |
+| `GetIndices` | 105 |
+| `GetPixelShader` | 108 |
+| `GetPixelShaderConstantF` | 110 |
+| `GetPixelShaderConstantI` | 112 |
+| `GetPixelShaderConstantB` | 114 |
+
+The wrappers save and call the original COM methods, preserve output arguments and HRESULTs, and feed failures into the shared `D3D9_API_FAILURE` tracer. They emit bounded `D3D9_STATE_READBACK` records (maximum 256 events) containing the queried state/register range and output pointer/value metadata. Constant getter records deliberately log only the start register, count and output pointer; they do not dump constant contents or change them.
+
+The earlier 76-method source inventory is therefore superseded: the current source has 90 unique wrapped methods out of Microsoft's 116 listed `IDirect3DDevice9` methods. The remaining inventory is 19 unwrapped HRESULT methods and seven unwrapped non-HRESULT methods. This count is the unique method wrapper set, not raw installation-statement occurrences; several prior hooks are installed in conditional blocks.
+
+#### Synthetic runtime results
+
+The fake D3D9 device now provides all 14 readback methods. The smoke test first verifies successful output values and object pointers, then injects `D3DERR_INVALIDCALL` into each method and checks the returned HRESULT and matching failure record.
+
+Windows x86 CI [run #50640218903](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/50640218903), commit `52739786668e06ef3d64dcb11906a5f7395281ce`, passed both the build/runtime-smoke job and the paired vertex audit. Its uploaded artifact is `17372275124`. I inspected its `IVLegacy.log` and `synthetic_draw_analysis.json`:
+- 31 total synthetic failed-HRESULT events are present, with monotonically assigned indices.
+- Indices 18–31 cover the 14 new readback failures in the table above.
+- The earlier scene and resource-transfer failures remain indices 10–17.
+- The first synthetic failure is still the deliberately injected `Clear` at index 1.
+- Successful readback operations emitted `D3D9_STATE_READBACK` records before the injected failures.
+
+The first build attempt that included the readback failures falsely reported missing failure records. The ASI had written them, but the smoke harness's `ReadLog()` read only the first 32 KB from the beginning of an increasingly large log. `ReadLog()` now seeks to and reads the newest bounded window. After this correction, all 14 readback failure assertions passed. This was a test-harness observation bug, not a missing ASI failure hook.
+
+#### Structured analyzer support
+
+`tools/analyze_asi_log.py` now parses `D3D9_STATE_READBACK` lines into `d3d9_state_readback_events`, preserving sequence, API name, raw query arguments/output metadata, HRESULT, success state and source log line. `tests/check_asi_log_analyzer.py` includes success and failure fixtures for `GetFVF` and `GetPixelShaderConstantF`. The corresponding analyzer CI is pending on the latest test commit at the time this note was written.
+
+#### Scope caveat
+
+These are source wrappers and synthetic fake-driver tests. They do not show that GTA IV 1.0.4.0 calls any of these getter methods on the physical GMA 3100. The first failure remains the first among the installed, enabled hooks, not a guarantee about all D3D9 interfaces. The target-PC run and its actual post-capability call path remain required before making compatibility claims.
