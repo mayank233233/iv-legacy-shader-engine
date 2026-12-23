@@ -243,7 +243,7 @@ def lower_depth_preserving(source_hash: str, data: bytes) -> tuple[bytes, str]:
     return struct.pack("<%dI" % len(out), *out), "faithful_depth_output"
 
 
-def find_approx_decldef find_approx_decl(instructions: list[Instruction], usage: int, usage_index: int = 0) -> Instruction:
+def find_approx_decl(instructions: list[Instruction], usage: int, usage_index: int = 0) -> Instruction:
     matches = []
     for inst in instructions:
         if inst.opcode != OP_DCL or len(inst.operands) != 2:
@@ -287,7 +287,7 @@ def lower_approx(source_hash: str, data: bytes) -> tuple[bytes, str]:
     return struct.pack("<%dI" % len(out), *out), recipe
 
 
-def validate_ps20def validate_ps20(data: bytes) -> None:
+def validate_ps20(data: bytes) -> None:
     _, instructions = parse_ps(data, PS20)
     allowed = {OP_DCL, OP_DEF, OP_MOV, OP_MUL, OP_TEXLD}
     arithmetic_slots = 0
@@ -385,7 +385,7 @@ def self_testdef self_test() -> None:
     print("self-test: PASS")
 
 
-def main()def main() -> int:
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("captures", nargs="?", type=Path, help="IVLegacyCaptures directory")
     parser.add_argument("--output-dir", type=Path, default=Path("IVLegacyFallbacks"))
