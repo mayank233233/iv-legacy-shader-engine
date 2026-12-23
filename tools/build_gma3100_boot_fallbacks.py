@@ -24,6 +24,9 @@ OP_MOV = 1
 OP_MUL = 5
 OP_DCL = 31
 OP_TEXLD = 66
+OP_DEF = 81
+D3DDECLUSAGE_TEXCOORD = 5
+D3DDECLUSAGE_COLOR = 10
 
 # Captured input hashes are part of the safety boundary. Do not silently apply
 # these recipes to a different shader merely because its instruction shape fits.
@@ -35,12 +38,14 @@ TEMP_OUTPUT = {
     "5DFF8BA3BC106E6E": (192, OP_TEXLD),
     "ADBA2772BB07E492": (204, OP_TEXLD),
 }
+DEPTH_PRESERVE = {
+    "E5B061EC6BC2B3AC": 248,
+}
 APPROX = {
     "067296A09097C74C": (636, "stipple_base_texture_tint"),
     "41E651FF2F5D948A": (4872, "single_pass_albedo_vertex_tint"),
-    "E5B061EC6BC2B3AC": (248, "preserve_colour_drop_custom_depth"),
 }
-EXPECTED = {**DIRECT, **{k: v[0] for k, v in TEMP_OUTPUT.items()}, **{k: v[0] for k, v in APPROX.items()}}
+EXPECTED = {**DIRECT, **DEPTH_PRESERVE, **{k: v[0] for k, v in TEMP_OUTPUT.items()}, **{k: v[0] for k, v in APPROX.items()}}
 
 
 def fnv1a64(data: bytes) -> str:
@@ -119,8 +124,78 @@ def output_color_dest(token: int) -> bool:
     return reg_type(token) == 8 and reg_num(token) == 0
 
 
+def replace_register(token: int, target_type: int, target_index: int) -> int:
+    """Change only register type/index, preserving masks, swizzles and modifiers."""
+    type_bits = ((target_type & 0x7) << 28) | ((target_type & 0x18) << 8)
+    return (token & ~(0x70001800 | 0x7FF)) | type_bits | (target_index & 0x7FF)
+
+
+def ps2_input_target(declaration: Instruction) -> tuple[int, int]:
+    if declaration.opcode != OP_DCL or len(declaration.operands) != 2:
+        raise ValueError("not a two-operand input declaration")
+    usage_token, destination = declaration.operands
+    if reg_type(destination) != 1:
+        raise ValueError("PS3 semantic declaration does not target generic input v#")
+    usage = usage_token & 0xF
+    usage_index = (usage_token >> 16) & 0xF
+    if usage == D3DDECLUSAGE_TEXCOORD:
+        if usage_index >= 8:
+            raise ValueError(f"TEXCOORD{usage_index} has no ps_2_0 t# register")
+        return 3, usage_index
+    if usage == D3DDECLUSAGE_COLOR:
+        if usage_index >= 2:
+            raise ValueError(f"COLOR{usage_index} has no ps_2_0 v# register")
+        return 1, usage_index
+    raise ValueError(f"unsupported ps_2_0 input semantic usage={usage} index={usage_index}")
+
+
+def rewrite_input_declarations(instructions: list[Instruction]) -> tuple[list[Instruction], dict[int, tuple[int, int]]]:
+    """Convert PS3 semantic v# inputs to PS2 v# colors and t# texcoords."""
+    mapping: dict[int, tuple[int, int]] = {}
+    rewritten: list[Instruction] = []
+    for inst in instructions:
+        if inst.opcode == OP_DCL and len(inst.operands) == 2 and reg_type(inst.operands[1]) == 1:
+            source_index = reg_num(inst.operands[1])
+            target = ps2_input_target(inst)
+            if source_index in mapping and mapping[source_index] != target:
+                raise ValueError(f"PS3 input v{source_index} has conflicting semantics")
+            mapping[source_index] = target
+            operands = list(inst.operands)
+            operands[1] = replace_register(operands[1], target[0], target[1])
+            rewritten.append(Instruction(inst.token, tuple(operands), inst.offset))
+        else:
+            rewritten.append(inst)
+
+    final: list[Instruction] = []
+    for inst in rewritten:
+        if inst.opcode in (OP_DCL, OP_DEF):
+            final.append(inst)
+            continue
+        if inst.opcode not in (OP_MOV, OP_MUL, OP_TEXLD):
+            final.append(inst)
+            continue
+        operands = list(inst.operands)
+        for index in range(1, len(operands)):
+            token = operands[index]
+            if reg_type(token) == 1:
+                source_index = reg_num(token)
+                if source_index not in mapping:
+                    raise ValueError(f"shader reads undeclared/unmapped PS3 input v{source_index}")
+                target_type, target_index = mapping[source_index]
+                operands[index] = replace_register(token, target_type, target_index)
+        final.append(Instruction(inst.token, tuple(operands), inst.offset))
+    return final, mapping
+
+
+def source_token_from_dcl(declaration: Instruction) -> int:
+    target_type, target_index = ps2_input_target(declaration)
+    destination = replace_register(declaration.operands[1], target_type, target_index)
+    return replace_register((destination & 0xFF00FFFF) | 0x00E40000, target_type, target_index)
+
+
 def lower_simple(source_hash: str, data: bytes, check_expected_size: bool = True) -> tuple[bytes, str]:
-    _, instructions = parse_ps(data, PS30)
+    _, original_instructions = parse_ps(data, PS30)
+    instructions, _ = rewrite_input_declarations(original_instructions)
     if source_hash in DIRECT:
         if len(instructions) != 2 or [x.opcode for x in instructions] != [OP_DCL, OP_MOV]:
             raise ValueError(f"{source_hash}: direct shader shape changed")
@@ -140,22 +215,36 @@ def lower_simple(source_hash: str, data: bytes, check_expected_size: bool = True
         raise ValueError(f"{source_hash}: expected exactly one {target_opcode} oC0 write")
     if len(outputs[0].operands) != 3:
         raise ValueError(f"{source_hash}: malformed output instruction")
-    # A full-precision r1 temp avoids PS2 output-destination restrictions.
     rewritten: list[Instruction] = []
     for inst in instructions:
         if inst is outputs[0]:
             operands = list(inst.operands)
-            operands[0] = 0x800F0001  # r1.xyzw, no destination modifier
+            operands[0] = 0x800F0001
             rewritten.append(Instruction(inst.token, tuple(operands), inst.offset))
         else:
             rewritten.append(inst)
-    # Move the completed temp into the sole PS2 colour output.
     rewritten.append(Instruction(0x02000001, (0x800F0800, 0x80E40001), -1))
     out = strip_comments_and_rebuild(rewritten, PS20)
     return struct.pack("<%dI" % len(out), *out), "faithful_output_rewrite"
 
 
-def find_approx_decl(instructions: list[Instruction], usage: int, usage_index: int = 0) -> Instruction:
+def lower_depth_preserving(source_hash: str, data: bytes) -> tuple[bytes, str]:
+    if len(data) != DEPTH_PRESERVE[source_hash]:
+        raise ValueError(f"{source_hash}: source size changed")
+    _, original_instructions = parse_ps(data, PS30)
+    instructions, _ = rewrite_input_declarations(original_instructions)
+    opcodes = [inst.opcode for inst in instructions]
+    if opcodes.count(OP_DEF) != 1 or opcodes.count(OP_TEXLD) != 1 or opcodes.count(OP_MOV) != 2:
+        raise ValueError(f"{source_hash}: unexpected depth shader instruction shape")
+    color_writes = [inst for inst in instructions if inst.opcode == OP_MOV and inst.operands and output_color_dest(inst.operands[0])]
+    depth_writes = [inst for inst in instructions if inst.opcode == OP_MOV and inst.operands and reg_type(inst.operands[0]) == 9]
+    if len(color_writes) != 1 or len(depth_writes) != 1:
+        raise ValueError(f"{source_hash}: expected one oC0 and one oDepth write")
+    out = strip_comments_and_rebuild(instructions, PS20)
+    return struct.pack("<%dI" % len(out), *out), "faithful_depth_output"
+
+
+def find_approx_decldef find_approx_decl(instructions: list[Instruction], usage: int, usage_index: int = 0) -> Instruction:
     matches = []
     for inst in instructions:
         if inst.opcode != OP_DCL or len(inst.operands) != 2:
@@ -182,68 +271,122 @@ def lower_approx(source_hash: str, data: bytes) -> tuple[bytes, str]:
     if len(data) != expected_size:
         raise ValueError(f"{source_hash}: source size changed")
 
-    if source_hash in ("067296A09097C74C", "41E651FF2F5D948A"):
-        # Keep original TEXCOORD0/COLOR0 semantics and s0. Sample the base
-        # material texture and tint it by vertex colour. This intentionally
-        # omits screen-space stipple / per-pixel light and shadow calculations.
-        texcoord = find_approx_decl(instructions, 5, 0)
-        colour = find_approx_decl(instructions, 10, 0)
-        sampler = find_sampler0_decl(instructions)
-        texcoord_reg = texcoord.operands[1]
-        colour_reg = colour.operands[1]
-        if reg_type(texcoord_reg) != 1 or reg_type(colour_reg) != 1:
-            raise ValueError(f"{source_hash}: expected interpolated TEXCOORD0 and COLOR0 inputs")
-        texcoord_src = (texcoord_reg & 0xFF00FFFF) | 0x00E40000
-        colour_src = (colour_reg & 0xFF00FFFF) | 0x00E40000
-        out = [PS20]
-        for inst in (texcoord, colour, sampler):
-            out.extend([inst.token, *inst.operands])
-        out.extend(encode_instruction(OP_TEXLD, [0x800F0000, texcoord_src, 0xA0E40800]))
-        out.extend(encode_instruction(OP_MUL, [0x800F0000, 0x80E40000, colour_src]))
-        out.extend(encode_instruction(OP_MOV, [0x800F0800, 0x80E40000]))
-        out.append(END)
-        return struct.pack("<%dI" % len(out), *out), recipe
-
-    # Retain the exact material-colour expression, drop only the custom
-    # sampled-depth write, and fall back to ordinary interpolated depth.
-    movs = [x for x in instructions if x.opcode == OP_MOV and x.operands and output_color_dest(x.operands[0])]
-    if len(movs) != 1 or len(movs[0].operands) != 2:
-        raise ValueError(f"{source_hash}: expected one colour MOV")
-    source = movs[0].operands[1]
-    if reg_type(source) != 2 or reg_num(source) != 0 or ((source >> 16) & 0xFF) != 0x14:
-        raise ValueError(f"{source_hash}: unexpected original c0 swizzle")
-    out = [PS20, *encode_instruction(OP_MOV, [0x800F0800, source]), END]
-    return struct.pack("<%dI" % len(out), *out), recipe
+    texcoord = find_approx_decl(instructions, D3DDECLUSAGE_TEXCOORD, 0)
+    colour = find_approx_decl(instructions, D3DDECLUSAGE_COLOR, 0)
+    sampler = find_sampler0_decl(instructions)
+    texcoord_dcl = Instruction(texcoord.token, (texcoord.operands[0], replace_register(texcoord.operands[1], 3, 0)), texcoord.offset)
+    colour_dcl = Instruction(colour.token, (colour.operands[0], replace_register(colour.operands[1], 1, 0)), colour.offset)
+    texcoord_src = source_token_from_dcl(texcoord)
+    colour_src = source_token_from_dcl(colour)
+    out = [PS20]
+    for inst in (texcoord_dcl, colour_dcl, sampler):
+        out.extend([inst.token, *inst.operands])
+    out.extend(encode_instruction(OP_TEXLD, [0x800F0000, texcoord_src, 0xA0E40800]))
+    out.extend(encode_instruction(OP_MUL, [0x800F0000, 0x80E40000, colour_src]))
+    out.extend(encode_instruction(OP_MOV, [0x800F0800, 0x80E40000]))
+    out.append(END)
+    return struct.pack("<%dI" % len(out), *out)
 
 
-def validate_ps20(data: bytes) -> None:
+def validate_ps20def validate_ps20(data: bytes) -> None:
     _, instructions = parse_ps(data, PS20)
-    allowed = {OP_DCL, OP_MOV, OP_MUL, OP_TEXLD}
+    allowed = {OP_DCL, OP_DEF, OP_MOV, OP_MUL, OP_TEXLD}
+    arithmetic_slots = 0
+    texture_slots = 0
+    declared_inputs: set[tuple[int, int]] = set()
+    declared_samplers: set[int] = set()
     for inst in instructions:
         if inst.opcode not in allowed:
             raise ValueError(f"generated shader contains unexpected opcode {inst.opcode}")
+        if inst.opcode == OP_DCL:
+            if len(inst.operands) != 2:
+                raise ValueError("malformed PS2 DCL")
+            usage_token, dcl_dest = inst.operands
+            dtype, index = reg_type(dcl_dest), reg_num(dcl_dest)
+            if dtype == 1:
+                usage, usage_index = usage_token & 0xF, (usage_token >> 16) & 0xF
+                if usage != D3DDECLUSAGE_COLOR or usage_index >= 2 or index != usage_index:
+                    raise ValueError("PS2 v# DCL must declare matching COLOR0/COLOR1 semantics")
+                declared_inputs.add((1, index))
+            elif dtype == 3:
+                usage, usage_index = usage_token & 0xF, (usage_token >> 16) & 0xF
+                if usage != D3DDECLUSAGE_TEXCOORD or usage_index >= 8 or index != usage_index:
+                    raise ValueError("PS2 t# DCL must declare matching TEXCOORDn semantics")
+                declared_inputs.add((3, index))
+            elif dtype == 10:
+                if index >= 16:
+                    raise ValueError("PS2 sampler register exceeds s0-s15")
+                declared_samplers.add(index)
+            else:
+                raise ValueError(f"unsupported PS2 DCL destination register type {dtype}")
+        elif inst.opcode == OP_DEF:
+            if len(inst.operands) != 5 or reg_type(inst.operands[0]) != 2 or reg_num(inst.operands[0]) >= 32:
+                raise ValueError("invalid PS2 DEF constant")
+        else:
+            if not inst.operands:
+                raise ValueError("instruction has no destination")
+            arithmetic_slots += inst.opcode != OP_TEXLD
+            texture_slots += inst.opcode == OP_TEXLD
+            dst = inst.operands[0]
+            dtype, dindex = reg_type(dst), reg_num(dst)
+            if dtype == 0 and dindex >= 12:
+                raise ValueError("PS2 temporary register exceeds native 12-temp capability")
+            if dtype == 8 and dindex != 0:
+                raise ValueError("only oC0 is supported by the target's single render target")
+            if dtype == 9 and dindex != 0:
+                raise ValueError("invalid PS2 depth output register")
+            if dtype not in (0, 8, 9):
+                raise ValueError(f"unsupported PS2 instruction destination register type {dtype}")
+            for source in inst.operands[1:]:
+                stype, sindex = reg_type(source), reg_num(source)
+                if stype == 0:
+                    if sindex >= 12:
+                        raise ValueError("PS2 source temporary exceeds native 12-temp capability")
+                elif stype == 1:
+                    if sindex >= 2 or (1, sindex) not in declared_inputs:
+                        raise ValueError("PS2 source v# is not declared by a COLOR semantic")
+                elif stype == 2:
+                    if sindex >= 32:
+                        raise ValueError("PS2 constant register exceeds c0-c31")
+                elif stype == 3:
+                    if sindex >= 8 or (3, sindex) not in declared_inputs:
+                        raise ValueError("PS2 source t# is not declared by a TEXCOORD semantic")
+                elif stype == 10:
+                    if sindex >= 16 or sindex not in declared_samplers:
+                        raise ValueError("PS2 sampler source is not declared")
+                else:
+                    raise ValueError(f"unsupported PS2 source register type {stype}")
+    if arithmetic_slots > 64 or texture_slots > 32:
+        raise ValueError(f"PS2 instruction slots exceeded: arithmetic={arithmetic_slots}, texture={texture_slots}")
     outputs = [i for i in instructions if i.operands and output_color_dest(i.operands[0])]
     if len(outputs) != 1:
         raise ValueError("generated pixel shader must write oC0 exactly once")
 
 
-def self_test() -> None:
+def self_testdef self_test() -> None:
     fake = [PS30]
-    fake.extend(encode_instruction(OP_DCL, [0x80000005, 0x90030000]))
-    fake.extend(encode_instruction(OP_DCL, [0x8000000A, 0x900F0001]))
+    fake.extend(encode_instruction(OP_DCL, [0x8000000A, 0x900F0000]))
+    fake.extend(encode_instruction(OP_DCL, [0x80000005, 0x90030001]))
     fake.extend(encode_instruction(OP_DCL, [0x90000000, 0xA00F0800]))
-    fake.extend(encode_instruction(OP_MUL, [0x800F0800, 0x80E40000, 0x90E40001]))
+    fake.extend(encode_instruction(OP_TEXLD, [0x800F0000, 0x90E40001, 0xA0E40800]))
+    fake.extend(encode_instruction(OP_MUL, [0x800F0800, 0x80E40000, 0x90E40000]))
     fake.append(END)
     lowered, _ = lower_simple(
         "256F90B33236BB2C",
         struct.pack("<%dI" % len(fake), *fake),
         check_expected_size=False,
     )
+    _, out_instructions = parse_ps(lowered, PS20)
+    dcls = [i for i in out_instructions if i.opcode == OP_DCL]
+    assert reg_type(dcls[0].operands[1]) == 1 and reg_num(dcls[0].operands[1]) == 0
+    assert reg_type(dcls[1].operands[1]) == 3 and reg_num(dcls[1].operands[1]) == 0
+    texld = next(i for i in out_instructions if i.opcode == OP_TEXLD)
+    assert reg_type(texld.operands[1]) == 3 and reg_num(texld.operands[1]) == 0
     validate_ps20(lowered)
     print("self-test: PASS")
 
 
-def main() -> int:
+def main()def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("captures", nargs="?", type=Path, help="IVLegacyCaptures directory")
     parser.add_argument("--output-dir", type=Path, default=Path("IVLegacyFallbacks"))
@@ -270,7 +413,9 @@ def main() -> int:
             errors.append(f"{source_hash}: capture verification failed (size={len(raw)}, fnv={actual_hash})")
             continue
         try:
-            if source_hash in DIRECT or source_hash in TEMP_OUTPUT:
+            if source_hash in DEPTH_PRESERVE:
+                lowered, classification = lower_depth_preserving(source_hash, raw)
+            elif source_hash in DIRECT or source_hash in TEMP_OUTPUT:
                 lowered, classification = lower_simple(source_hash, raw)
             else:
                 lowered, classification = lower_approx(source_hash, raw)
