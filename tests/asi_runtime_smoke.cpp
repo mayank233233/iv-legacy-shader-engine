@@ -1698,11 +1698,20 @@ int main()
         HasText("caller_rva=0xFFFFFFFF"))
         return Fail("Device GetDeviceCaps did not record native caps, caller RVA and virtual return caps separately");
 
+    const LONG startupCoopCallsBeforeFirstReset =
+        InterlockedCompareExchange(&g_fakeTestCooperativeLevelCalls, 0, 0);
+    const LONG startupViewportCallsBeforeFirstReset =
+        InterlockedCompareExchange(&g_fakeSetViewportCalls, 0, 0);
     HRESULT resetHr = device->Reset(&parameters);
     if (resetHr != D3D_OK ||
         InterlockedCompareExchange(&g_fakeDeviceResetCalls, 0, 0) != 0 ||
+        InterlockedCompareExchange(&g_fakeTestCooperativeLevelCalls, 0, 0) !=
+            startupCoopCallsBeforeFirstReset ||
+        InterlockedCompareExchange(&g_fakeSetViewportCalls, 0, 0) !=
+            startupViewportCallsBeforeFirstReset ||
+        !HasText("DEVICE_RESET_STARTUP_BYPASS_STATE_PRESERVED seq=1 ordinal=1") ||
         !HasText("DEVICE_RESET_STARTUP_BYPASS seq=1 ordinal=1"))
-        return Fail("first startup Reset was not bypassed while preserving the created windowed device");
+        return Fail("first startup Reset did not preserve device state without driver probes");
     if (InterlockedCompareExchange(&g_fakeGetRenderTargetCount, 0, 0) < 8 ||
         InterlockedCompareExchange(&g_fakeGetDepthStencilSurfaceCount, 0, 0) < 2)
         return Fail("surface inventory was not refreshed after successful Reset");
@@ -1889,7 +1898,7 @@ int main()
     viewport.MaxZ = 1.0f;
     const HRESULT setViewportHr = device->SetViewport(&viewport);
     if (FAILED(setViewportHr) ||
-        InterlockedCompareExchange(&g_fakeSetViewportCalls, 0, 0) != 2)
+        InterlockedCompareExchange(&g_fakeSetViewportCalls, 0, 0) != 1)
         return Fail("SetViewport slot 47 was not forwarded through the telemetry hook");
 
     const HRESULT setRenderTargetHr = device->SetRenderTarget(0, NULL);
@@ -2320,6 +2329,10 @@ int main()
     // reach the original D3D9 setter again.
     const LONG renderCallsBeforeReset =
         InterlockedCompareExchange(&g_fakeSetRenderStateCalls, 0, 0);
+    const LONG startupCoopCallsBeforeSecondReset =
+        InterlockedCompareExchange(&g_fakeTestCooperativeLevelCalls, 0, 0);
+    const LONG startupViewportCallsBeforeSecondReset =
+        InterlockedCompareExchange(&g_fakeSetViewportCalls, 0, 0);
     D3DPRESENT_PARAMETERS fullscreenStartupResetParameters = parameters;
     fullscreenStartupResetParameters.BackBufferWidth = 640;
     fullscreenStartupResetParameters.BackBufferHeight = 480;
@@ -2332,8 +2345,13 @@ int main()
         fullscreenStartupResetParameters.BackBufferHeight != 600 ||
         !fullscreenStartupResetParameters.Windowed ||
         InterlockedCompareExchange(&g_fakeDeviceResetCalls, 0, 0) != 0 ||
+        InterlockedCompareExchange(&g_fakeTestCooperativeLevelCalls, 0, 0) !=
+            startupCoopCallsBeforeSecondReset ||
+        InterlockedCompareExchange(&g_fakeSetViewportCalls, 0, 0) !=
+            startupViewportCallsBeforeSecondReset ||
+        !HasText("DEVICE_RESET_STARTUP_BYPASS_STATE_PRESERVED seq=2 ordinal=2") ||
         !HasText("DEVICE_RESET_STARTUP_BYPASS seq=2 ordinal=2"))
-        return Fail("second startup fullscreen Reset was not normalized to the existing 800x600 windowed device");
+        return Fail("second startup Reset mutated device state or called driver probes");
     const HRESULT resetStateHr = device->SetRenderState(D3DRS_ZENABLE, FALSE);
     if (FAILED(resetStateHr) ||
         InterlockedCompareExchange(&g_fakeSetRenderStateCalls, 0, 0) -
