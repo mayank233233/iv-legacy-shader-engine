@@ -228,7 +228,7 @@ namespace
             return false;
 
         // Read the newest bounded window. The expanded synthetic trace can
-        // exceed 32 KB; reading only from byte zero hid later failure records
+        // exceed small log buffers; retain a 128 KB tail so late assertions can still see capability records
         // from HasText() and falsely reported missing wrapper telemetry.
         LARGE_INTEGER fileSize = {};
         if (!GetFileSizeEx(file, &fileSize))
@@ -260,7 +260,7 @@ namespace
     bool WaitForLog(const char* marker, DWORD timeoutMs)
     {
         const DWORD start = GetTickCount();
-        char buffer[32768] = {};
+        char buffer[131072] = {};
 
         do
         {
@@ -274,7 +274,7 @@ namespace
 
     bool HasText(const char* marker)
     {
-        char buffer[32768] = {};
+        char buffer[131072] = {};
         if (!ReadLog(buffer, sizeof(buffer)))
             return false;
         return strstr(buffer, marker) != NULL;
@@ -297,7 +297,7 @@ namespace
             static_cast<unsigned long>(code), address);
         std::fflush(stderr);
 
-        char logBuffer[32768] = {};
+        char logBuffer[131072] = {};
         if (ReadLog(logBuffer, sizeof(logBuffer)))
         {
             std::fprintf(stderr, "SMOKE_LOG_DUMP_BEGIN\n%s\nSMOKE_LOG_DUMP_END\n",
@@ -310,7 +310,7 @@ namespace
     int Fail(const char* message)
     {
         std::fprintf(stderr, "FAIL: %s\n", message);
-        char buffer[32768] = {};
+        char buffer[131072] = {};
         if (ReadLog(buffer, sizeof(buffer)))
             std::fprintf(stderr, "%s\n", buffer);
         return 1;
