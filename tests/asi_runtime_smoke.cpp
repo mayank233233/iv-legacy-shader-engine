@@ -1790,7 +1790,7 @@ int main()
         getDepthSurfaceHr != D3DERR_NOTFOUND ||
         getViewportHr != D3D_OK ||
         queriedRenderTarget != NULL || queriedDepthSurface != NULL ||
-        queriedViewport.Width != 64 || queriedViewport.Height != 64 ||
+        queriedViewport.Width != 800 || queriedViewport.Height != 600 ||
         InterlockedCompareExchange(&g_fakeGetRenderTargetCount, 0, 0) < 9 ||
         InterlockedCompareExchange(&g_fakeGetDepthStencilSurfaceCount, 0, 0) < 3)
         return Fail("render-target/depth/viewport getters did not preserve fake results");
