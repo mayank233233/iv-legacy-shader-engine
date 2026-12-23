@@ -6974,16 +6974,11 @@ namespace
             if (g_sm2CompatibilityModeEnabled)
             {
                 g_telemetryEnabled = TRUE;
-                // Capture every shader during the diagnostic-only SM2 probe,
-                // but do not keep writing duplicate captures in an explicit
-                // hash-fallback playtest unless the user requests it in the INI.
-                if (!g_shaderFallbacksEnabled)
-                    g_captureShaderBytecode = TRUE;
+                g_captureShaderBytecode = TRUE;
                 Log(
                     "SM2_COMPATIBILITY_MODE_ENABLED virtual_caps=vs_3_0,ps_3_0 "
-                    "native_shader_hardware_unchanged=1 bytecode_capture=%u "
-                    "requires_strict_gtaiv_1_0_4_0=1",
-                    g_captureShaderBytecode ? 1U : 0U);
+                    "native_shader_hardware_unchanged=1 bytecode_capture=1 "
+                    "requires_strict_gtaiv_1_0_4_0=1");
             }
         }
         g_captureMaxFiles = GetPrivateProfileIntW(
