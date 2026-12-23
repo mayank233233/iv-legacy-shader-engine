@@ -3787,52 +3787,27 @@ namespace
             return FALSE;
         }
 
-        const HRESULT cooperativeHr = g_realDeviceTestCooperativeLevel
-            ? g_realDeviceTestCooperativeLevel(self)
-            : D3DERR_INVALIDCALL;
-        if (cooperativeHr != D3D_OK)
-        {
-            InterlockedExchange(&g_startupWindowedResetBypassCount, 2);
-            Log(
-                "DEVICE_RESET_STARTUP_BYPASS_REJECTED seq=%ld ordinal=%ld "
-                "reason=device_not_cooperative cooperative_hr=0x%08lX age_ms=%lu",
-                sequence, ordinal, static_cast<unsigned long>(cooperativeHr),
-                static_cast<unsigned long>(ageMs));
-            return FALSE;
-        }
-
-        D3DVIEWPORT9 resetViewport = {};
-        resetViewport.X = 0;
-        resetViewport.Y = 0;
-        resetViewport.Width = startupParameters.BackBufferWidth;
-        resetViewport.Height = startupParameters.BackBufferHeight;
-        resetViewport.MinZ = 0.0f;
-        resetViewport.MaxZ = 1.0f;
-        const HRESULT viewportHr = g_realDeviceSetViewport
-            ? g_realDeviceSetViewport(self, &resetViewport)
-            : D3DERR_INVALIDCALL;
-        if (FAILED(viewportHr))
-        {
-            InterlockedExchange(&g_startupWindowedResetBypassCount, 2);
-            Log(
-                "DEVICE_RESET_STARTUP_BYPASS_REJECTED seq=%ld ordinal=%ld "
-                "reason=default_viewport_restore_failed viewport_hr=0x%08lX",
-                sequence, ordinal, static_cast<unsigned long>(viewportHr));
-            return FALSE;
-        }
+        // The device was just created successfully, on this same thread, and
+        // the startup Reset is being virtualized rather than performed. Do not
+        // call driver entry points or mutate device state here: on the target
+        // Intel D3D9 driver either probe can fault, and a no-op Reset must keep
+        // the already initialized viewport and other state untouched.
+        Log(
+            "DEVICE_RESET_STARTUP_BYPASS_STATE_PRESERVED seq=%ld ordinal=%ld "
+            "cooperative_probe=skipped viewport_mutation=skipped "
+            "reason=fresh_device_no_reset_state_change",
+            sequence, ordinal);
 
         *parameters = startupParameters;
         if (bypassOrdinal)
             *bypassOrdinal = ordinal;
         Log(
             "DEVICE_RESET_STARTUP_BYPASS seq=%ld ordinal=%ld age_ms=%lu "
-            "cooperative_hr=0x%08lX viewport_hr=0x%08lX requested_width=%u requested_height=%u "
-            "requested_windowed=%u requested_refresh=%u effective_width=%u "
-            "effective_height=%u effective_windowed=%u effective_refresh=%u "
-            "device=%p thread=%lu policy=preserve_initial_windowed_device",
+            "requested_width=%u requested_height=%u requested_windowed=%u "
+            "requested_refresh=%u effective_width=%u effective_height=%u "
+            "effective_windowed=%u effective_refresh=%u device=%p thread=%lu "
+            "policy=preserve_initial_windowed_device state_mutation=none",
             sequence, ordinal, static_cast<unsigned long>(ageMs),
-            static_cast<unsigned long>(cooperativeHr),
-            static_cast<unsigned long>(viewportHr),
             requestedParameters.BackBufferWidth,
             requestedParameters.BackBufferHeight,
             requestedParameters.Windowed ? 1U : 0U,
