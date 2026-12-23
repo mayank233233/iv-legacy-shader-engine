@@ -2440,8 +2440,18 @@ int main()
         !HasText("D3D9_CREATE_DEVICE_SWVP_RETRY original_hr=") ||
         !HasText("D3D9_CREATE_DEVICE_SWVP_RETRY_RESULT hr=0x00000000"))
         return Fail("CreateDevice did not record the guarded hardware-to-software VP retry");
-    if (!HasText("DEVICE_RESET_REQUEST") || !HasText("DEVICE_RESET_RESULT"))
-        return Fail("IDirect3DDevice9::Reset hook was not observed");
+    if (!HasText("DEVICE_RESET_REQUEST seq=1") ||
+        !HasText("DEVICE_RESET_CALL_ENTER seq=1 real_available=1") ||
+        !HasText("DEVICE_RESET_RESULT seq=1 hr=0x00000000") ||
+        !HasText("elapsed_qpc_ticks="))
+        return Fail("IDirect3DDevice9::Reset entry/return timing telemetry was not observed");
+    if (!HasText("DEVICE_PRESENT_CALL_ENTER seq=1") ||
+        !HasText("DEVICE_PRESENT_CALL_RETURN seq=1 hr=0x00000000"))
+        return Fail("successful IDirect3DDevice9::Present entry/return telemetry was not observed");
+    if (!HasText("D3D9_RENDER_TRACE_HOOKS") ||
+        !HasText("reset=1 present=1 begin_scene=1 end_scene=1 clear=1") ||
+        !HasText("draw_primitive=1 draw_indexed=1 draw_primitive_up=1 draw_indexed_up=1"))
+        return Fail("Reset/Present/scene/draw vtable hooks were not all verified as installed");
     if (!HasText("CREATE_RENDER_TARGET") || !HasText("CREATE_DEPTH_STENCIL_SURFACE"))
         return Fail("Device render/depth surface creation hooks were not observed");
     if (!HasText("CREATE_VERTEX_SHADER") || !HasText("CREATE_PIXEL_SHADER"))
