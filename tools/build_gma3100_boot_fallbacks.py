@@ -159,9 +159,10 @@ def rewrite_input_declarations(instructions: list[Instruction]) -> tuple[list[In
             if source_index in mapping and mapping[source_index] != target:
                 raise ValueError(f"PS3 input v{source_index} has conflicting semantics")
             mapping[source_index] = target
-            operands = list(inst.operands)
-            operands[1] = replace_register(operands[1], target[0], target[1])
-            rewritten.append(Instruction(inst.token, tuple(operands), inst.offset))
+            destination = replace_register(inst.operands[1], target[0], target[1])
+            # ps_3_0 dcl_usage carries a semantic token plus v# destination.
+            # ps_2_0 dcl for v#/t# takes only the destination parameter.
+            rewritten.append(Instruction(0x01000000 | OP_DCL, (destination,), inst.offset))
         else:
             rewritten.append(inst)
 
@@ -273,8 +274,10 @@ def lower_approx(source_hash: str, data: bytes) -> tuple[bytes, str]:
     texcoord = find_approx_decl(instructions, D3DDECLUSAGE_TEXCOORD, 0)
     colour = find_approx_decl(instructions, D3DDECLUSAGE_COLOR, 0)
     sampler = find_sampler0_decl(instructions)
-    texcoord_dcl = Instruction(texcoord.token, (texcoord.operands[0], replace_register(texcoord.operands[1], 3, 0)), texcoord.offset)
-    colour_dcl = Instruction(colour.token, (colour.operands[0], replace_register(colour.operands[1], 1, 0)), colour.offset)
+    # ps_2_0 input declarations have one destination operand; D3DDECLUSAGE
+    # semantic tokens are specific to ps_3_0 dcl_usage and must not be copied.
+    texcoord_dcl = Instruction(0x01000000 | OP_DCL, (replace_register(texcoord.operands[1], 3, 0),), texcoord.offset)
+    colour_dcl = Instruction(0x01000000 | OP_DCL, (replace_register(colour.operands[1], 1, 0),), colour.offset)
     texcoord_src = source_token_from_dcl(texcoord)
     colour_src = source_token_from_dcl(colour)
     out = [PS20]
@@ -298,26 +301,37 @@ def validate_ps20(data: bytes) -> None:
         if inst.opcode not in allowed:
             raise ValueError(f"generated shader contains unexpected opcode {inst.opcode}")
         if inst.opcode == OP_DCL:
-            if len(inst.operands) != 2:
-                raise ValueError("malformed PS2 DCL")
-            usage_token, dcl_dest = inst.operands
-            dtype, index = reg_type(dcl_dest), reg_num(dcl_dest)
-            if dtype == 1:
-                usage, usage_index = usage_token & 0xF, (usage_token >> 16) & 0xF
-                if usage != D3DDECLUSAGE_COLOR or usage_index >= 2 or index != usage_index:
-                    raise ValueError("PS2 v# DCL must declare matching COLOR0/COLOR1 semantics")
-                declared_inputs.add((1, index))
-            elif dtype == 3:
-                usage, usage_index = usage_token & 0xF, (usage_token >> 16) & 0xF
-                if usage != D3DDECLUSAGE_TEXCOORD or usage_index >= 8 or index != usage_index:
-                    raise ValueError("PS2 t# DCL must declare matching TEXCOORDn semantics")
-                declared_inputs.add((3, index))
-            elif dtype == 10:
+            if len(inst.operands) == 1:
+                # Pixel-shader 2.0 input/texture DCL format: destination only.
+                dcl_dest = inst.operands[0]
+                dtype, index = reg_type(dcl_dest), reg_num(dcl_dest)
+                if dtype == 1:
+                    if index >= 2:
+                        raise ValueError("PS2 input color register exceeds v0-v1")
+                    declared_inputs.add((1, index))
+                elif dtype == 3:
+                    if index >= 8:
+                        raise ValueError("PS2 texture coordinate register exceeds t0-t7")
+                    declared_inputs.add((3, index))
+                else:
+                    raise ValueError(
+                        f"one-operand PS2 DCL has unsupported destination register type {dtype}")
+            elif len(inst.operands) == 2:
+                # Sampler DCL format: texture-type token, then sampler register.
+                sampler_type_token, dcl_dest = inst.operands
+                dtype, index = reg_type(dcl_dest), reg_num(dcl_dest)
+                sampler_type = (sampler_type_token >> 27) & 0xF
+                if dtype != 10:
+                    raise ValueError("two-operand PS2 DCL must declare a sampler")
+                if (sampler_type_token & 0x80000000) == 0 or (sampler_type_token & 0x07FFFFFF) != 0:
+                    raise ValueError("malformed PS2 sampler texture-type token")
+                if sampler_type != 2:
+                    raise ValueError("this fallback set only supports 2D sampler declarations")
                 if index >= 16:
                     raise ValueError("PS2 sampler register exceeds s0-s15")
                 declared_samplers.add(index)
             else:
-                raise ValueError(f"unsupported PS2 DCL destination register type {dtype}")
+                raise ValueError("malformed PS2 DCL operand count")
         elif inst.opcode == OP_DEF:
             if len(inst.operands) != 5 or reg_type(inst.operands[0]) != 2 or reg_num(inst.operands[0]) >= 32:
                 raise ValueError("invalid PS2 DEF constant")
@@ -377,8 +391,13 @@ def self_test() -> None:
     )
     _, out_instructions = parse_ps(lowered, PS20)
     dcls = [i for i in out_instructions if i.opcode == OP_DCL]
-    assert reg_type(dcls[0].operands[1]) == 1 and reg_num(dcls[0].operands[1]) == 0
-    assert reg_type(dcls[1].operands[1]) == 3 and reg_num(dcls[1].operands[1]) == 0
+    assert len(dcls[0].operands) == 1 and dcls[0].token == (0x01000000 | OP_DCL)
+    assert len(dcls[1].operands) == 1 and dcls[1].token == (0x01000000 | OP_DCL)
+    assert reg_type(dcls[0].operands[0]) == 1 and reg_num(dcls[0].operands[0]) == 0
+    assert reg_type(dcls[1].operands[0]) == 3 and reg_num(dcls[1].operands[0]) == 0
+    assert len(dcls[2].operands) == 2
+    assert ((dcls[2].operands[0] >> 27) & 0xF) == 2
+    assert reg_type(dcls[2].operands[1]) == 10
     texld = next(i for i in out_instructions if i.opcode == OP_TEXLD)
     assert reg_type(texld.operands[1]) == 3 and reg_num(texld.operands[1]) == 0
     validate_ps20(lowered)
