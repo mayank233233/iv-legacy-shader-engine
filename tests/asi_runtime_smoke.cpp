@@ -1249,6 +1249,18 @@ namespace
         if ((behaviorFlags & D3DCREATE_SOFTWARE_VERTEXPROCESSING) == 0)
             return D3DERR_INVALIDCALL;
         *device = reinterpret_cast<IDirect3DDevice9*>(&g_fakeDevice);
+        // IDirect3DDevice9::CreateDevice initializes the default viewport to
+        // the full backbuffer. Model that here so startup Reset preservation
+        // does not need to fake a redundant SetViewport call.
+        if (parameters)
+        {
+            g_fakeViewport.X = 0;
+            g_fakeViewport.Y = 0;
+            g_fakeViewport.Width = parameters->BackBufferWidth;
+            g_fakeViewport.Height = parameters->BackBufferHeight;
+            g_fakeViewport.MinZ = 0.0f;
+            g_fakeViewport.MaxZ = 1.0f;
+        }
         return D3D_OK;
     }
 
