@@ -33,6 +33,10 @@ namespace
     volatile LONG g_fakeHardwareTnlEnabled = TRUE;
     volatile LONG g_fakeCreateDeviceCalls = 0;
     volatile LONG g_fakeLastCreateDeviceFlags = 0;
+    volatile LONG g_fakeCreateDeviceWindowed[4] = {};
+    volatile LONG g_fakeCreateDeviceWidth[4] = {};
+    volatile LONG g_fakeCreateDeviceHeight[4] = {};
+    volatile LONG g_fakeCreateDeviceRefresh[4] = {};
     volatile LONG g_fakeVertexShaderCreateCount = 0;
     volatile LONG g_fakePixelShaderObjectCount = 0;
     volatile LONG g_fakeGetRenderTargetCount = 0;
@@ -1213,11 +1217,22 @@ namespace
         D3DDEVTYPE,
         HWND,
         DWORD behaviorFlags,
-        D3DPRESENT_PARAMETERS*,
+        D3DPRESENT_PARAMETERS* parameters,
         IDirect3DDevice9** device)
     {
-        InterlockedIncrement(&g_fakeCreateDeviceCalls);
+        const LONG callIndex = InterlockedIncrement(&g_fakeCreateDeviceCalls);
         InterlockedExchange(&g_fakeLastCreateDeviceFlags, static_cast<LONG>(behaviorFlags));
+        if (callIndex > 0 && callIndex <= 4 && parameters)
+        {
+            InterlockedExchange(&g_fakeCreateDeviceWindowed[callIndex - 1],
+                parameters->Windowed ? 1 : 0);
+            InterlockedExchange(&g_fakeCreateDeviceWidth[callIndex - 1],
+                static_cast<LONG>(parameters->BackBufferWidth));
+            InterlockedExchange(&g_fakeCreateDeviceHeight[callIndex - 1],
+                static_cast<LONG>(parameters->BackBufferHeight));
+            InterlockedExchange(&g_fakeCreateDeviceRefresh[callIndex - 1],
+                static_cast<LONG>(parameters->FullScreen_RefreshRateInHz));
+        }
         if (!device)
             return D3DERR_INVALIDCALL;
         if ((behaviorFlags & D3DCREATE_HARDWARE_VERTEXPROCESSING) != 0)
@@ -1457,6 +1472,12 @@ int main()
     WritePrivateProfileStringW(
         L"General", L"EnableSoftwareVertexProcessingRetry", L"1", iniPath);
     WritePrivateProfileStringW(
+        L"General", L"ForceWindowedCreateDevice", L"1", iniPath);
+    WritePrivateProfileStringW(
+        L"General", L"ForceWindowedCreateDeviceWidth", L"800", iniPath);
+    WritePrivateProfileStringW(
+        L"General", L"ForceWindowedCreateDeviceHeight", L"600", iniPath);
+    WritePrivateProfileStringW(
         L"General", L"EnableSM2CompatibilityMode", L"1", iniPath);
     WritePrivateProfileStringW(
         L"General", L"CaptureShaderBytecode", L"0", iniPath);
@@ -1603,12 +1624,14 @@ int main()
         D3DFMT_A8R8G8B8, D3DFMT_D24S8);
 
     D3DPRESENT_PARAMETERS parameters = {};
-    parameters.BackBufferWidth = 64;
-    parameters.BackBufferHeight = 64;
+    parameters.BackBufferWidth = 1440;
+    parameters.BackBufferHeight = 900;
     parameters.BackBufferFormat = D3DFMT_X8R8G8B8;
     parameters.BackBufferCount = 1;
     parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-    parameters.Windowed = TRUE;
+    parameters.Windowed = FALSE;
+    parameters.FullScreen_RefreshRateInHz = 60;
+    parameters.hDeviceWindow = GetDesktopWindow();
     parameters.EnableAutoDepthStencil = FALSE;
     parameters.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
 
@@ -1618,7 +1641,7 @@ int main()
     const HRESULT createDeviceHr = d3d->CreateDevice(
         0,
         D3DDEVTYPE_HAL,
-        NULL,
+        GetDesktopWindow(),
         D3DCREATE_HARDWARE_VERTEXPROCESSING,
         &parameters,
         &device);
@@ -1631,6 +1654,21 @@ int main()
         static_cast<DWORD>(InterlockedCompareExchange(&g_fakeLastCreateDeviceFlags, 0, 0)) !=
             D3DCREATE_SOFTWARE_VERTEXPROCESSING)
         return Fail("CreateDevice did not retry exactly once with software vertex processing");
+    for (LONG call = 0; call < 2; ++call)
+    {
+        if (InterlockedCompareExchange(&g_fakeCreateDeviceWindowed[call], 0, 0) != 1 ||
+            InterlockedCompareExchange(&g_fakeCreateDeviceWidth[call], 0, 0) != 800 ||
+            InterlockedCompareExchange(&g_fakeCreateDeviceHeight[call], 0, 0) != 600 ||
+            InterlockedCompareExchange(&g_fakeCreateDeviceRefresh[call], 0, 0) != 0)
+            return Fail("CreateDevice did not forward forced 800x600 windowed parameters on both calls");
+    }
+    if (!parameters.Windowed || parameters.BackBufferWidth != 800 ||
+        parameters.BackBufferHeight != 600 ||
+        parameters.FullScreen_RefreshRateInHz != 0)
+        return Fail("CreateDevice override did not update caller presentation parameters");
+    if (!HasText("D3D9_CREATE_DEVICE_WINDOWED_OVERRIDE applied=1") ||
+        !HasText("D3D9_CREATE_DEVICE_THREAD create_thread="))
+        return Fail("CreateDevice windowed override or thread audit was not logged");
     if (InterlockedCompareExchange(&g_fakeGetRenderTargetCount, 0, 0) < 4 ||
         InterlockedCompareExchange(&g_fakeGetDepthStencilSurfaceCount, 0, 0) < 1)
         return Fail("initial surface inventory did not call the typed D3D9 getter slots");
@@ -2443,8 +2481,10 @@ int main()
     if (!HasText("DEVICE_RESET_REQUEST seq=1") ||
         !HasText("DEVICE_RESET_CALL_ENTER seq=1 real_available=1") ||
         !HasText("DEVICE_RESET_RESULT seq=1 hr=0x00000000") ||
+        !HasText("window_thread_id=") ||
+        !HasText("same_window_thread=") ||
         !HasText("elapsed_qpc_ticks="))
-        return Fail("IDirect3DDevice9::Reset entry/return timing telemetry was not observed");
+        return Fail("IDirect3DDevice9::Reset entry/return and window-thread telemetry was not observed");
     if (!HasText("DEVICE_PRESENT_CALL_ENTER seq=1") ||
         !HasText("DEVICE_PRESENT_CALL_RETURN seq=1 hr=0x00000000"))
         return Fail("successful IDirect3DDevice9::Present entry/return telemetry was not observed");
