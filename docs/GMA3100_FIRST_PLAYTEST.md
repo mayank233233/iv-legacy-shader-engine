@@ -12,19 +12,27 @@ all other native device caps unchanged. The ASI then substitutes exact,
 known PS 3.0 source hashes with PS 2.0 bytecode.
 
 The generator recognizes only the nine PS captures in the December 23 target
-capture set:
+capture set. It also translates the PS 3.0 input semantics into the distinct
+PS 2.0 input registers: COLOR semantics become v# inputs and TEXCOORD semantics
+become t# coordinates. This remapping is necessary; changing only the shader
+version token is not a valid PS 3.0-to-PS 2.0 conversion.
 
 - One direct profile-token lowering.
 - Five output-register rewrites that route a single MUL/TEXLD through a temp
   register and then MOV to oC0.
-- Three single-pass approximations: StippleTexture retains the base texture
-  and vertex tint but omits screen-space stipple; the large lighting shader
-  retains base albedo and vertex tint but omits its expensive per-pixel light,
-  shadow and fog calculations; the depth-output shader retains its colour
-  expression and falls back to ordinary interpolated depth.
+- One depth-preserving lowering that keeps the DEF, texture sample, colour
+  output and oDepth write. Pixel shader 2.0 has an oDepth output register, so
+  this captured shader does not need its depth effect removed.
+- Two single-pass approximations: StippleTexture retains the base texture and
+  vertex tint but omits screen-space stipple; the large lighting shader keeps
+  base albedo and vertex tint but omits its expensive per-pixel lighting,
+  shadow and fog calculations.
 
-The three approximations are deliberately localized to their exact source
+The two approximations are deliberately localized to their exact source
 hashes. They are not global quality settings and do not modify game assets.
+All nine outputs are validated structurally against the target's 12-temp,
+64-arithmetic-slot and 32-texture-slot limits. That is not evidence that the
+Intel driver accepts them or that their appearance matches the original.
 
 ## Build on the target PC
 
