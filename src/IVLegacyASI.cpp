@@ -159,6 +159,8 @@ namespace
     volatile LONG g_d3d9ApiFailureCount = 0;
     volatile LONG g_sceneApiLogCount = 0;
     volatile LONG g_resetApiLogCount = 0;
+    volatile LONG g_resetInProgress = 0;
+    volatile LONG g_resetThreadId = 0;
     volatile LONG g_presentApiLogCount = 0;
     volatile LONG g_resourceTransferLogCount = 0;
     volatile LONG g_stateReadbackLogCount = 0;
@@ -282,6 +284,9 @@ namespace
     BOOL g_sm2CompatibilityModeEnabled = FALSE;
     BOOL g_pixelShader30CapabilityProbeEnabled = FALSE;
     BOOL g_softwareVertexProcessingRetryEnabled = FALSE;
+    BOOL g_forceWindowedCreateDeviceEnabled = FALSE;
+    DWORD g_forcedWindowedBackBufferWidth = 800;
+    DWORD g_forcedWindowedBackBufferHeight = 600;
     wchar_t g_shaderFallbackIniPath[MAX_PATH] = {};
     volatile LONG g_shaderFallbackAppliedCount = 0;
     volatile LONG g_shaderFallbackMissCount = 0;
@@ -2210,6 +2215,12 @@ namespace
             WritePrivateProfileStringW(
                 L"General", L"EnableSoftwareVertexProcessingRetry", L"0", g_iniPath);
             WritePrivateProfileStringW(
+                L"General", L"ForceWindowedCreateDevice", L"0", g_iniPath);
+            WritePrivateProfileStringW(
+                L"General", L"ForceWindowedCreateDeviceWidth", L"800", g_iniPath);
+            WritePrivateProfileStringW(
+                L"General", L"ForceWindowedCreateDeviceHeight", L"600", g_iniPath);
+            WritePrivateProfileStringW(
                 L"General", L"CaptureShaderBytecode", L"0", g_iniPath);
             WritePrivateProfileStringW(
                 L"General", L"CaptureDrawTelemetry", L"0", g_iniPath);
@@ -2329,8 +2340,27 @@ namespace
             return D3DERR_INVALIDCALL;
         }
 
+        const DWORD threadId = GetCurrentThreadId();
+        const BOOL duringReset =
+            InterlockedCompareExchange(&g_resetInProgress, 0, 0) != 0 &&
+            static_cast<DWORD>(InterlockedCompareExchange(&g_resetThreadId, 0, 0)) == threadId;
+        if (duringReset)
+        {
+            Log(
+                "D3D9_GET_DEVICE_CAPS_DURING_RESET_ENTER adapter=%u type=%u "
+                "thread=%lu caller=0x%08lX caller_rva=0x%08lX",
+                adapter, static_cast<unsigned>(deviceType),
+                static_cast<unsigned long>(threadId),
+                static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
+                static_cast<unsigned long>(GetMainExecutableRva(callerAddress)));
+        }
         const HRESULT hr =
             g_realD3D9GetDeviceCaps(self, adapter, deviceType, caps);
+        if (duringReset)
+            Log(
+                "D3D9_GET_DEVICE_CAPS_DURING_RESET_RETURN hr=0x%08lX thread=%lu",
+                static_cast<unsigned long>(hr),
+                static_cast<unsigned long>(threadId));
 
         // Record the driver's unmodified result first. The optional SM2
         // compatibility layer may change the caller-visible caps afterward.
@@ -2490,11 +2520,15 @@ namespace
         {
             Log(
                 "D3D9_CHECK_DEVICE_TYPE adapter=%u type=%u adapter_format=%u "
-                "backbuffer_format=%u windowed=%u hr=0x%08lX",
+                "backbuffer_format=%u windowed=%u thread=%lu reset_thread=%u hr=0x%08lX",
                 adapter, static_cast<unsigned>(deviceType),
                 static_cast<unsigned>(adapterFormat),
                 static_cast<unsigned>(backBufferFormat),
                 windowed ? 1 : 0,
+                static_cast<unsigned long>(GetCurrentThreadId()),
+                InterlockedCompareExchange(&g_resetInProgress, 0, 0) != 0 &&
+                    static_cast<DWORD>(InterlockedCompareExchange(&g_resetThreadId, 0, 0)) == GetCurrentThreadId()
+                    ? 1U : 0U,
                 static_cast<unsigned long>(hr));
         }
         return hr;
@@ -3620,18 +3654,28 @@ namespace
         const void* callerAddress = _ReturnAddress();
         const DWORD callerRva = GetMainExecutableRva(callerAddress);
         const DWORD threadId = GetCurrentThreadId();
+        DWORD resetWindowProcessId = 0;
+        const HWND resetWindow = parameters ? parameters->hDeviceWindow : NULL;
+        const DWORD resetWindowThreadId = IsWindow(resetWindow)
+            ? GetWindowThreadProcessId(resetWindow, &resetWindowProcessId)
+            : 0;
+        const BOOL sameWindowThread =
+            resetWindowThreadId != 0 && resetWindowThreadId == threadId;
         const LONG sequence = InterlockedIncrement(&g_resetApiLogCount);
         LARGE_INTEGER resetStart = {};
         const BOOL haveResetStart = QueryPerformanceCounter(&resetStart);
         const BOOL traceReset = sequence <= kResetApiTraceMaxRecords;
 
+        InterlockedExchange(&g_resetThreadId, static_cast<LONG>(threadId));
+        InterlockedExchange(&g_resetInProgress, 1);
         if (traceReset)
         {
             Log(
                 "DEVICE_RESET_REQUEST seq=%ld device=%p width=%u height=%u format=%u count=%u "
                 "multisample=%u multisample_quality=%lu swap_effect=%u windowed=%u "
                 "auto_depth=%u depth_format=%u flags=0x%08lX refresh=%u interval=0x%08lX "
-                "window=%p caller=0x%08lX caller_rva=0x%08lX thread=%lu",
+                "window=%p window_thread_id=%lu window_process_id=%lu same_window_thread=%u "
+                "caller=0x%08lX caller_rva=0x%08lX thread=%lu",
                 sequence, self,
                 parameters ? parameters->BackBufferWidth : 0,
                 parameters ? parameters->BackBufferHeight : 0,
@@ -3647,6 +3691,9 @@ namespace
                 parameters ? parameters->FullScreen_RefreshRateInHz : 0,
                 parameters ? static_cast<unsigned long>(parameters->PresentationInterval) : 0,
                 parameters ? parameters->hDeviceWindow : NULL,
+                static_cast<unsigned long>(resetWindowThreadId),
+                static_cast<unsigned long>(resetWindowProcessId),
+                sameWindowThread ? 1U : 0U,
                 static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
                 static_cast<unsigned long>(callerRva),
                 static_cast<unsigned long>(threadId));
@@ -3660,6 +3707,8 @@ namespace
         const HRESULT hr = g_realDeviceReset
             ? g_realDeviceReset(self, parameters)
             : D3DERR_INVALIDCALL;
+        InterlockedExchange(&g_resetInProgress, 0);
+        InterlockedExchange(&g_resetThreadId, 0);
 
         LARGE_INTEGER resetEnd = {};
         const BOOL haveResetEnd = QueryPerformanceCounter(&resetEnd);
@@ -6747,6 +6796,84 @@ namespace
         IDirect3DDevice9** device)
     {
         const void* callerAddress = _ReturnAddress();
+        const DWORD createThreadId = GetCurrentThreadId();
+        DWORD focusWindowProcessId = 0;
+        const DWORD focusWindowThreadId = IsWindow(focusWindow)
+            ? GetWindowThreadProcessId(focusWindow, &focusWindowProcessId)
+            : 0;
+
+        if (g_forceWindowedCreateDeviceEnabled &&
+            parameters &&
+            (behaviorFlags & D3DCREATE_ADAPTERGROUP_DEVICE) == 0)
+        {
+            HWND targetWindow = IsWindow(parameters->hDeviceWindow)
+                ? parameters->hDeviceWindow
+                : focusWindow;
+            if (IsWindow(targetWindow))
+            {
+                const DWORD oldWidth = parameters->BackBufferWidth;
+                const DWORD oldHeight = parameters->BackBufferHeight;
+                const BOOL oldWindowed = parameters->Windowed;
+                const UINT oldRefresh = parameters->FullScreen_RefreshRateInHz;
+                const HWND oldWindow = parameters->hDeviceWindow;
+                parameters->BackBufferWidth = g_forcedWindowedBackBufferWidth;
+                parameters->BackBufferHeight = g_forcedWindowedBackBufferHeight;
+                parameters->Windowed = TRUE;
+                parameters->FullScreen_RefreshRateInHz = 0;
+                parameters->hDeviceWindow = targetWindow;
+                const BOOL changed =
+                    oldWidth != parameters->BackBufferWidth ||
+                    oldHeight != parameters->BackBufferHeight ||
+                    oldWindowed != parameters->Windowed ||
+                    oldRefresh != parameters->FullScreen_RefreshRateInHz ||
+                    oldWindow != parameters->hDeviceWindow;
+                Log(
+                    "D3D9_CREATE_DEVICE_WINDOWED_OVERRIDE applied=%u "
+                    "old_width=%u old_height=%u old_windowed=%u old_refresh=%u old_window=%p "
+                    "new_width=%u new_height=%u new_windowed=1 new_refresh=0 new_window=%p "
+                    "focus_window=%p create_thread=%lu focus_window_thread=%lu",
+                    changed ? 1U : 0U,
+                    oldWidth, oldHeight, oldWindowed ? 1U : 0U,
+                    oldRefresh, oldWindow,
+                    parameters->BackBufferWidth, parameters->BackBufferHeight,
+                    parameters->hDeviceWindow, focusWindow,
+                    static_cast<unsigned long>(createThreadId),
+                    static_cast<unsigned long>(focusWindowThreadId));
+            }
+            else
+            {
+                Log(
+                    "D3D9_CREATE_DEVICE_WINDOWED_OVERRIDE_SKIPPED reason=no_valid_window "
+                    "focus_window=%p device_window=%p create_thread=%lu",
+                    focusWindow, parameters->hDeviceWindow,
+                    static_cast<unsigned long>(createThreadId));
+            }
+        }
+        else if (g_forceWindowedCreateDeviceEnabled && parameters &&
+                 (behaviorFlags & D3DCREATE_ADAPTERGROUP_DEVICE) != 0)
+        {
+            Log(
+                "D3D9_CREATE_DEVICE_WINDOWED_OVERRIDE_SKIPPED reason=adapter_group_device "
+                "flags=0x%08lX",
+                static_cast<unsigned long>(behaviorFlags));
+        }
+
+        const HWND effectiveDeviceWindow = parameters ? parameters->hDeviceWindow : NULL;
+        DWORD effectiveWindowProcessId = 0;
+        const DWORD effectiveWindowThreadId = IsWindow(effectiveDeviceWindow)
+            ? GetWindowThreadProcessId(effectiveDeviceWindow, &effectiveWindowProcessId)
+            : 0;
+        Log(
+            "D3D9_CREATE_DEVICE_THREAD create_thread=%lu focus_window=%p "
+            "focus_window_thread=%lu focus_window_pid=%lu device_window=%p "
+            "device_window_thread=%lu device_window_pid=%lu same_focus_window_thread=%u",
+            static_cast<unsigned long>(createThreadId), focusWindow,
+            static_cast<unsigned long>(focusWindowThreadId),
+            static_cast<unsigned long>(focusWindowProcessId), effectiveDeviceWindow,
+            static_cast<unsigned long>(effectiveWindowThreadId),
+            static_cast<unsigned long>(effectiveWindowProcessId),
+            focusWindowThreadId != 0 && focusWindowThreadId == createThreadId ? 1U : 0U);
+
         if ((g_bindingCacheEnabled || g_shaderConstantCacheEnabled) &&
             (behaviorFlags & D3DCREATE_MULTITHREADED) != 0)
         {
@@ -6759,6 +6886,7 @@ namespace
         Log(
             "D3D9_CREATE_DEVICE_REQUEST adapter=%u type=%u flags=0x%08lX "
             "width=%u height=%u backbuffer_format=%u windowed=%u "
+            "device_window=%p focus_window=%p thread=%lu "
             "request_hardware_vp=%u request_mixed_vp=%u request_software_vp=%u",
             adapter,
             static_cast<unsigned>(deviceType),
@@ -6767,6 +6895,9 @@ namespace
             parameters ? parameters->BackBufferHeight : 0,
             parameters ? static_cast<unsigned>(parameters->BackBufferFormat) : 0,
             parameters ? parameters->Windowed : 0,
+            parameters ? parameters->hDeviceWindow : NULL,
+            focusWindow,
+            static_cast<unsigned long>(createThreadId),
             (behaviorFlags & D3DCREATE_HARDWARE_VERTEXPROCESSING) ? 1 : 0,
             (behaviorFlags & D3DCREATE_MIXED_VERTEXPROCESSING) ? 1 : 0,
             (behaviorFlags & D3DCREATE_SOFTWARE_VERTEXPROCESSING) ? 1 : 0);
@@ -7257,6 +7388,26 @@ namespace
         if (g_softwareVertexProcessingRetryEnabled)
             Log("SOFTWARE_VERTEX_PROCESSING_RETRY_ENABLED default=off policy=hardware_request_rejected_no_hw_tnl_only");
 
+        g_forceWindowedCreateDeviceEnabled =
+            GetPrivateProfileIntW(
+                L"General", L"ForceWindowedCreateDevice", 0, g_iniPath) != 0;
+        g_forcedWindowedBackBufferWidth = GetPrivateProfileIntW(
+            L"General", L"ForceWindowedCreateDeviceWidth", 800, g_iniPath);
+        g_forcedWindowedBackBufferHeight = GetPrivateProfileIntW(
+            L"General", L"ForceWindowedCreateDeviceHeight", 600, g_iniPath);
+        if (g_forcedWindowedBackBufferWidth < 320 ||
+            g_forcedWindowedBackBufferWidth > 4096)
+            g_forcedWindowedBackBufferWidth = 800;
+        if (g_forcedWindowedBackBufferHeight < 240 ||
+            g_forcedWindowedBackBufferHeight > 2160)
+            g_forcedWindowedBackBufferHeight = 600;
+        if (g_forceWindowedCreateDeviceEnabled)
+            Log(
+                "FORCE_WINDOWED_CREATE_DEVICE_ENABLED width=%lu height=%lu "
+                "policy=valid_window_required adapter_group_skipped default=off",
+                static_cast<unsigned long>(g_forcedWindowedBackBufferWidth),
+                static_cast<unsigned long>(g_forcedWindowedBackBufferHeight));
+
         const BOOL strictVersion =
             GetPrivateProfileIntW(
                 L"General", L"StrictGTAIV1040", 1, g_iniPath) != 0;
@@ -7265,6 +7416,11 @@ namespace
         {
             g_softwareVertexProcessingRetryEnabled = FALSE;
             Log("SOFTWARE_VERTEX_PROCESSING_RETRY_DISABLED reason=strict_version_gate_disabled");
+        }
+        if (!strictVersion && g_forceWindowedCreateDeviceEnabled)
+        {
+            g_forceWindowedCreateDeviceEnabled = FALSE;
+            Log("FORCE_WINDOWED_CREATE_DEVICE_DISABLED reason=strict_version_gate_disabled");
         }
         if (!strictVersion && g_specularEnableBypassOnceEnabled)
         {
