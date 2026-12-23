@@ -3648,6 +3648,61 @@ namespace
         return hr;
     }
 
+    LONG WINAPI LogDeviceResetExceptionFilter(EXCEPTION_POINTERS* exceptionInfo)
+    {
+        if (!exceptionInfo || !exceptionInfo->ExceptionRecord)
+            return EXCEPTION_CONTINUE_SEARCH;
+
+        const EXCEPTION_RECORD* record = exceptionInfo->ExceptionRecord;
+        const ULONG_PTR accessType = record->NumberParameters >= 1
+            ? record->ExceptionInformation[0]
+            : static_cast<ULONG_PTR>(0xFFFFFFFFUL);
+        const ULONG_PTR attemptedAddress = record->NumberParameters >= 2
+            ? record->ExceptionInformation[1]
+            : 0;
+        const DWORD instructionAddress = exceptionInfo->ContextRecord
+            ? exceptionInfo->ContextRecord->Eip
+            : 0;
+
+        MEMORY_BASIC_INFORMATION instructionMemory = {};
+        const SIZE_T instructionQuery = record->ExceptionAddress
+            ? VirtualQuery(record->ExceptionAddress, &instructionMemory, sizeof(instructionMemory))
+            : 0;
+        char instructionModule[MAX_PATH] = {};
+        if (instructionQuery == sizeof(instructionMemory) && instructionMemory.AllocationBase)
+            GetModuleFileNameA(
+                static_cast<HMODULE>(instructionMemory.AllocationBase),
+                instructionModule,
+                static_cast<DWORD>(_countof(instructionModule)));
+
+        MEMORY_BASIC_INFORMATION faultMemory = {};
+        const SIZE_T faultQuery = attemptedAddress
+            ? VirtualQuery(reinterpret_cast<LPCVOID>(attemptedAddress), &faultMemory, sizeof(faultMemory))
+            : 0;
+
+        Log(
+            "DEVICE_RESET_EXCEPTION code=0x%08lX flags=0x%08lX exception_address=%p "
+            "access_type=%lu attempted_address=%p eip=0x%08lX instruction_module=%s "
+            "fault_query=%lu fault_region=%p fault_state=0x%08lX fault_protect=0x%08lX",
+            static_cast<unsigned long>(record->ExceptionCode),
+            static_cast<unsigned long>(record->ExceptionFlags),
+            record->ExceptionAddress,
+            static_cast<unsigned long>(accessType),
+            reinterpret_cast<PVOID>(attemptedAddress),
+            static_cast<unsigned long>(instructionAddress),
+            instructionModule,
+            static_cast<unsigned long>(faultQuery),
+            faultMemory.BaseAddress,
+            static_cast<unsigned long>(faultMemory.State),
+            static_cast<unsigned long>(faultMemory.Protect));
+
+        // Only recover from access violations raised while forwarding Reset.
+        // Other structured exceptions continue to the process's normal handler.
+        return record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION
+            ? EXCEPTION_EXECUTE_HANDLER
+            : EXCEPTION_CONTINUE_SEARCH;
+    }
+
     HRESULT WINAPI HookDeviceReset(
         IDirect3DDevice9* self,
         D3DPRESENT_PARAMETERS* parameters)
@@ -3738,7 +3793,23 @@ namespace
 
         HRESULT hr = D3DERR_INVALIDCALL;
         if (realReset && resetTargetExecutable)
-            hr = realReset(self, parameters);
+        {
+            __try
+            {
+                hr = realReset(self, parameters);
+            }
+            __except (LogDeviceResetExceptionFilter(GetExceptionInformation()))
+            {
+                // A trapped access violation means the device reset did not
+                // complete. Report device-lost so the caller can take its
+                // existing lost-device path; do not pretend Reset succeeded.
+                hr = D3DERR_DEVICELOST;
+                Log(
+                    "DEVICE_RESET_EXCEPTION_HANDLED hr=0x%08lX original_reset=%p thread=%lu",
+                    static_cast<unsigned long>(hr), resetTargetAddress,
+                    static_cast<unsigned long>(threadId));
+            }
+        }
         else
             Log(
                 "DEVICE_RESET_TARGET_REJECTED original_reset=%p executable=%u "
