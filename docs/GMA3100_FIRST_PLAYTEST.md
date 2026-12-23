@@ -91,9 +91,12 @@ frame was rendered.
 The generator performs source-hash verification and structural PS 2.0 token
 validation, including two-operand input/texture DCLs (`0x80000000` declaration
 token plus destination) and two-operand sampler DCLs (texture-type token plus
-sampler destination). The self-test now rejects the previous one-operand input
-DCL form. CI verification of this latest change is pending. The tests do not
-emulate Intel's D3D9 compiler,
+sampler destination). The self-test now rejects the previous one-operand input DCL form. Windows
+x86 workflow run [#769](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/51294400961)
+passed both the generator-audit and Windows build jobs, including the x86 ASI
+build and synthetic Reset/Present/scene/draw hook smoke test. The smoke harness
+reported successful fake Reset and Present HRESULTs; this does not measure or
+prove behaviour of the Intel driver. These tests do not emulate Intel's D3D9 compiler,
 validate shader-to-draw pairs, compare pixels, prove runtime driver acceptance,
 or measure FPS. The
 first run on the physical GMA 3100 is the acceptance test. Keep performance
