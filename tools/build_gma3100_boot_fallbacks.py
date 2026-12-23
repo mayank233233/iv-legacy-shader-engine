@@ -2,8 +2,7 @@
 """Build a first-playtest PS 3.0 -> PS 2.0 fallback set for GTA IV 1.0.4.0.
 
 This is intentionally hash-locked to the nine pixel shaders captured from the
-GMA 3100 target. Six shaders receive narrowly verified token rewrites. Three
-known unsupported shaders receive one-pass, material-preserving approximations.
+GMA 3100 target. Seven shaders receive semantic-preserving token rewrites, including a PS2 depth-output path. Two known unsupported shaders receive one-pass, material-preserving approximations.
 It does not translate arbitrary shaders or certify visual equivalence.
 """
 from __future__ import annotations
@@ -285,7 +284,7 @@ def lower_approx(source_hash: str, data: bytes) -> tuple[bytes, str]:
     out.extend(encode_instruction(OP_MUL, [0x800F0000, 0x80E40000, colour_src]))
     out.extend(encode_instruction(OP_MOV, [0x800F0800, 0x80E40000]))
     out.append(END)
-    return struct.pack("<%dI" % len(out), *out)
+    return struct.pack("<%dI" % len(out), *out), recipe
 
 
 def validate_ps20def validate_ps20(data: bytes) -> None:
