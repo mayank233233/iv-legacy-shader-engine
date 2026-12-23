@@ -3666,6 +3666,24 @@ namespace
         LARGE_INTEGER resetStart = {};
         const BOOL haveResetStart = QueryPerformanceCounter(&resetStart);
         const BOOL traceReset = sequence <= kResetApiTraceMaxRecords;
+        // Snapshot and validate the saved original Reset target before calling
+        // through it. A non-null pointer is not necessarily a valid function.
+        const DeviceResetFn realReset = g_realDeviceReset;
+        const PVOID resetTargetAddress = reinterpret_cast<PVOID>(realReset);
+        MEMORY_BASIC_INFORMATION resetTargetMemory = {};
+        const SIZE_T resetTargetQueryBytes = resetTargetAddress
+            ? VirtualQuery(resetTargetAddress, &resetTargetMemory, sizeof(resetTargetMemory))
+            : 0;
+        const DWORD resetTargetProtection = resetTargetMemory.Protect & 0xFF;
+        const BOOL resetTargetExecutable =
+            resetTargetQueryBytes == sizeof(resetTargetMemory) &&
+            resetTargetMemory.State == MEM_COMMIT &&
+            (resetTargetMemory.Protect & (PAGE_GUARD | PAGE_NOACCESS)) == 0 &&
+            (resetTargetProtection == PAGE_EXECUTE ||
+             resetTargetProtection == PAGE_EXECUTE_READ ||
+             resetTargetProtection == PAGE_EXECUTE_READWRITE ||
+             resetTargetProtection == PAGE_EXECUTE_WRITECOPY) &&
+            resetTargetAddress != reinterpret_cast<PVOID>(HookDeviceReset);
 
         InterlockedExchange(&g_resetThreadId, static_cast<LONG>(threadId));
         InterlockedExchange(&g_resetInProgress, 1);
@@ -3699,15 +3717,36 @@ namespace
                 static_cast<unsigned long>(callerRva),
                 static_cast<unsigned long>(threadId));
             Log(
-                "DEVICE_RESET_CALL_ENTER seq=%ld real_available=%u qpc_start=%lld thread=%lu",
-                sequence, g_realDeviceReset ? 1U : 0U,
+                "DEVICE_RESET_TARGET device=%p parameters=%p original_reset=%p "
+                "query_bytes=%lu region_base=%p region_size=%lu state=0x%08lX "
+                "protect=0x%08lX executable=%u",
+                self, parameters, resetTargetAddress,
+                static_cast<unsigned long>(resetTargetQueryBytes),
+                resetTargetMemory.BaseAddress,
+                static_cast<unsigned long>(resetTargetMemory.RegionSize),
+                static_cast<unsigned long>(resetTargetMemory.State),
+                static_cast<unsigned long>(resetTargetMemory.Protect),
+                resetTargetExecutable ? 1U : 0U);
+            Log(
+                "DEVICE_RESET_CALL_ENTER seq=%ld real_available=%u original_reset=%p "
+                "target_executable=%u qpc_start=%lld thread=%lu",
+                sequence, realReset ? 1U : 0U, resetTargetAddress,
+                resetTargetExecutable ? 1U : 0U,
                 static_cast<long long>(haveResetStart ? resetStart.QuadPart : 0),
                 static_cast<unsigned long>(threadId));
         }
 
-        const HRESULT hr = g_realDeviceReset
-            ? g_realDeviceReset(self, parameters)
-            : D3DERR_INVALIDCALL;
+        HRESULT hr = D3DERR_INVALIDCALL;
+        if (realReset && resetTargetExecutable)
+            hr = realReset(self, parameters);
+        else
+            Log(
+                "DEVICE_RESET_TARGET_REJECTED original_reset=%p executable=%u "
+                "query_bytes=%lu state=0x%08lX protect=0x%08lX",
+                resetTargetAddress, resetTargetExecutable ? 1U : 0U,
+                static_cast<unsigned long>(resetTargetQueryBytes),
+                static_cast<unsigned long>(resetTargetMemory.State),
+                static_cast<unsigned long>(resetTargetMemory.Protect));
         InterlockedExchange(&g_resetInProgress, 0);
         InterlockedExchange(&g_resetThreadId, 0);
 
@@ -6397,6 +6436,12 @@ namespace
         g_realDeviceGetDisplayMode =
             reinterpret_cast<DeviceGetDisplayModeFn>(original[kDeviceGetDisplayModeSlot]);
         g_realDeviceReset = reinterpret_cast<DeviceResetFn>(original[kDeviceResetSlot]);
+        Log(
+            "D3D9_DEVICE_RESET_ORIGINAL device=%p original_vtable=%p slot=%u "
+            "original_reset=%p hook_reset=%p",
+            device, original, static_cast<unsigned>(kDeviceResetSlot),
+            reinterpret_cast<PVOID>(g_realDeviceReset),
+            reinterpret_cast<PVOID>(HookDeviceReset));
         g_realDevicePresent = reinterpret_cast<DevicePresentFn>(original[kDevicePresentSlot]);
         g_realDeviceGetBackBuffer =
             reinterpret_cast<DeviceGetBackBufferFn>(original[kDeviceGetBackBufferSlot]);
