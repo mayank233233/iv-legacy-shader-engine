@@ -36,7 +36,7 @@ Intel driver accepts them or that their appearance matches the original.
 
 ## Build on the target PC
 
-From the repository root, using Python 3.8 or newer:
+From the repository root, using Python 3.10 or newer:
 
 \`\`\`bat
 python tools\\build_gma3100_boot_fallbacks.py "E:\\yes\\yogtaiv\\Grand Theft Auto IV\\IVLegacyCaptures" --output-dir "E:\\yes\\yogtaiv\\Grand Theft Auto IV\\IVLegacyFallbacks" --map-file "E:\\yes\\yogtaiv\\Grand Theft Auto IV\\IVLegacyShaderFallbacks.ini" --report "E:\\yes\\yogtaiv\\Grand Theft Auto IV\\IVLegacyFallbackBuild.json"
