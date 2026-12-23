@@ -466,9 +466,9 @@ def main() -> int:
     map_text = (
         "; Generated for GTA IV 1.0.4.0 + Intel GMA 3100.\n"
         "; Exact source-hash matches only.\n"
-        "; Six entries are restricted bytecode rewrites; three are documented\n"
-        "; one-pass approximations. This is a first-playtest set, not a visual\n"
-        "; equivalence or driver-acceptance certification.\n"
+        "; Seven entries use semantic-preserving PS2 rewrites; two are one-pass\n"
+        "; approximations scoped to exact source hashes. Not driver-tested or\n"
+        "; certified visually equivalent.\n"
         "[ShaderFallbacks]\n"
         + "".join(f"{source}={path}\n" for source, path in mapping)
     )
