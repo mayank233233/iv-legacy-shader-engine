@@ -757,8 +757,9 @@ namespace
         const D3DVIEWPORT9* viewport)
     {
         if (!viewport ||
-            (viewport->Width != 64 && viewport->Width != 63) ||
-            viewport->Height != 48)
+            !((viewport->Width == 64 || viewport->Width == 63) &&
+              viewport->Height == 48) &&
+            !(viewport->Width == 800 && viewport->Height == 600))
             return D3DERR_INVALIDCALL;
         g_fakeViewport = *viewport;
         InterlockedIncrement(&g_fakeSetViewportCalls);
