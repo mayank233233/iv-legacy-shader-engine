@@ -158,10 +158,14 @@ namespace
     volatile LONG g_setRenderStateTraceCount = 0;
     volatile LONG g_d3d9ApiFailureCount = 0;
     volatile LONG g_sceneApiLogCount = 0;
+    volatile LONG g_resetApiLogCount = 0;
+    volatile LONG g_presentApiLogCount = 0;
     volatile LONG g_resourceTransferLogCount = 0;
     volatile LONG g_stateReadbackLogCount = 0;
     static const LONG kSetRenderStateTraceMaxRecords = 64;
     static const LONG kSceneApiTraceMaxRecords = 256;
+    static const LONG kResetApiTraceMaxRecords = 16;
+    static const LONG kPresentApiTraceMaxRecords = 64;
     static const LONG kResourceTransferTraceMaxRecords = 256;
     static const LONG kStateReadbackTraceMaxRecords = 256;
     volatile LONG g_specularEnableBypassUsed = 0;
@@ -3614,18 +3618,64 @@ namespace
         D3DPRESENT_PARAMETERS* parameters)
     {
         const void* callerAddress = _ReturnAddress();
-        Log(
-            "DEVICE_RESET_REQUEST width=%u height=%u format=%u windowed=%u",
-            parameters ? parameters->BackBufferWidth : 0,
-            parameters ? parameters->BackBufferHeight : 0,
-            parameters ? static_cast<unsigned>(parameters->BackBufferFormat) : 0,
-            parameters ? parameters->Windowed : 0);
+        const DWORD callerRva = GetMainExecutableRva(callerAddress);
+        const DWORD threadId = GetCurrentThreadId();
+        const LONG sequence = InterlockedIncrement(&g_resetApiLogCount);
+        LARGE_INTEGER resetStart = {};
+        const BOOL haveResetStart = QueryPerformanceCounter(&resetStart);
+        const BOOL traceReset = sequence <= kResetApiTraceMaxRecords;
+
+        if (traceReset)
+        {
+            Log(
+                "DEVICE_RESET_REQUEST seq=%ld device=%p width=%u height=%u format=%u count=%u "
+                "multisample=%u multisample_quality=%lu swap_effect=%u windowed=%u "
+                "auto_depth=%u depth_format=%u flags=0x%08lX refresh=%u interval=0x%08lX "
+                "window=%p caller=0x%08lX caller_rva=0x%08lX thread=%lu",
+                sequence, self,
+                parameters ? parameters->BackBufferWidth : 0,
+                parameters ? parameters->BackBufferHeight : 0,
+                parameters ? static_cast<unsigned>(parameters->BackBufferFormat) : 0,
+                parameters ? parameters->BackBufferCount : 0,
+                parameters ? static_cast<unsigned>(parameters->MultiSampleType) : 0,
+                parameters ? static_cast<unsigned long>(parameters->MultiSampleQuality) : 0,
+                parameters ? static_cast<unsigned>(parameters->SwapEffect) : 0,
+                parameters ? parameters->Windowed : 0,
+                parameters ? parameters->EnableAutoDepthStencil : 0,
+                parameters ? static_cast<unsigned>(parameters->AutoDepthStencilFormat) : 0,
+                parameters ? static_cast<unsigned long>(parameters->Flags) : 0,
+                parameters ? parameters->FullScreen_RefreshRateInHz : 0,
+                parameters ? static_cast<unsigned long>(parameters->PresentationInterval) : 0,
+                parameters ? parameters->hDeviceWindow : NULL,
+                static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
+                static_cast<unsigned long>(callerRva),
+                static_cast<unsigned long>(threadId));
+            Log(
+                "DEVICE_RESET_CALL_ENTER seq=%ld real_available=%u qpc_start=%lld thread=%lu",
+                sequence, g_realDeviceReset ? 1U : 0U,
+                static_cast<long long>(haveResetStart ? resetStart.QuadPart : 0),
+                static_cast<unsigned long>(threadId));
+        }
 
         const HRESULT hr = g_realDeviceReset
             ? g_realDeviceReset(self, parameters)
             : D3DERR_INVALIDCALL;
 
-        Log("DEVICE_RESET_RESULT hr=0x%08lX", static_cast<unsigned long>(hr));
+        LARGE_INTEGER resetEnd = {};
+        const BOOL haveResetEnd = QueryPerformanceCounter(&resetEnd);
+        const LONGLONG elapsedQpcTicks =
+            haveResetStart && haveResetEnd
+                ? resetEnd.QuadPart - resetStart.QuadPart
+                : 0;
+        if (traceReset)
+        {
+            Log(
+                "DEVICE_RESET_RESULT seq=%ld hr=0x%08lX elapsed_qpc_ticks=%lld qpc_end=%lld thread=%lu",
+                sequence, static_cast<unsigned long>(hr),
+                static_cast<long long>(elapsedQpcTicks),
+                static_cast<long long>(haveResetEnd ? resetEnd.QuadPart : 0),
+                static_cast<unsigned long>(threadId));
+        }
         if (SUCCEEDED(hr))
         {
             InterlockedExchangePointer(&g_currentVertexShader, NULL);
@@ -3890,20 +3940,56 @@ namespace
         const RGNDATA* dirtyRegion)
     {
         const void* callerAddress = _ReturnAddress();
+        const DWORD callerRva = GetMainExecutableRva(callerAddress);
+        const LONG sequence = InterlockedIncrement(&g_presentApiLogCount);
+        const BOOL tracePresent =
+            g_drawTelemetryEnabled &&
+            sequence <= kPresentApiTraceMaxRecords &&
+            sequence <= static_cast<LONG>(g_drawTelemetryMaxCalls);
         LARGE_INTEGER presentStart = {};
-        const BOOL profilePresent =
-            g_frameProfilerEnabled && QueryPerformanceCounter(&presentStart);
+        const BOOL havePresentStart =
+            (g_frameProfilerEnabled || tracePresent) &&
+            QueryPerformanceCounter(&presentStart);
+        const BOOL profilePresent = g_frameProfilerEnabled && havePresentStart;
+
+        if (tracePresent)
+        {
+            Log(
+                "DEVICE_PRESENT_CALL_ENTER seq=%ld device=%p frame=%ld source=%p destination=%p "
+                "window=%p dirty=%p caller=0x%08lX caller_rva=0x%08lX qpc_start=%lld thread=%lu",
+                sequence, self, InterlockedCompareExchange(&g_presentFrameIndex, 0, 0),
+                source, destination, overrideWindow, dirtyRegion,
+                static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
+                static_cast<unsigned long>(callerRva),
+                static_cast<long long>(havePresentStart ? presentStart.QuadPart : 0),
+                static_cast<unsigned long>(GetCurrentThreadId()));
+        }
 
         const HRESULT hr = g_realDevicePresent
             ? g_realDevicePresent(self, source, destination, overrideWindow, dirtyRegion)
             : D3DERR_INVALIDCALL;
 
-        if (profilePresent)
+        LARGE_INTEGER presentEnd = {};
+        const BOOL havePresentEnd =
+            (g_frameProfilerEnabled || tracePresent) &&
+            QueryPerformanceCounter(&presentEnd);
+        if (tracePresent)
         {
-            LARGE_INTEGER presentEnd = {};
-            if (QueryPerformanceCounter(&presentEnd))
-                RecordFrameProfile(presentStart.QuadPart, presentEnd.QuadPart, hr);
+            const LONGLONG elapsedQpcTicks = havePresentStart && havePresentEnd
+                ? presentEnd.QuadPart - presentStart.QuadPart
+                : 0;
+            Log(
+                "DEVICE_PRESENT_CALL_RETURN seq=%ld hr=0x%08lX elapsed_qpc_ticks=%lld "
+                "qpc_end=%lld frame=%ld thread=%lu",
+                sequence, static_cast<unsigned long>(hr),
+                static_cast<long long>(elapsedQpcTicks),
+                static_cast<long long>(havePresentEnd ? presentEnd.QuadPart : 0),
+                InterlockedCompareExchange(&g_presentFrameIndex, 0, 0),
+                static_cast<unsigned long>(GetCurrentThreadId()));
         }
+
+        if (profilePresent && havePresentEnd)
+            RecordFrameProfile(presentStart.QuadPart, presentEnd.QuadPart, hr);
 
         if (FAILED(hr))
         {
@@ -6615,6 +6701,23 @@ namespace
         Log(
             "D3D9_DEVICE_HOOK_INSTALLED device=%p vtable=%p restore_protection=%u",
             device, hooked, restoreProtection ? 1 : 0);
+        if (g_drawTelemetryEnabled)
+        {
+            Log(
+                "D3D9_RENDER_TRACE_HOOKS device=%p reset=%u present=%u begin_scene=%u end_scene=%u "
+                "clear=%u draw_primitive=%u draw_indexed=%u draw_primitive_up=%u draw_indexed_up=%u max_calls=%lu",
+                device,
+                (*objectVTable)[kDeviceResetSlot] == reinterpret_cast<void*>(HookDeviceReset) ? 1U : 0U,
+                (*objectVTable)[kDevicePresentSlot] == reinterpret_cast<void*>(HookDevicePresent) ? 1U : 0U,
+                (*objectVTable)[kDeviceBeginSceneSlot] == reinterpret_cast<void*>(HookDeviceBeginScene) ? 1U : 0U,
+                (*objectVTable)[kDeviceEndSceneSlot] == reinterpret_cast<void*>(HookDeviceEndScene) ? 1U : 0U,
+                (*objectVTable)[kDeviceClearSlot] == reinterpret_cast<void*>(HookDeviceClear) ? 1U : 0U,
+                (*objectVTable)[kDeviceDrawPrimitiveSlot] == reinterpret_cast<void*>(HookDeviceDrawPrimitive) ? 1U : 0U,
+                (*objectVTable)[kDeviceDrawIndexedPrimitiveSlot] == reinterpret_cast<void*>(HookDeviceDrawIndexedPrimitive) ? 1U : 0U,
+                (*objectVTable)[kDeviceDrawPrimitiveUPSlot] == reinterpret_cast<void*>(HookDeviceDrawPrimitiveUP) ? 1U : 0U,
+                (*objectVTable)[kDeviceDrawIndexedPrimitiveUPSlot] == reinterpret_cast<void*>(HookDeviceDrawIndexedPrimitiveUP) ? 1U : 0U,
+                static_cast<unsigned long>(g_drawTelemetryMaxCalls));
+        }
         if (g_drawTelemetryEnabled)
         {
             void* installedSetRenderState =
