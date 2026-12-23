@@ -9,6 +9,13 @@ StrictGTAIV1040=1
 EnableSM2CompatibilityMode=0
 EnablePS30CapabilityProbe=0
 EnableSoftwareVertexProcessingRetry=0
+; Experimental startup workaround. Requires StrictGTAIV1040=1 and ForceWindowedCreateDevice=1.
+; Skips only the first two startup Reset calls after a successful 800x600 windowed CreateDevice.
+; Default OFF; later Reset calls are forwarded unchanged.
+ForceWindowedCreateDevice=0
+ForceWindowedCreateDeviceWidth=800
+ForceWindowedCreateDeviceHeight=600
+PreserveWindowedDeviceOnStartupReset=0
 EnableRedundantStateCache=0
 EnableBindingCache=0
 EnableShaderConstantCache=0

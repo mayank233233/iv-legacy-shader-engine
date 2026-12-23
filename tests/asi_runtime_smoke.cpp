@@ -42,6 +42,7 @@ namespace
     volatile LONG g_fakeGetRenderTargetCount = 0;
     volatile LONG g_fakeGetDepthStencilSurfaceCount = 0;
     volatile LONG g_fakeRaiseResetException = 0;
+    volatile LONG g_fakeDeviceResetCalls = 0;
     volatile LONG g_fakeSetRenderStateCalls = 0;
     volatile LONG g_fakeSetTextureStageStateCalls = 0;
     volatile LONG g_fakeSetSamplerStateCalls = 0;
@@ -463,6 +464,7 @@ namespace
         IDirect3DDevice9*,
         D3DPRESENT_PARAMETERS* parameters)
     {
+        InterlockedIncrement(&g_fakeDeviceResetCalls);
         if (InterlockedCompareExchange(&g_fakeRaiseResetException, 0, 0))
         {
             const ULONG_PTR exceptionInformation[2] = { 8, 0xDEADC0DEUL };
@@ -1484,6 +1486,8 @@ int main()
     WritePrivateProfileStringW(
         L"General", L"ForceWindowedCreateDeviceHeight", L"600", iniPath);
     WritePrivateProfileStringW(
+        L"General", L"PreserveWindowedDeviceOnStartupReset", L"1", iniPath);
+    WritePrivateProfileStringW(
         L"General", L"EnableSM2CompatibilityMode", L"1", iniPath);
     WritePrivateProfileStringW(
         L"General", L"CaptureShaderBytecode", L"0", iniPath);
@@ -1694,6 +1698,10 @@ int main()
         return Fail("Device GetDeviceCaps did not record native caps, caller RVA and virtual return caps separately");
 
     HRESULT resetHr = device->Reset(&parameters);
+    if (resetHr != D3D_OK ||
+        InterlockedCompareExchange(&g_fakeDeviceResetCalls, 0, 0) != 0 ||
+        !HasText("DEVICE_RESET_STARTUP_BYPASS seq=1 ordinal=1"))
+        return Fail("first startup Reset was not bypassed while preserving the created windowed device");
     if (InterlockedCompareExchange(&g_fakeGetRenderTargetCount, 0, 0) < 8 ||
         InterlockedCompareExchange(&g_fakeGetDepthStencilSurfaceCount, 0, 0) < 2)
         return Fail("surface inventory was not refreshed after successful Reset");
@@ -1775,7 +1783,7 @@ int main()
         getDisplayModeHr != D3D_OK || getBackBufferHr != D3D_OK ||
         deviceDisplayMode.Width != 64 || deviceDisplayMode.Height != 64 ||
         deviceDisplayMode.Format != D3DFMT_X8R8G8B8 || backBuffer != NULL ||
-        InterlockedCompareExchange(&g_fakeTestCooperativeLevelCalls, 0, 0) != 1 ||
+        InterlockedCompareExchange(&g_fakeTestCooperativeLevelCalls, 0, 0) != 2 ||
         InterlockedCompareExchange(&g_fakeGetDisplayModeCalls, 0, 0) != 1 ||
         InterlockedCompareExchange(&g_fakeGetBackBufferCalls, 0, 0) != 1)
         return Fail("device status/display/back-buffer queries were not forwarded exactly once");
@@ -2311,9 +2319,20 @@ int main()
     // reach the original D3D9 setter again.
     const LONG renderCallsBeforeReset =
         InterlockedCompareExchange(&g_fakeSetRenderStateCalls, 0, 0);
-    const HRESULT cacheResetHr = device->Reset(&parameters);
+    D3DPRESENT_PARAMETERS fullscreenStartupResetParameters = parameters;
+    fullscreenStartupResetParameters.BackBufferWidth = 640;
+    fullscreenStartupResetParameters.BackBufferHeight = 480;
+    fullscreenStartupResetParameters.Windowed = FALSE;
+    fullscreenStartupResetParameters.FullScreen_RefreshRateInHz = 60;
+    const HRESULT cacheResetHr = device->Reset(&fullscreenStartupResetParameters);
     if (FAILED(cacheResetHr))
-        return Fail("State-cache reset invalidation test could not Reset the fake device");
+        return Fail("State-cache startup Reset bypass did not preserve the windowed device");
+    if (fullscreenStartupResetParameters.BackBufferWidth != 800 ||
+        fullscreenStartupResetParameters.BackBufferHeight != 600 ||
+        !fullscreenStartupResetParameters.Windowed ||
+        InterlockedCompareExchange(&g_fakeDeviceResetCalls, 0, 0) != 0 ||
+        !HasText("DEVICE_RESET_STARTUP_BYPASS seq=2 ordinal=2"))
+        return Fail("second startup fullscreen Reset was not normalized to the existing 800x600 windowed device");
     const HRESULT resetStateHr = device->SetRenderState(D3DRS_ZENABLE, FALSE);
     if (FAILED(resetStateHr) ||
         InterlockedCompareExchange(&g_fakeSetRenderStateCalls, 0, 0) -
@@ -2822,6 +2841,7 @@ int main()
     const HRESULT resetExceptionHr = device->Reset(&parameters);
     InterlockedExchange(&g_fakeRaiseResetException, FALSE);
     if (resetExceptionHr != D3DERR_DEVICELOST ||
+        InterlockedCompareExchange(&g_fakeDeviceResetCalls, 0, 0) != 1 ||
         !HasText("DEVICE_RESET_EXCEPTION code=0xC0000005") ||
         !HasText("DEVICE_RESET_EXCEPTION_HANDLED hr=0x88760868"))
         return Fail("Reset access violation was not logged and converted to DEVICELOST");
