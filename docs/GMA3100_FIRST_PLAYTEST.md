@@ -12,10 +12,14 @@ all other native device caps unchanged. The ASI then substitutes exact,
 known PS 3.0 source hashes with PS 2.0 bytecode.
 
 The generator recognizes only the nine PS captures in the December 23 target
-capture set. It also translates the PS 3.0 input semantics into the distinct
-PS 2.0 input registers: COLOR semantics become v# inputs and TEXCOORD semantics
-become t# coordinates. This remapping is necessary; changing only the shader
-version token is not a valid PS 3.0-to-PS 2.0 conversion.
+capture set. It translates PS 3.0 input semantics into PS 2.0 registers:
+COLOR semantics become v# inputs and TEXCOORD semantics become t# coordinates.
+Crucially, PS 3.0 `dcl_usage` carries a semantic token and destination, while a
+PS 2.0 input/texture `dcl` carries only the destination. Sampler declarations
+remain a separate two-operand form (texture type + sampler register). Keeping
+the PS 3.0 input declaration layout was a converter bug: the first target run
+reported `D3DERR_INVALIDCALL` for every fallback. The research-branch converter
+now emits the PS 2.0 declaration forms and validates them separately.
 
 - One direct profile-token lowering.
 - Five output-register rewrites that route a single MUL/TEXLD through a temp
@@ -64,7 +68,10 @@ probe OFF: it intentionally disables shader fallbacks.
 ## Verification boundary
 
 The generator performs source-hash verification and structural PS 2.0 token
-validation. It does not emulate Intel's D3D9 compiler, validate shader-to-draw
-pairs, compare pixels, prove runtime driver acceptance, or measure FPS. The
+validation, including one-operand input/texture DCLs and two-operand sampler
+DCLs. CI passes the generator self-test, x86 ASI build, and synthetic D3D9 smoke
+test after the DCL correction. It does not emulate Intel's D3D9 compiler,
+validate shader-to-draw pairs, compare pixels, prove runtime driver acceptance,
+or measure FPS. The
 first run on the physical GMA 3100 is the acceptance test. Keep performance
 caches off until the first scene renders; benchmark them afterward.
