@@ -1793,7 +1793,7 @@ int main()
         getDisplayModeHr != D3D_OK || getBackBufferHr != D3D_OK ||
         deviceDisplayMode.Width != 64 || deviceDisplayMode.Height != 64 ||
         deviceDisplayMode.Format != D3DFMT_X8R8G8B8 || backBuffer != NULL ||
-        InterlockedCompareExchange(&g_fakeTestCooperativeLevelCalls, 0, 0) != 2 ||
+        InterlockedCompareExchange(&g_fakeTestCooperativeLevelCalls, 0, 0) != 1 ||
         InterlockedCompareExchange(&g_fakeGetDisplayModeCalls, 0, 0) != 1 ||
         InterlockedCompareExchange(&g_fakeGetBackBufferCalls, 0, 0) != 1)
         return Fail("device status/display/back-buffer queries were not forwarded exactly once");
