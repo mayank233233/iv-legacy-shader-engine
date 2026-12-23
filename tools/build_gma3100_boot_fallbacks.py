@@ -362,7 +362,7 @@ def validate_ps20(data: bytes) -> None:
         raise ValueError("generated pixel shader must write oC0 exactly once")
 
 
-def self_testdef self_test() -> None:
+def self_test() -> None:
     fake = [PS30]
     fake.extend(encode_instruction(OP_DCL, [0x8000000A, 0x900F0000]))
     fake.extend(encode_instruction(OP_DCL, [0x80000005, 0x90030001]))
