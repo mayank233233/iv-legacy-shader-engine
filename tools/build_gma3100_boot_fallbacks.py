@@ -382,6 +382,27 @@ def self_testdef self_test() -> None:
     texld = next(i for i in out_instructions if i.opcode == OP_TEXLD)
     assert reg_type(texld.operands[1]) == 3 and reg_num(texld.operands[1]) == 0
     validate_ps20(lowered)
+
+    # The PS2.0 path also keeps oDepth rather than deleting the depth effect.
+    depth_source = [PS30]
+    depth_source.extend(encode_instruction(OP_DEF, [0xA00F0000, 0x3F800000, 0, 0, 0]))
+    depth_source.extend(encode_instruction(OP_DCL, [0x80000005, 0x90030000]))
+    depth_source.extend(encode_instruction(OP_DCL, [0x90000000, 0xA00F0800]))
+    depth_source.extend(encode_instruction(OP_MOV, [0x800F0800, 0xA0140000]))
+    depth_source.extend(encode_instruction(OP_TEXLD, [0x800F0000, 0x90E40000, 0xA0E40800]))
+    depth_source.extend(encode_instruction(OP_MOV, [0x900F0800, 0x80000000]))
+    depth_source.append(END)
+    depth_bytes = struct.pack("<%dI" % len(depth_source), *depth_source)
+    depth_words = list(struct.unpack("<%dI" % (len(depth_bytes) // 4), depth_bytes))
+    padding_words = (DEPTH_PRESERVE["E5B061EC6BC2B3AC"] // 4) - len(depth_words) - 1
+    depth_padded = [depth_words[0], (padding_words << 16) | COMMENT, *([0] * padding_words), *depth_words[1:]]
+    depth_bytes = struct.pack("<%dI" % len(depth_padded), *depth_padded)
+    lowered_depth, _ = lower_depth_preserving("E5B061EC6BC2B3AC", depth_bytes)
+    _, depth_instructions = parse_ps(lowered_depth, PS20)
+    assert any(i.opcode == OP_DEF for i in depth_instructions)
+    assert any(i.opcode == OP_TEXLD for i in depth_instructions)
+    assert any(i.opcode == OP_MOV and reg_type(i.operands[0]) == 9 for i in depth_instructions)
+    validate_ps20(lowered_depth)
     print("self-test: PASS")
 
 
