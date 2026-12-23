@@ -3801,17 +3801,38 @@ namespace
             return FALSE;
         }
 
+        D3DVIEWPORT9 resetViewport = {};
+        resetViewport.X = 0;
+        resetViewport.Y = 0;
+        resetViewport.Width = startupParameters.BackBufferWidth;
+        resetViewport.Height = startupParameters.BackBufferHeight;
+        resetViewport.MinZ = 0.0f;
+        resetViewport.MaxZ = 1.0f;
+        const HRESULT viewportHr = g_realDeviceSetViewport
+            ? g_realDeviceSetViewport(self, &resetViewport)
+            : D3DERR_INVALIDCALL;
+        if (FAILED(viewportHr))
+        {
+            InterlockedExchange(&g_startupWindowedResetBypassCount, 2);
+            Log(
+                "DEVICE_RESET_STARTUP_BYPASS_REJECTED seq=%ld ordinal=%ld "
+                "reason=default_viewport_restore_failed viewport_hr=0x%08lX",
+                sequence, ordinal, static_cast<unsigned long>(viewportHr));
+            return FALSE;
+        }
+
         *parameters = startupParameters;
         if (bypassOrdinal)
             *bypassOrdinal = ordinal;
         Log(
             "DEVICE_RESET_STARTUP_BYPASS seq=%ld ordinal=%ld age_ms=%lu "
-            "cooperative_hr=0x%08lX requested_width=%u requested_height=%u "
+            "cooperative_hr=0x%08lX viewport_hr=0x%08lX requested_width=%u requested_height=%u "
             "requested_windowed=%u requested_refresh=%u effective_width=%u "
             "effective_height=%u effective_windowed=%u effective_refresh=%u "
             "device=%p thread=%lu policy=preserve_initial_windowed_device",
             sequence, ordinal, static_cast<unsigned long>(ageMs),
             static_cast<unsigned long>(cooperativeHr),
+            static_cast<unsigned long>(viewportHr),
             requestedParameters.BackBufferWidth,
             requestedParameters.BackBufferHeight,
             requestedParameters.Windowed ? 1U : 0U,

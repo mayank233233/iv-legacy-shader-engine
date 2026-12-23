@@ -1888,7 +1888,7 @@ int main()
     viewport.MaxZ = 1.0f;
     const HRESULT setViewportHr = device->SetViewport(&viewport);
     if (FAILED(setViewportHr) ||
-        InterlockedCompareExchange(&g_fakeSetViewportCalls, 0, 0) != 1)
+        InterlockedCompareExchange(&g_fakeSetViewportCalls, 0, 0) != 2)
         return Fail("SetViewport slot 47 was not forwarded through the telemetry hook");
 
     const HRESULT setRenderTargetHr = device->SetRenderTarget(0, NULL);
