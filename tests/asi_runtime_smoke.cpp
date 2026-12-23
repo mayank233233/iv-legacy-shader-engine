@@ -1698,13 +1698,6 @@ int main()
         InterlockedCompareExchange(&g_fakeGetDepthStencilSurfaceCount, 0, 0) < 2)
         return Fail("surface inventory was not refreshed after successful Reset");
 
-    InterlockedExchange(&g_fakeRaiseResetException, TRUE);
-    const HRESULT resetExceptionHr = device->Reset(&parameters);
-    InterlockedExchange(&g_fakeRaiseResetException, FALSE);
-    if (resetExceptionHr != D3DERR_DEVICELOST ||
-        !HasText("DEVICE_RESET_EXCEPTION code=0xC0000005") ||
-        !HasText("DEVICE_RESET_EXCEPTION_HANDLED hr=0x88760868"))
-        return Fail("Reset access violation was not logged and converted to DEVICELOST");
     HRESULT presentHr = device->Present(NULL, NULL, NULL, NULL);
 
     // Exercise the newly installed scene-call hooks and inject one controlled
@@ -2822,6 +2815,16 @@ int main()
         !HasText("api=GetPixelShaderConstantI") ||
         !HasText("api=GetPixelShaderConstantB"))
         return Fail("state/shader readback records are incomplete");
+
+    // Run the intentional Reset access violation last so it cannot disturb
+    // the ordered HRESULT-failure assertions above.
+    InterlockedExchange(&g_fakeRaiseResetException, TRUE);
+    const HRESULT resetExceptionHr = device->Reset(&parameters);
+    InterlockedExchange(&g_fakeRaiseResetException, FALSE);
+    if (resetExceptionHr != D3DERR_DEVICELOST ||
+        !HasText("DEVICE_RESET_EXCEPTION code=0xC0000005") ||
+        !HasText("DEVICE_RESET_EXCEPTION_HANDLED hr=0x88760868"))
+        return Fail("Reset access violation was not logged and converted to DEVICELOST");
 
     std::printf("PASS: synthetic D3D9 interface/device hooks, shader capture and constant telemetry executed.\n");
     std::printf("Adapter: %s; vendor=0x%04lX device=0x%04lX\n",
