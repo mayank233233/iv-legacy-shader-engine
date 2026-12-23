@@ -14,6 +14,7 @@
 #pragma intrinsic(_ReturnAddress)
 
 #pragma comment(lib, "version.lib")
+#pragma comment(lib, "user32.lib")
 
 namespace
 {
