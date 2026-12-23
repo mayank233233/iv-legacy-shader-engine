@@ -14,12 +14,16 @@ known PS 3.0 source hashes with PS 2.0 bytecode.
 The generator recognizes only the nine PS captures in the December 23 target
 capture set. It translates PS 3.0 input semantics into PS 2.0 registers:
 COLOR semantics become v# inputs and TEXCOORD semantics become t# coordinates.
-Crucially, PS 3.0 `dcl_usage` carries a semantic token and destination, while a
-PS 2.0 input/texture `dcl` carries only the destination. Sampler declarations
-remain a separate two-operand form (texture type + sampler register). Keeping
-the PS 3.0 input declaration layout was a converter bug: the first target run
-reported `D3DERR_INVALIDCALL` for every fallback. The research-branch converter
-now emits the PS 2.0 declaration forms and validates them separately.
+Crucially, PS 3.0 `dcl_usage` carries a semantic token and destination, while
+PS 2.0 input/texture `dcl` uses a two-operand instruction with declaration token
+`0x80000000` followed by the destination register. A sampler declaration also
+has two operands, but its first operand is the sampler texture-type token (for
+2D, `0x90000000`). The one-operand form `0x0100001F <destination>` is malformed
+for these PS 2.0 declarations. The target driver accepted seven of the nine
+manually corrected replacements on the December 23 test run; two still failed.
+The converter and its self-test have now been corrected to preserve this exact
+instruction layout, but CI verification of the latest generator and telemetry
+changes is still pending.
 
 - One direct profile-token lowering.
 - Five output-register rewrites that route a single MUL/TEXLD through a temp
@@ -64,13 +68,32 @@ probe OFF: it intentionally disables shader fallbacks.
    D3D9 device or a successful shader-create call is not proof of gameplay.
 4. Report the result, including the first failure after device creation, so
    the next change is aimed at the actual blocker.
+## D3D9 reset and render-path telemetry
+
+With `CaptureDrawTelemetry=1`, the ASI records BeginScene/EndScene/Clear
+entry and return events plus the first configured number of draw calls. The
+current instrumentation also records the full Reset presentation parameters,
+a `DEVICE_RESET_CALL_ENTER` marker immediately before calling the original
+D3D9 Reset method, and `DEVICE_RESET_RESULT` with its HRESULT and elapsed QPC
+ticks after that method returns. Successful and failed Present calls have
+separate `DEVICE_PRESENT_CALL_ENTER` and `DEVICE_PRESENT_CALL_RETURN` records.
+The `D3D9_RENDER_TRACE_HOOKS` record verifies that the Reset, Present, scene
+and draw vtable hooks were installed.
+
+A Reset entry marker without a corresponding result means the original Reset
+call did not return before the log stopped. It does not provide an HRESULT and
+cannot by itself distinguish a driver hang from a process crash. No BeginScene,
+draw, or Present event means no such call was observed; it is not proof that a
+frame was rendered.
 
 ## Verification boundary
 
 The generator performs source-hash verification and structural PS 2.0 token
-validation, including one-operand input/texture DCLs and two-operand sampler
-DCLs. CI passes the generator self-test, x86 ASI build, and synthetic D3D9 smoke
-test after the DCL correction. It does not emulate Intel's D3D9 compiler,
+validation, including two-operand input/texture DCLs (`0x80000000` declaration
+token plus destination) and two-operand sampler DCLs (texture-type token plus
+sampler destination). The self-test now rejects the previous one-operand input
+DCL form. CI verification of this latest change is pending. The tests do not
+emulate Intel's D3D9 compiler,
 validate shader-to-draw pairs, compare pixels, prove runtime driver acceptance,
 or measure FPS. The
 first run on the physical GMA 3100 is the acceptance test. Keep performance
