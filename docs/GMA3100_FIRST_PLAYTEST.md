@@ -21,9 +21,9 @@ has two operands, but its first operand is the sampler texture-type token (for
 2D, `0x90000000`). The one-operand form `0x0100001F <destination>` is malformed
 for these PS 2.0 declarations. The target driver accepted seven of the nine
 manually corrected replacements on the December 23 test run; two still failed.
-The converter and its self-test have now been corrected to preserve this exact
-instruction layout, but CI verification of the latest generator and telemetry
-changes is still pending.
+The converter and its self-test preserve this exact instruction layout. The
+latest target log shows seven PS 2.0 replacements accepted by the Intel driver;
+two are still rejected.
 
 - One direct profile-token lowering.
 - Five output-register rewrites that route a single MUL/TEXLD through a temp
@@ -71,20 +71,31 @@ probe OFF: it intentionally disables shader fallbacks.
 ## D3D9 reset and render-path telemetry
 
 With `CaptureDrawTelemetry=1`, the ASI records BeginScene/EndScene/Clear
-entry and return events plus the first configured number of draw calls. The
-current instrumentation also records the full Reset presentation parameters,
-a `DEVICE_RESET_CALL_ENTER` marker immediately before calling the original
-D3D9 Reset method, and `DEVICE_RESET_RESULT` with its HRESULT and elapsed QPC
-ticks after that method returns. Successful and failed Present calls have
-separate `DEVICE_PRESENT_CALL_ENTER` and `DEVICE_PRESENT_CALL_RETURN` records.
-The `D3D9_RENDER_TRACE_HOOKS` record verifies that the Reset, Present, scene
-and draw vtable hooks were installed.
+entry and return events plus the first configured number of draw calls. Reset
+telemetry records the original presentation parameters, caller thread, window
+thread and whether those threads match. It records
+`DEVICE_RESET_CALL_ENTER` immediately before the original Reset call and
+`DEVICE_RESET_RESULT` with the HRESULT and elapsed QPC ticks after it returns.
+Calls to `IDirect3D9::GetDeviceCaps` on the Reset thread also receive explicit
+entry/return markers. Successful and failed Present calls have separate
+`DEVICE_PRESENT_CALL_ENTER` and `DEVICE_PRESENT_CALL_RETURN` records.
+
+The latest target log proves that `-windowed` alone is insufficient: GTA IV
+still creates its first device at 1440x900 exclusive fullscreen, then asks for
+an 800x600 windowed Reset. The new opt-in `ForceWindowedCreateDevice=1`
+setting rewrites the initial CreateDevice presentation parameters to 800x600
+windowed before forwarding them to Direct3D. It requires a valid game window,
+skips adapter-group devices, and is disabled by default in the ASI. The
+target-specific first-playtest profile enables it. Set it to 0 to revert.
+This removes the initial fullscreen-to-windowed transition if the runtime
+accepts the modified request; it does not guarantee Reset will return or that
+a frame will render.
 
 A Reset entry marker without a corresponding result means the original Reset
 call did not return before the log stopped. It does not provide an HRESULT and
-cannot by itself distinguish a driver hang from a process crash. No BeginScene,
-draw, or Present event means no such call was observed; it is not proof that a
-frame was rendered.
+cannot by itself distinguish a driver hang from a process crash. No
+BeginScene, draw, or Present event means no such call was observed; it is not
+proof that a frame was rendered.
 
 ## Verification boundary
 
