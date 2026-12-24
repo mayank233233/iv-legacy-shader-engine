@@ -28,6 +28,7 @@ def main() -> None:
 [11:59:59.999] SET_RENDER_TARGET index=0 object=00008000 width=800 height=600 format=21 type=1 usage=0x00000001 pool=0 multisample=0 quality=0 hr=0x00000000
 [11:59:59.9995] SET_DEPTH_STENCIL_SURFACE object=0000A000 width=800 height=600 format=75 type=1 usage=0x00000002 pool=0 multisample=0 quality=0 hr=0x00000000
 [12:00:00.000] SHADER_OBJECT_CREATED stage=VS object=00001000 profile=VS_3_0 bytes=96 hash=aaa111 hr=0x00000000
+[12:00:00.0002] VERTEX_SHADER_FALLBACK_OBJECT_MAP object=00001000 source_hash=vvv111 target_hash=aaa111 target_profile=vs_2_0
 [12:00:00.0005] D3D9_SHADER_CREATE_RESULT seq=1 stage=VS source_valid=1 source_hash=aaa1110000000001 source_version=0xFFFE0300 source_bytes=96 caller=0x00C61000 caller_rva=0x00001000 thread=77 hr=0x8876086C object=00000000 fallback_used=0
 [12:00:00.001] SHADER_OBJECT_CREATED stage=PS object=00002000 profile=PS_2_0 bytes=128 hash=bbb222 hr=0x00000000
 [12:00:00.0012] D3D9_SHADER_CREATE_RESULT seq=2 stage=PS source_valid=1 source_hash=bbb2220000000002 source_version=0xFFFF0300 source_bytes=128 caller=0x00C62000 caller_rva=0x00002000 thread=77 hr=0x00000000 object=00002000 fallback_used=1
@@ -174,6 +175,13 @@ def main() -> None:
     assert top["vertex_shader_hash"] == "aaa111"
     assert top["pixel_shader_hash"] == "bbb222"
     assert top["frames"] == [4]
+    assert report["draw_calls"][0]["vertex_shader_source_hash"] == "vvv111"
+    assert report["draw_calls"][0]["vertex_shader_fallback"]["target_profile"] == "vs_2_0"
+    vertex_fallback = report["vertex_shader_fallback_usage"][0]
+    assert vertex_fallback["source_shader_hash"] == "vvv111"
+    assert vertex_fallback["replacement_shader_hash"] == "aaa111"
+    assert vertex_fallback["draw_calls"] == 2
+    assert vertex_fallback["primitive_submissions"] == 16
     fallback = report["shader_fallback_usage"][0]
     assert fallback["source_shader_hash"] == "ccc333"
     assert fallback["replacement_shader_hash"] == "bbb222"
