@@ -16,7 +16,14 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $outDir = Join-Path $downloads ('GTAIV_OneRun_Evidence_' + $stamp)
 New-Item -ItemType Directory -Path $outDir | Out-Null
 
+$markerPath = Join-Path $GameDir 'IVLegacy-OneRun-started.txt'
+if (!(Test-Path -LiteralPath $markerPath -PathType Leaf)) {
+    throw 'One-run timestamp marker is missing; refusing to mix old crash dumps with this run.'
+}
+$runStarted = [DateTime]::Parse((Get-Content -LiteralPath $markerPath -Raw).Trim())
+
 $copyFiles = @(
+    'IVLegacy-OneRun-started.txt',
     'IVLegacy.log',
     'IVLegacy.ini',
     'commandline.txt',
@@ -80,13 +87,14 @@ $systemPath = Join-Path $outDir 'system_and_hashes.txt'
 $dumpDir = Join-Path $env:LOCALAPPDATA 'CrashDumps'
 if (Test-Path -LiteralPath $dumpDir -PathType Container) {
     $dump = Get-ChildItem -LiteralPath $dumpDir -Filter 'GTAIV.exe*.dmp' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -ge $runStarted } |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($dump) {
-        if ($dump.Length -le 150MB) {
+        if ($dump.Length -le 500MB) {
             Copy-Item -LiteralPath $dump.FullName -Destination (Join-Path $outDir $dump.Name) -Force
         } else {
             @(
-                'Latest crash dump was not copied because it exceeds the 150 MiB evidence-archive limit.',
+                'Latest crash dump was not copied because it exceeds the 500 MiB evidence-archive limit.',
                 'Path: ' + $dump.FullName,
                 'Size bytes: ' + $dump.Length,
                 'Last write: ' + $dump.LastWriteTime
