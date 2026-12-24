@@ -207,8 +207,10 @@ jobs:
           python tools\analyze_asi_constants.py build\bin\IVLegacyConstants --log build\bin\IVLegacy.log --json build\bin\shader_constant_inventory.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $constantInventory = Get-Content build\bin\shader_constant_inventory.json -Raw | ConvertFrom-Json
-          if ($constantInventory.record_count -ne 6 -or $constantInventory.invalid_record_count -ne 0) { throw 'Expected six valid float/integer/boolean shader constant records.' }
-          if ($constantInventory.shader_objects_resolved -ne 6) { throw 'Expected all six constant sidecars to resolve to shader objects/hashes.' }
+          if ($constantInventory.record_count -ne 12 -or $constantInventory.invalid_record_count -ne 0) { throw 'Expected six valid VS and six valid PS float/integer/boolean shader constant records.' }
+          if ($constantInventory.shader_objects_resolved -ne 12) { throw 'Expected all twelve constant sidecars to resolve to shader objects/hashes.' }
+          if ($constantInventory.constant_capture_status.max_records_per_stage -ne 6) { throw 'Expected independent six-record VS/PS capture budgets.' }
+          if ($constantInventory.constant_capture_status.limit_reached_by_stage.VS -ne $true -or $constantInventory.constant_capture_status.limit_reached_by_stage.PS -ne $true) { throw 'Expected both synthetic VS and PS constant capture limits to be reported.' }
           if (@($constantInventory.records | Where-Object { -not [string]::IsNullOrWhiteSpace($_.source_shader_hash) }).Count -lt 1) { throw 'Expected pixel constant sidecar to retain the original PS3 source shader hash.' }
           python tools\analyze_d3d9_shaders.py build\bin\IVLegacyCaptures --output build\bin\captured_shader_inventory.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
