@@ -1119,12 +1119,21 @@ def _self_test() -> None:
 
     cap_snapshots = [
         {"source": "d3d9_adapter_query", "stage": "native", "max_vertex_shader_constants": 0},
-        {"source": "device_query", "stage": "native", "max_vertex_shader_constants": 96},
-        {"source": "device_query", "stage": "caller_visible", "max_vertex_shader_constants": 96},
+        {"source": "device_query", "stage": "native", "device": "a000", "max_vertex_shader_constants": 72},
+        {"source": "device_query", "stage": "native", "device": "d000", "max_vertex_shader_constants": 96},
+        {"source": "device_query", "stage": "caller_visible", "device": "d000", "max_vertex_shader_constants": 96},
     ]
-    selected_caps, selected_source = select_caps_snapshot(cap_snapshots)
-    assert selected_source == "device_native"
+    selected_caps, selected_source = select_caps_snapshot(
+        cap_snapshots, {"device": "d000"}
+    )
+    assert selected_source == "device_native_pointer_match"
+    assert selected_caps["device"] == "d000"
     assert selected_caps["max_vertex_shader_constants"] == 96
+    selected_caps, selected_source = select_caps_snapshot(
+        cap_snapshots, {"device": "ffff"}
+    )
+    assert selected_caps is None
+    assert selected_source == "device_pointer_caps_unavailable"
     selected_caps, selected_source = select_caps_snapshot(cap_snapshots[:1])
     assert selected_caps is None
     assert selected_source == "device_caps_unavailable"
