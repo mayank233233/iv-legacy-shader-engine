@@ -28,7 +28,9 @@ def main() -> None:
 [11:59:59.999] SET_RENDER_TARGET index=0 object=00008000 width=800 height=600 format=21 type=1 usage=0x00000001 pool=0 multisample=0 quality=0 hr=0x00000000
 [11:59:59.9995] SET_DEPTH_STENCIL_SURFACE object=0000A000 width=800 height=600 format=75 type=1 usage=0x00000002 pool=0 multisample=0 quality=0 hr=0x00000000
 [12:00:00.000] SHADER_OBJECT_CREATED stage=VS object=00001000 profile=VS_3_0 bytes=96 hash=aaa111 hr=0x00000000
+[12:00:00.0005] D3D9_SHADER_CREATE_RESULT seq=1 stage=VS source_valid=1 source_hash=aaa1110000000001 source_version=0xFFFE0300 source_bytes=96 caller=0x00C61000 caller_rva=0x00001000 thread=77 hr=0x8876086C object=00000000 fallback_used=0
 [12:00:00.001] SHADER_OBJECT_CREATED stage=PS object=00002000 profile=PS_2_0 bytes=128 hash=bbb222 hr=0x00000000
+[12:00:00.0012] D3D9_SHADER_CREATE_RESULT seq=2 stage=PS source_valid=1 source_hash=bbb2220000000002 source_version=0xFFFF0300 source_bytes=128 caller=0x00C62000 caller_rva=0x00002000 thread=77 hr=0x00000000 object=00002000 fallback_used=1
 [12:00:00.0015] SHADER_FALLBACK_OBJECT_MAP object=00002000 source_hash=ccc333 target_hash=bbb222 target_profile=ps_2_0
 [12:00:00.0016] TEXTURE_OBJECT_CREATED type=2D object=00004000 width=64 height=32 levels=1 usage=0x00000000 format=21 pool=1 hr=0x00000000
 [12:00:00.0017] SET_SAMPLER_STATE sampler=0 type=2 value=3 hr=0x00000000
@@ -64,6 +66,15 @@ def main() -> None:
         report = analyze_log(log_path)
 
     assert report["shader_objects_observed"] == 2
+    assert report["shader_create_event_count"] == 2
+    assert report["shader_create_failure_count"] == 1
+    assert report["shader_create_events"][0]["stage"] == "VS"
+    assert report["shader_create_events"][0]["source_hash"] == "AAA1110000000001"
+    assert report["shader_create_events"][0]["succeeded"] is False
+    assert report["shader_create_events"][0]["caller_rva"] == 0x1000
+    assert report["shader_create_events"][0]["object"] is None
+    assert report["shader_create_events"][1]["stage"] == "PS"
+    assert report["shader_create_events"][1]["fallback_used"] is True
     assert report["draw_calls_observed"] == 4
     assert report["successful_draw_calls"] == 3
     assert report["failed_draw_calls"] == 1
