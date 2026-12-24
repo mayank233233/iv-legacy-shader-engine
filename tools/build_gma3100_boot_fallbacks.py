@@ -228,22 +228,6 @@ def lower_simple(source_hash: str, data: bytes, check_expected_size: bool = True
     return struct.pack("<%dI" % len(out), *out), "faithful_output_rewrite"
 
 
-def lower_depth_preserving(source_hash: str, data: bytes) -> tuple[bytes, str]:
-    if len(data) != DEPTH_PRESERVE[source_hash]:
-        raise ValueError(f"{source_hash}: source size changed")
-    _, original_instructions = parse_ps(data, PS30)
-    instructions, _ = rewrite_input_declarations(original_instructions)
-    opcodes = [inst.opcode for inst in instructions]
-    if opcodes.count(OP_DEF) != 1 or opcodes.count(OP_TEXLD) != 1 or opcodes.count(OP_MOV) != 2:
-        raise ValueError(f"{source_hash}: unexpected depth shader instruction shape")
-    color_writes = [inst for inst in instructions if inst.opcode == OP_MOV and inst.operands and output_color_dest(inst.operands[0])]
-    depth_writes = [inst for inst in instructions if inst.opcode == OP_MOV and inst.operands and reg_type(inst.operands[0]) == 9]
-    if len(color_writes) != 1 or len(depth_writes) != 1:
-        raise ValueError(f"{source_hash}: expected one oC0 and one oDepth write")
-    out = strip_comments_and_rebuild(instructions, PS20)
-    return struct.pack("<%dI" % len(out), *out), "faithful_depth_output"
-
-
 def find_approx_decl(instructions: list[Instruction], usage: int, usage_index: int = 0) -> Instruction:
     matches = []
     for inst in instructions:
@@ -482,7 +466,7 @@ def self_test() -> None:
     depth_source.append(END)
     depth_bytes = struct.pack("<%dI" % len(depth_source), *depth_source)
     depth_words = list(struct.unpack("<%dI" % (len(depth_bytes) // 4), depth_bytes))
-    padding_words = (DEPTH_PRESERVE["E5B061EC6BC2B3AC"] // 4) - len(depth_words) - 1
+    padding_words = (DEPTH_APPROX["E5B061EC6BC2B3AC"] // 4) - len(depth_words) - 1
     depth_padded = [depth_words[0], (padding_words << 16) | COMMENT, *([0] * padding_words), *depth_words[1:]]
     depth_bytes = struct.pack("<%dI" % len(depth_padded), *depth_padded)
     lowered_depth, _ = lower_depth_approx("E5B061EC6BC2B3AC", depth_bytes)
