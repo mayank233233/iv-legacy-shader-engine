@@ -92,6 +92,14 @@ def main() -> int:
             "collector must select only this run's crash dump and retain useful large dumps")
     require("SHADER_FALLBACK" in collector and "D3D9_AVAILABLE_TEXTURE_MEMORY" in collector,
             "collector omits shader/memory telemetry")
+    profile_text = PROFILE.read_text(encoding="ascii")
+    require("CaptureShaderConstants=1" in profile_text and
+            "CaptureShaderConstantMaxRecords=2048" in profile_text,
+            "acceptance profile must capture bounded shader constants")
+    require("CaptureShaderConstantMaxRecords" in installer,
+            "installer must apply the shader-constant record cap")
+    require("'IVLegacyConstants'" in collector and "'D3D9_GET_DEVICE_CAPS_NATIVE'" in collector,
+            "collector must include fresh constant sidecars and native adapter/device caps")
     require("'DRAW_CALL '" in collector and "'D3D9_DRAW_CALL'" not in collector,
             "collector must match the actual DRAW_CALL log marker")
     require("'D3D9_SHADER_CREATE_RESULT'" in collector and
