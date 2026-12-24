@@ -274,6 +274,7 @@ Write-Host ('Game executable SHA-256: ' + $expectedGameExeSha256)
 Write-Host ('ASI SHA-256: ' + $asiExpected)
 Write-Host ('PS2 pixel-shader fallbacks installed: ' + $expectedShaders.Count)
 Write-Host ('Backup folder: ' + $backupRoot)
-Write-Host '800x600 windowed startup; CI #787 Reset preservation; PS2 hash-matched fallback map and bytecode installed.'
+Write-Host '800x600 windowed startup; CI #787 Reset preservation; hash-matched PS2 fallbacks installed.'
+Write-Host 'Bounded shader-constant capture enabled (2,048 setter-call records).'
 Write-Host 'commandline.txt set to low baseline; no fake VRAM/memory flags are used.'
 Write-Host 'GTAIV.exe and original game assets were not modified.'
