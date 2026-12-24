@@ -226,6 +226,45 @@ def summarize_high_vertex_constants(records: list[dict[str, Any]]) -> list[dict[
     return output
 
 
+def parse_constant_capture_status(path: Path | None) -> dict[str, Any]:
+    status: dict[str, Any] = {
+        "enabled": False,
+        "max_records_per_stage": None,
+        "limit_reached_by_stage": {"VS": False, "PS": False},
+        "limit_events": [],
+    }
+    if path is None:
+        return status
+    token = re.compile(r"([A-Za-z][A-Za-z0-9_]*)=([^ ]+)")
+    for line_number, line in enumerate(
+        path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1
+    ):
+        fields = {key: value.strip(",;") for key, value in token.findall(line)}
+        if "SHADER_CONSTANT_CAPTURE_ENABLED " in line:
+            status["enabled"] = True
+            try:
+                status["max_records_per_stage"] = int(
+                    fields.get("max_records_per_stage", "0"), 0
+                )
+            except ValueError:
+                status["max_records_per_stage"] = None
+        elif "SHADER_CONSTANT_CAPTURE_LIMIT_REACHED " in line:
+            stage = fields.get("stage", "").upper()
+            if stage not in {"VS", "PS"}:
+                continue
+            status["limit_reached_by_stage"][stage] = True
+            try:
+                max_records = int(fields.get("max_records_per_stage", "0"), 0)
+            except ValueError:
+                max_records = 0
+            status["limit_events"].append({
+                "stage": stage,
+                "max_records_per_stage": max_records,
+                "log_line": line_number,
+            })
+    return status
+
+
 def analyze_directory(directory: Path, log_path: Path | None = None) -> dict[str, Any]:
     shader_log = parse_shader_log(log_path)
     files = sorted(directory.glob("*.bin"))
@@ -257,6 +296,7 @@ def analyze_directory(directory: Path, log_path: Path | None = None) -> dict[str
         for stage in ("VS", "PS")
     }
     high_vertex_constant_windows = summarize_high_vertex_constants(records)
+    constant_capture_status = parse_constant_capture_status(log_path)
     return {
         "schema_version": 1,
         "input_directory": str(directory),
@@ -273,6 +313,7 @@ def analyze_directory(directory: Path, log_path: Path | None = None) -> dict[str
             1 for item in high_vertex_constant_windows
             if item["complete_c208_c211_window"]
         ),
+        "constant_capture_status": constant_capture_status,
         "records": records,
         "errors": errors,
         "scope_note": (
