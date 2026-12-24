@@ -72,7 +72,7 @@ The INI enables:
   virtual PS3 capability report.
 - Bounded draw/material telemetry (128 draw records), shader bytecode capture,
   and bounded vertex/pixel float, integer and boolean shader-constant capture
-  (2,048 API-call records).
+  (up to 2,048 VS and 2,048 PS setter-call records, independently capped).
 - Device-level native and returned VS constant limits and VS20Caps.
 - One-shot specular-enable bypass used by the earlier controlled probe.
 
@@ -82,8 +82,10 @@ Constant *capture* is enabled: this records bounded SetVertexShaderConstant and
 SetPixelShaderConstant calls with the active shader object, frame, register
 range and raw values. It is needed to establish whether c208-c211 and the
 dynamic bone-matrix constants are populated and which shader receives them.
-The capture has a 2,048-record ceiling and is diagnostic, not a performance
-configuration.
+The capture has a 2,048-record ceiling per stage and is diagnostic, not a
+performance configuration. If either stage fills its quota, the log marks
+that stage so missing constants are not mistaken for constants the game never
+submitted.
 
 ## Preflight and one target-PC launch
 
