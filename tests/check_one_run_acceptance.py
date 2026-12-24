@@ -10,6 +10,7 @@ INSTALLER = ROOT / "tools" / "install_gtaiv_one_run.ps1"
 COLLECTOR = ROOT / "tools" / "collect_gtaiv_one_run_evidence.ps1"
 SOURCE = ROOT / "src" / "IVLegacyASI.cpp"
 SMOKE = ROOT / "tests" / "asi_runtime_smoke.cpp"
+BUILDER = ROOT / "tools" / "build_gma3100_boot_fallbacks.py"
 
 EXPECTED = {
     "StrictGTAIV1040": "1",
@@ -71,6 +72,7 @@ def main() -> int:
     collector = COLLECTOR.read_text(encoding="utf-8")
     source = SOURCE.read_text(encoding="utf-8")
     smoke = SMOKE.read_text(encoding="utf-8")
+    builder = BUILDER.read_text(encoding="utf-8")
     require("9b97e454eb445e6467a70c1867c532e4de328d1dc35b2261ff35f669eb409873" in installer,
             "installer must enforce the known GTA IV 1.0.4.0 executable hash")
     require("D3D9_AVAILABLE_TEXTURE_MEMORY" in source and "HookDeviceGetAvailableTextureMem" in source,
@@ -85,6 +87,18 @@ def main() -> int:
             "collector omits first HRESULT failure or Reset result")
     require("SHADER_FALLBACK" in collector and "D3D9_AVAILABLE_TEXTURE_MEMORY" in collector,
             "collector omits shader/memory telemetry")
+    require("$mapSource = Join-Path $packageDir 'IVLegacyShaderFallbacks.ini'" in installer and
+            "$fallbackManifest = Join-Path $packageDir 'IVLegacyFallbacks.sha256'" in installer,
+            "installer must consume the packaged fallback map and PSO hash manifest")
+    require("Copy-Item -LiteralPath $mapSource -Destination $mapTarget" in installer and
+            "Copy-Item -LiteralPath $packagePso[$hash] -Destination $destination" in installer,
+            "installer must deploy the validated fallback map and nine PS2 files")
+    require("DEPTH_APPROX" in builder and "depth_sample_color_approximation" in builder,
+            "rejected oDepth shader must use the tested color-output approximation")
+    require("colour_destination = (colour_destination & ~0x000F0000) | 0x000F0000" in builder,
+            "rejected COLOR0 mask must be normalized for the PS2 approximation")
+    require("lower_depth_preserving" not in builder and "DEPTH_PRESERVE" not in builder,
+            "obsolete rejected oDepth-preserving path remains")
     print("PASS: one-run profile, low-risk launch switches, installer preflight and evidence collector")
     return 0
 
