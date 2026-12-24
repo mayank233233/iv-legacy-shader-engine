@@ -14,8 +14,15 @@ guarantee that the GMA 3100 can execute the game's complete graphics workload.
 
 - The verified game executable is retail GTA IV 1.0.4.0, SHA-256
   \`9b97e454eb445e6467a70c1867c532e4de328d1dc35b2261ff35f669eb409873\`.
-- Native GMA 3100 caps in the target logs: VS 3.0, PS 2.0, no hardware T&L,
-  PS2.0 caps 0, 12 temporaries and 96 instruction slots.
+- Intel's G31 product specification lists GMA 3100 hardware Vertex Shader
+  Model 2.0 and Pixel Shader 2.0. Historical target runs created the D3D9
+  device with software vertex processing (CreateDevice flags 0x24); the
+  resulting device-level API query reported VS 3.0 with hardware T&L disabled.
+  That API result must not be described as hardware VS 3.0 support.
+- The previous device-level telemetry omitted MaxVertexShaderConst and VS20Caps.
+  The current ASI records those fields before and after the compatibility
+  override. The adapter-level MaxVSConst=0 observations were a different
+  GetDeviceCaps query and do not establish the created device's constant limit.
 - Virtual PS3 capability reporting only passes the game's capability gate.
   It does not add PS3 hardware support.
 - Previous fallback-enabled logs showed 7/9 PS2 pixel shaders accepted and
@@ -47,12 +54,20 @@ The INI enables:
   preservation path.
 - Actual hash-matched PS2 pixel-shader fallback substitutions, not just a
   virtual PS3 capability report.
-- Bounded draw/material telemetry (128 draw records) and shader bytecode
-  capture.
+- Bounded draw/material telemetry (128 draw records), shader bytecode capture,
+  and bounded vertex/pixel float, integer and boolean shader-constant capture
+  (2,048 API-call records).
+- Device-level native and returned VS constant limits and VS20Caps.
 - One-shot specular-enable bypass used by the earlier controlled probe.
 
 Frame profiling and state/binding/constant caches remain disabled so the
 diagnostic run does not mix unrelated optimization experiments into the test.
+Constant *capture* is enabled: this records bounded SetVertexShaderConstant and
+SetPixelShaderConstant calls with the active shader object, frame, register
+range and raw values. It is needed to establish whether c208-c211 and the
+dynamic bone-matrix constants are populated and which shader receives them.
+The capture has a 2,048-record ceiling and is diagnostic, not a performance
+configuration.
 
 ## Preflight and one target-PC launch
 
