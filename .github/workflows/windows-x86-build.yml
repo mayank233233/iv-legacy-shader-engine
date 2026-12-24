@@ -291,7 +291,7 @@ jobs:
           if (-not (Test-Path artifact\IVLegacyASI.asi)) { throw 'Staged GTA IV telemetry ASI is missing.' }
           if (-not (Test-Path artifact\build\bin\IVLegacyConstants)) { throw 'Staged shader constant sidecars are missing.' }
           $constantFiles = @(Get-ChildItem artifact\build\bin\IVLegacyConstants -File -Filter '*.bin')
-          if ($constantFiles.Count -ne 6) { throw "Expected 6 constant sidecars in staged artifact; found $($constantFiles.Count)." }
+          if ($constantFiles.Count -ne 12) { throw "Expected 12 constant sidecars (6 VS + 6 PS) in staged artifact; found $($constantFiles.Count)." }
           $bytecode = @(Get-ChildItem artifact\build\out -File | Where-Object { $_.Extension -in @('.vso', '.pso') })
           if ($bytecode.Count -ne 7) { throw "Expected 7 shader bytecode files in staged artifact; found $($bytecode.Count)." }
 
