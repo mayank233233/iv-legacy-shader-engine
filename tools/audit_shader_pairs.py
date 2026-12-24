@@ -816,14 +816,23 @@ def audit_log(
         "draw_calls_audited": len(draws),
         "unique_shader_pairs_audited": len(stage_cache),
         "capture_files_indexed": sum(len(items) for items in captures.values()),
+        "shader_create_event_count": draw_report.get("shader_create_event_count", 0),
+        "shader_create_failure_count": draw_report.get("shader_create_failure_count", 0),
+        "failed_shader_creations": [
+            item for item in draw_report.get("shader_create_events", [])
+            if item.get("succeeded") is False
+        ],
+        "shader_create_events": draw_report.get("shader_create_events", []),
         "status_counts": dict(sorted(counts.items())),
         "draw_calls": draws,
         "scope_note": (
             "Read-only static pairing audit. A pair candidate is only a manual-lowering "
             "candidate; no VS2/PS2 bytecode is emitted and no driver acceptance, visual "
             "equivalence, gameplay correctness or FPS is established. Per-draw render, "
-            "depth, texture and buffer telemetry is observational. The current capture "
-            "does not include individual blend/depth/alpha/sampler state values."
+            "depth, texture and buffer telemetry is observational. Shader creation "
+            "attempts and failures are reported independently and are not treated as "
+            "draw-level VS/PS pairs. The current capture does not include individual "
+            "blend/depth/alpha/sampler state values."
         ),
     }
 
