@@ -295,6 +295,31 @@ jobs:
           $bytecode = @(Get-ChildItem artifact\build\out -File | Where-Object { $_.Extension -in @('.vso', '.pso') })
           if ($bytecode.Count -ne 7) { throw "Expected 7 shader bytecode files in staged artifact; found $($bytecode.Count)." }
 
+          # Keep the exact offline shader auditors available for local, non-runtime
+          # candidate analysis. These are not copied into the game package.
+          $researchTools = 'artifact\research-tools'
+          New-Item -ItemType Directory -Force $researchTools | Out-Null
+          foreach ($tool in @(
+            'audit_vs3_to_vs2.py',
+            'audit_sm3_to_sm2.py',
+            'audit_shader_pairs.py',
+            'lower_shader_pairs.py',
+            'analyze_asi_log.py',
+            'analyze_asi_constants.py'
+          )) {
+            Copy-Item ("tools\" + $tool) $researchTools
+          }
+          $requiredResearch = @(
+            'audit_vs3_to_vs2.py','audit_sm3_to_sm2.py',
+            'audit_shader_pairs.py','lower_shader_pairs.py',
+            'analyze_asi_log.py','analyze_asi_constants.py'
+          )
+          foreach ($tool in $requiredResearch) {
+            if (-not (Test-Path (Join-Path $researchTools $tool))) {
+              throw "Research auditor missing from artifact: $tool"
+            }
+          }
+
       - name: Upload build outputs
         uses: actions/upload-artifact@v4
         with:
