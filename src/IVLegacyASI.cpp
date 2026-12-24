@@ -38,6 +38,7 @@ namespace
     enum D3D9DeviceVTableSlot
     {
         kDeviceTestCooperativeLevelSlot = 3,
+        kDeviceGetAvailableTextureMemSlot = 4,
         kDeviceEvictManagedResourcesSlot = 5,
         kDeviceGetDirect3DSlot = 6,
         kDeviceGetDeviceCapsSlot = 7,
@@ -160,6 +161,7 @@ namespace
     volatile LONG g_d3d9ApiFailureCount = 0;
     volatile LONG g_sceneApiLogCount = 0;
     volatile LONG g_resetApiLogCount = 0;
+    volatile LONG g_availableTextureMemoryLogCount = 0;
     volatile LONG g_resetInProgress = 0;
     volatile LONG g_resetThreadId = 0;
     volatile LONG g_presentApiLogCount = 0;
@@ -316,6 +318,7 @@ namespace
         D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
 
     typedef HRESULT (WINAPI* DeviceTestCooperativeLevelFn)(IDirect3DDevice9*);
+    typedef UINT (WINAPI* DeviceGetAvailableTextureMemFn)(IDirect3DDevice9*);
     typedef HRESULT (WINAPI* DeviceEvictManagedResourcesFn)(IDirect3DDevice9*);
     typedef HRESULT (WINAPI* DeviceGetDirect3DFn)(IDirect3DDevice9*, IDirect3D9**);
     typedef HRESULT (WINAPI* DeviceGetCreationParametersFn)(
@@ -489,6 +492,7 @@ namespace
     D3D9CreateDeviceFn g_realD3D9CreateDevice = NULL;
 
     DeviceTestCooperativeLevelFn g_realDeviceTestCooperativeLevel = NULL;
+    DeviceGetAvailableTextureMemFn g_realDeviceGetAvailableTextureMem = NULL;
     DeviceEvictManagedResourcesFn g_realDeviceEvictManagedResources = NULL;
     DeviceGetDirect3DFn g_realDeviceGetDirect3D = NULL;
     DeviceGetCreationParametersFn g_realDeviceGetCreationParameters = NULL;
@@ -2767,6 +2771,33 @@ namespace
         TraceD3D9ApiFailure(
             "IDirect3DDevice9::GetViewport", callerAddress, hr);
         return hr;
+    }
+
+    UINT WINAPI HookDeviceGetAvailableTextureMem(IDirect3DDevice9* self)
+    {
+        // Observe only calls made by the game. Do not issue a separate query:
+        // on legacy drivers even an apparently harmless extra probe can be
+        // disruptive, and the returned value is advisory rather than a VRAM
+        // capacity measurement.
+        const UINT availableBytes = g_realDeviceGetAvailableTextureMem
+            ? g_realDeviceGetAvailableTextureMem(self)
+            : 0;
+        const LONG sequence = InterlockedIncrement(&g_availableTextureMemoryLogCount);
+        if (g_drawTelemetryEnabled && sequence <= 64)
+        {
+            const double availableMiB =
+                static_cast<double>(availableBytes) / (1024.0 * 1024.0);
+            Log(
+                "D3D9_AVAILABLE_TEXTURE_MEMORY seq=%ld available_bytes=%lu "
+                "available_mib=%.2f source=%s device=%p thread=%lu",
+                sequence,
+                static_cast<unsigned long>(availableBytes),
+                availableMiB,
+                g_realDeviceGetAvailableTextureMem ? "driver" : "missing_original",
+                self,
+                static_cast<unsigned long>(GetCurrentThreadId()));
+        }
+        return availableBytes;
     }
 
     HRESULT WINAPI HookDeviceTestCooperativeLevel(IDirect3DDevice9* self)
@@ -5883,6 +5914,17 @@ namespace
                     static_cast<unsigned>(pool),
                     static_cast<unsigned long>(hr));
             }
+            else
+            {
+                Log(
+                    "TEXTURE_CREATE_FAILED type=3D width=%u height=%u depth=%u "
+                    "levels=%u usage=0x%08lX format=%u pool=%u hr=0x%08lX",
+                    width, height, depth, levels,
+                    static_cast<unsigned long>(usage),
+                    static_cast<unsigned>(format),
+                    static_cast<unsigned>(pool),
+                    static_cast<unsigned long>(hr));
+            }
         }
         TraceD3D9ApiFailure("HookDeviceCreateVolumeTexture", callerAddress, hr);
         return hr;
@@ -5913,6 +5955,17 @@ namespace
                     "TEXTURE_OBJECT_CREATED type=CUBE object=%p edge=%u "
                     "levels=%u usage=0x%08lX format=%u pool=%u hr=0x%08lX",
                     *texture, edgeLength, levels,
+                    static_cast<unsigned long>(usage),
+                    static_cast<unsigned>(format),
+                    static_cast<unsigned>(pool),
+                    static_cast<unsigned long>(hr));
+            }
+            else
+            {
+                Log(
+                    "TEXTURE_CREATE_FAILED type=CUBE edge=%u levels=%u "
+                    "usage=0x%08lX format=%u pool=%u hr=0x%08lX",
+                    edgeLength, levels,
                     static_cast<unsigned long>(usage),
                     static_cast<unsigned>(format),
                     static_cast<unsigned>(pool),
@@ -6605,6 +6658,8 @@ namespace
 
         g_realDeviceTestCooperativeLevel =
             reinterpret_cast<DeviceTestCooperativeLevelFn>(original[kDeviceTestCooperativeLevelSlot]);
+        g_realDeviceGetAvailableTextureMem =
+            reinterpret_cast<DeviceGetAvailableTextureMemFn>(original[kDeviceGetAvailableTextureMemSlot]);
         g_realDeviceEvictManagedResources =
             reinterpret_cast<DeviceEvictManagedResourcesFn>(original[kDeviceEvictManagedResourcesSlot]);
         g_realDeviceGetDirect3D =
@@ -6901,6 +6956,8 @@ namespace
                 reinterpret_cast<void*>(HookDeviceCreateQuery);
             hooked[kDeviceTestCooperativeLevelSlot] =
                 reinterpret_cast<void*>(HookDeviceTestCooperativeLevel);
+            hooked[kDeviceGetAvailableTextureMemSlot] =
+                reinterpret_cast<void*>(HookDeviceGetAvailableTextureMem);
             hooked[kDeviceGetDisplayModeSlot] =
                 reinterpret_cast<void*>(HookDeviceGetDisplayMode);
             hooked[kDeviceGetBackBufferSlot] =
@@ -7679,7 +7736,7 @@ namespace
             Log("STARTUP_WINDOWED_RESET_BYPASS_DISABLED reason=strict_target_or_forced_windowed_create_required");
         }
         if (g_bypassInitialWindowedResetsEnabled)
-            Log("STARTUP_WINDOWED_RESET_BYPASS_ENABLED max_resets=2 max_age_ms=30000 requires_same_device_thread_and_cooperative_level default=off");
+            Log("STARTUP_WINDOWED_RESET_BYPASS_ENABLED max_resets=2 max_age_ms=30000 requires_same_device_thread_and_expected_reset_parameters default=off");
 
         if (!strictVersion && g_softwareVertexProcessingRetryEnabled)
         {
