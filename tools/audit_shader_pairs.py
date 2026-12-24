@@ -20,7 +20,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from analyze_asi_log import analyze_log
+from analyze_asi_log import analyze_log, decode_vertex_processing_mode
 import audit_sm3_to_sm2
 import audit_vs3_to_vs2
 
