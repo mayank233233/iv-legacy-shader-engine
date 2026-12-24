@@ -795,6 +795,25 @@ def audit_draw(
         result["status"] = "pair_candidate_for_manual_lowering"
     return result
 
+def select_caps_snapshot(
+    snapshots: list[dict[str, Any]],
+) -> tuple[dict[str, Any] | None, str]:
+    """Select the created device's native caps, never an adapter-only query."""
+    device_snapshots = [
+        item for item in snapshots if item.get("source") == "device_query"
+    ]
+    native = [item for item in device_snapshots if item.get("stage") == "native"]
+    if native:
+        return native[-1], "device_native"
+    returned = [
+        item for item in device_snapshots
+        if item.get("stage") == "caller_visible"
+    ]
+    if returned:
+        return returned[-1], "device_caller_visible_fallback"
+    return None, "device_caps_unavailable"
+
+
 def audit_log(
     log_path: Path,
     capture_directory: Path,
@@ -802,7 +821,7 @@ def audit_log(
     draw_report = analyze_log(log_path)
     captures = index_captures(capture_directory)
     caps_list = draw_report.get("device_capability_snapshots", [])
-    caps = caps_list[-1] if caps_list else None
+    caps, caps_selection = select_caps_snapshot(caps_list)
     stage_cache: dict[tuple[str, str], dict[str, Any]] = {}
     draws = [
         audit_draw(draw, captures, caps, stage_cache)
@@ -816,6 +835,8 @@ def audit_log(
         "draw_calls_audited": len(draws),
         "unique_shader_pairs_audited": len(stage_cache),
         "capture_files_indexed": sum(len(items) for items in captures.values()),
+        "device_caps_selection": caps_selection,
+        "device_caps_used_for_vs2_limits": caps,
         "shader_create_event_count": draw_report.get("shader_create_event_count", 0),
         "shader_create_failure_count": draw_report.get("shader_create_failure_count", 0),
         "failed_shader_creations": [
@@ -1063,6 +1084,18 @@ def _self_test() -> None:
             "c96" in reason
             for reason in high_constant_audit["vertex_stage"]["reasons"]
         ), high_constant_audit
+
+    cap_snapshots = [
+        {"source": "d3d9_adapter_query", "stage": "native", "max_vertex_shader_constants": 0},
+        {"source": "device_query", "stage": "native", "max_vertex_shader_constants": 96},
+        {"source": "device_query", "stage": "caller_visible", "max_vertex_shader_constants": 96},
+    ]
+    selected_caps, selected_source = select_caps_snapshot(cap_snapshots)
+    assert selected_source == "device_native"
+    assert selected_caps["max_vertex_shader_constants"] == 96
+    selected_caps, selected_source = select_caps_snapshot(cap_snapshots[:1])
+    assert selected_caps is None
+    assert selected_source == "device_caps_unavailable"
 
     print("PASS: paired VS3/PS3 interface, layout, device-cap and draw-level audit self-tests")
 
