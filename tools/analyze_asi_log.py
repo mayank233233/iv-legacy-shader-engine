@@ -953,11 +953,19 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "replacement_shader_hash": fallback["target_hash"],
                 "replacement_profile": fallback["target_profile"],
                 "draw_calls": 0,
+                "successful_draw_calls": 0,
+                "failed_draw_calls": 0,
                 "primitive_submissions": 0,
+                "successful_primitive_submissions": 0,
                 "frames": set(),
             })
             item["draw_calls"] += 1
             item["primitive_submissions"] += draw["primitive_count"]
+            if draw["succeeded"]:
+                item["successful_draw_calls"] += 1
+                item["successful_primitive_submissions"] += draw["primitive_count"]
+            else:
+                item["failed_draw_calls"] += 1
             item["frames"].add(draw["frame"])
 
         vertex_fallback = draw["vertex_shader_fallback"]
@@ -970,11 +978,19 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "replacement_shader_hash": vertex_fallback["target_hash"],
                 "replacement_profile": vertex_fallback["target_profile"],
                 "draw_calls": 0,
+                "successful_draw_calls": 0,
+                "failed_draw_calls": 0,
                 "primitive_submissions": 0,
+                "successful_primitive_submissions": 0,
                 "frames": set(),
             })
             item["draw_calls"] += 1
             item["primitive_submissions"] += draw["primitive_count"]
+            if draw["succeeded"]:
+                item["successful_draw_calls"] += 1
+                item["successful_primitive_submissions"] += draw["primitive_count"]
+            else:
+                item["failed_draw_calls"] += 1
             item["frames"].add(draw["frame"])
 
     normalized_shader_usage = []
