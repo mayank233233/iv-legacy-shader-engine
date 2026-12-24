@@ -91,6 +91,17 @@ def main() -> int:
             "collector must select only this run's crash dump and retain useful large dumps")
     require("SHADER_FALLBACK" in collector and "D3D9_AVAILABLE_TEXTURE_MEMORY" in collector,
             "collector omits shader/memory telemetry")
+    require("'DRAW_CALL '" in collector and "'D3D9_DRAW_CALL'" not in collector,
+            "collector must match the actual DRAW_CALL log marker")
+    for marker in (
+        "VERTEX_DECL_OBJECT_CREATED", "VERTEX_DECL_ELEMENT",
+        "SET_VERTEX_DECLARATION", "SET_FVF", "SET_STREAM_SOURCE",
+        "SET_VERTEX_SHADER", "SET_PIXEL_SHADER", "SET_TEXTURE",
+        "TEXTURE_OBJECT_CREATED", "BUFFER_OBJECT_CREATED",
+        "SHADER_OBJECT_CREATED", "SHADER_FALLBACK_OBJECT_MAP"
+    ):
+        require("'" + marker + "'" in collector,
+                f"collector omits draw-pair evidence marker {marker}")
     require("$mapSource = Join-Path $packageDir 'IVLegacyShaderFallbacks.ini'" in installer and
             "$fallbackManifest = Join-Path $packageDir 'IVLegacyFallbacks.sha256'" in installer,
             "installer must consume the packaged fallback map and PSO hash manifest")
