@@ -214,6 +214,32 @@ def select_successful_device_creation(events: list[dict[str, Any]]) -> dict[str,
                 }
             pending = None
             retry_request = None
+        elif kind == "final_result":
+            if event.get("succeeded") is True:
+                base = retry_request or pending or selected or {}
+                selected = {
+                    **base,
+                    **event,
+                    "event": "successful_final_result",
+                    "initial_behavior_flags": event.get("initial_behavior_flags"),
+                    "behavior_flags": event.get("behavior_flags"),
+                    "vertex_processing_mode": event.get("vertex_processing_mode"),
+                    "requests_hardware_vertex_processing": bool(
+                        int(event.get("behavior_flags") or 0) & 0x40
+                    ),
+                    "requests_software_vertex_processing": bool(
+                        int(event.get("behavior_flags") or 0) & 0x20
+                    ),
+                    "requests_mixed_vertex_processing": bool(
+                        int(event.get("behavior_flags") or 0) & 0x80
+                    ),
+                    "pure_device": bool(int(event.get("behavior_flags") or 0) & 0x10),
+                    "multithreaded": bool(int(event.get("behavior_flags") or 0) & 0x4),
+                    "software_vp_retry": event.get("software_vp_retry", False),
+                    "device": event.get("device"),
+                }
+            pending = None
+            retry_request = None
     return selected
 
 
@@ -339,6 +365,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
                     "d3d9_adapter_query"
                     if is_d3d9_interface else "device_query"
                 ),
+                "device": normalize_pointer(fields.get("device")),
                 "stage": snapshot_stage,
                 "adapter": int_field(fields, "adapter", -1),
                 "device_type": int_field(fields, "type", -1),
@@ -428,6 +455,25 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "height": int_field(fields, "height"),
                 "backbuffer_format": int_field(fields, "backbuffer_format", -1),
                 "windowed": int_field(fields, "windowed", -1),
+                "log_line": line_number,
+            })
+            continue
+
+        if "D3D9_CREATE_DEVICE_FINAL_RESULT " in raw_line:
+            fields = parse_fields(raw_line)
+            actual_flags = int_field(fields, "actual_flags", -1)
+            device_create_events.append({
+                "event": "final_result",
+                "hr": fields.get("hr"),
+                "succeeded": hresult_succeeded(fields.get("hr")),
+                "initial_behavior_flags": int_field(fields, "initial_flags", -1),
+                "behavior_flags": actual_flags,
+                "vertex_processing_mode": fields.get(
+                    "vertex_processing_mode",
+                    decode_vertex_processing_mode(actual_flags)
+                ),
+                "software_vp_retry": int_field(fields, "software_vp_retry", 0) == 1,
+                "device": normalize_pointer(fields.get("device")),
                 "log_line": line_number,
             })
             continue
