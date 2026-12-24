@@ -93,6 +93,9 @@ def main() -> int:
             "collector omits shader/memory telemetry")
     require("'DRAW_CALL '" in collector and "'D3D9_DRAW_CALL'" not in collector,
             "collector must match the actual DRAW_CALL log marker")
+    require("'D3D9_SHADER_CREATE_RESULT'" in collector and
+            "D3D9_SHADER_CREATE_RESULT seq=%ld stage=%s source_valid=%u" in source,
+            "collector/source must record shader source hashes, create HRESULTs and caller RVAs")
     for marker in (
         "VERTEX_DECL_OBJECT_CREATED", "VERTEX_DECL_ELEMENT",
         "SET_VERTEX_DECLARATION", "SET_FVF", "SET_STREAM_SOURCE",
