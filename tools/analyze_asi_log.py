@@ -171,18 +171,49 @@ def decode_vertex_processing_mode(flags: int) -> str:
 
 def select_successful_device_creation(events: list[dict[str, Any]]) -> dict[str, Any] | None:
     pending: dict[str, Any] | None = None
+    retry_request: dict[str, Any] | None = None
     selected: dict[str, Any] | None = None
     for event in events:
-        if event.get("event") == "request":
+        kind = event.get("event")
+        if kind == "request":
             pending = event
-        elif event.get("event") == "result":
+            retry_request = None
+        elif kind == "result":
             if pending is not None and event.get("succeeded") is True:
                 selected = {
                     **pending,
                     "create_hr": event.get("hr"),
                     "result_log_line": event.get("log_line"),
+                    "software_vp_retry": False,
+                }
+                pending = None
+                retry_request = None
+            # Preserve a failed request until the optional retry decision/result
+            # arrives. It is not a successful device creation.
+        elif kind == "retry" and pending is not None:
+            retry_flags = int(event.get("retry_flags", pending["behavior_flags"]))
+            retry_request = {
+                **pending,
+                "behavior_flags": retry_flags,
+                "vertex_processing_mode": decode_vertex_processing_mode(retry_flags),
+                "requests_hardware_vertex_processing": bool(retry_flags & 0x40),
+                "requests_software_vertex_processing": bool(retry_flags & 0x20),
+                "requests_mixed_vertex_processing": bool(retry_flags & 0x80),
+                "pure_device": bool(retry_flags & 0x10),
+                "multithreaded": bool(retry_flags & 0x4),
+                "original_behavior_flags": pending["behavior_flags"],
+                "software_vp_retry": True,
+                "retry_log_line": event.get("log_line"),
+            }
+        elif kind == "retry_result":
+            if retry_request is not None and event.get("succeeded") is True:
+                selected = {
+                    **retry_request,
+                    "create_hr": event.get("hr"),
+                    "result_log_line": event.get("log_line"),
                 }
             pending = None
+            retry_request = None
     return selected
 
 
@@ -397,6 +428,29 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "height": int_field(fields, "height"),
                 "backbuffer_format": int_field(fields, "backbuffer_format", -1),
                 "windowed": int_field(fields, "windowed", -1),
+                "log_line": line_number,
+            })
+            continue
+
+        if "D3D9_CREATE_DEVICE_SWVP_RETRY " in raw_line:
+            fields = parse_fields(raw_line)
+            device_create_events.append({
+                "event": "retry",
+                "original_hr": fields.get("original_hr"),
+                "original_flags": int_field(fields, "original_flags", -1),
+                "retry_flags": int_field(fields, "retry_flags", -1),
+                "native_hw_tnl": int_field(fields, "native_hw_tnl", -1),
+                "caps_hr": fields.get("caps_hr"),
+                "log_line": line_number,
+            })
+            continue
+
+        if "D3D9_CREATE_DEVICE_SWVP_RETRY_RESULT " in raw_line:
+            fields = parse_fields(raw_line)
+            device_create_events.append({
+                "event": "retry_result",
+                "hr": fields.get("hr"),
+                "succeeded": hresult_succeeded(fields.get("hr")),
                 "log_line": line_number,
             })
             continue
