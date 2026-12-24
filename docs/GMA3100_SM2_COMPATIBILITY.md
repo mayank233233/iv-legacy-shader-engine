@@ -2,7 +2,9 @@
 
 ## Target and constraints
 
-This branch targets the original 32-bit PC release, `GTAIV.exe` file version `1.0.4.0`, on Windows x86 with Intel GMA 3100 (8086:29C2). The GMA 3100 exposes Shader Model 2.0 hardware capabilities. A compatibility layer cannot add native SM3 instructions, extra shader registers, render targets, or missing hardware features.
+This branch targets the original 32-bit PC release, `GTAIV.exe` file version `1.0.4.0`, on Windows x86 with Intel GMA 3100 (8086:29C2). Intel's G31 graphics specification lists the GMA 3100 hardware as Vertex Shader Model 2.0 and Hardware Pixel Shader 2.0. A compatibility layer cannot add native SM3 instructions, extra shader registers, render targets, or missing hardware features.
+
+Historical GTA IV logs show the successful CreateDevice request used flags `0x24`, including `D3DCREATE_SOFTWARE_VERTEXPROCESSING`. The subsequent `IDirect3DDevice9::GetDeviceCaps` call reported VS 3.0 with `HWTransformAndLight=0`. Microsoft documents that this device-level call retrieves software vertex-pipeline capabilities when software VP is active. This explains why the device-level API could report VS 3.0 without implying that the GMA 3100 silicon implements hardware VS 3.0. Adapter-level `IDirect3D9::GetDeviceCaps` results must be kept separate from device-level software-pipeline results.
 
 Rockstar's published error-code mapping distinguishes `DD3D50` (DirectX 9 video card required) from `DD3D60` (Shader Model 3.0 or higher required). When the code and displayed text disagree, capture the exact dialog and D3D9 report rather than assuming either diagnosis.
 
@@ -10,8 +12,10 @@ Rockstar's published error-code mapping distinguishes `DD3D50` (DirectX 9 video 
 
 - An opt-in `EnableSM2CompatibilityMode=1` setting, default OFF.
 - A narrow virtual capability override: only `VertexShaderVersion` and `PixelShaderVersion` are reported to the game as 3.0.
-- All other hardware capability fields remain the real driver values.
+- All other capability fields remain the real driver values.
 - The override is applied to both `IDirect3D9::GetDeviceCaps` and `IDirect3DDevice9::GetDeviceCaps`.
+- The two calls are not interchangeable: the device-level call reports software
+  vertex-pipeline capabilities when the device was created in software VP mode.
 - Enabling the mode forces D3D9 telemetry and source shader-bytecode capture, including bytecode submitted to shader creation when the hardware driver rejects it.
 - The override is disabled when strict GTA IV 1.0.4.0 validation is disabled.
 - The existing runtime fallback continues to accept only explicit source-hash mappings to validated `vs_2_0` / `ps_2_0` bytecode.
