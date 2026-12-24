@@ -18,11 +18,14 @@ guarantee that the GMA 3100 can execute the game's complete graphics workload.
   Model 2.0 and Pixel Shader 2.0. Historical target runs created the D3D9
   device with software vertex processing (CreateDevice flags 0x24); the
   resulting device-level API query reported VS 3.0 with hardware T&L disabled.
-  That API result must not be described as hardware VS 3.0 support.
-- The previous device-level telemetry omitted MaxVertexShaderConst and VS20Caps.
-  The current ASI records those fields before and after the compatibility
-  override. The adapter-level MaxVSConst=0 observations were a different
-  GetDeviceCaps query and do not establish the created device's constant limit.
+  Microsoft's Direct3D documentation says the device-level GetDeviceCaps
+  call reports software vertex-pipeline capabilities in this mode. That API
+  result must not be described as hardware VS 3.0 support.
+- Adapter-level and device-level GetDeviceCaps values must be treated
+  separately. The current ASI records device MaxVertexShaderConst and VS20Caps
+  before and after the compatibility override; older adapter-level
+  MaxVSConst=0 observations do not establish the created software device's
+  constant limit.
 - Virtual PS3 capability reporting only passes the game's capability gate.
   It does not add PS3 hardware support.
 - Previous fallback-enabled logs showed 7/9 PS2 pixel shaders accepted and
