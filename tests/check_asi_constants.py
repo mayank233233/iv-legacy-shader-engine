@@ -57,6 +57,16 @@ def main() -> None:
         write_capture(ps_path, 1, 3, 2, 7, [(0.25, 0.5, 0.75, 1.0)], shader_object=0xABCDEF01)
         legacy_path = directory / "VS_legacy_v1.bin"
         write_v1_capture(legacy_path)
+        vs_high_constants_path = directory / "VS_c208_c211.bin"
+        write_capture(
+            vs_high_constants_path, 0, 3, 7, 208,
+            [
+                (208.0, 208.5, 209.0, 209.5),
+                (210.0, 210.5, 211.0, 211.5),
+                (212.0, 212.5, 213.0, 213.5),
+                (214.0, 214.5, 215.0, 215.5),
+            ],
+        )
         vs_int_path = directory / "VS_integer.bin"
         ps_int_path = directory / "PS_integer.bin"
         vs_bool_path = directory / "VS_boolean.bin"
@@ -91,23 +101,33 @@ def main() -> None:
         log_path.write_text(
             "[12:00:00.000] SHADER_OBJECT_CREATED stage=VS object=1234ABCD profile=VS_3_0 bytes=96 hash=aaa111 hr=0x00000000\n"
             "[12:00:00.001] SHADER_OBJECT_CREATED stage=PS object=ABCDEF01 profile=PS_2_0 bytes=64 hash=bbb222 hr=0x00000000\n"
+            "[12:00:00.0015] VERTEX_SHADER_FALLBACK_OBJECT_MAP object=1234ABCD source_hash=vvv111 target_hash=aaa111 target_profile=vs_2_0\n"
             "[12:00:00.002] SHADER_FALLBACK_OBJECT_MAP object=ABCDEF01 source_hash=ccc333 target_hash=bbb222 target_profile=ps_2_0\n",
             encoding="utf-8",
         )
         report = analyze_directory(directory, log_path)
-        assert report["record_count"] == 7
+        assert report["record_count"] == 8
         assert report["invalid_record_count"] == 0
-        assert report["stage_counts"] == {"VS": 4, "PS": 3}
+        assert report["stage_counts"] == {"VS": 5, "PS": 3}
         assert report["frame_indices"] == [2, 3]
-        assert report["shader_objects_resolved"] == 6
+        assert report["shader_objects_resolved"] == 7
 
         vs_sidecar = next(record for record in report["records"] if record["stage"] == "VS" and record["version"] == 2)
         ps_sidecar = next(record for record in report["records"] if record["stage"] == "PS")
         assert vs_sidecar["shader_profile"] == "vs_3_0"
         assert vs_sidecar["shader_bytecode_hash"] == "aaa111"
+        assert vs_sidecar["source_shader_hash"] == "vvv111"
         assert ps_sidecar["shader_profile"] == "ps_2_0"
         assert ps_sidecar["shader_bytecode_hash"] == "bbb222"
         assert ps_sidecar["source_shader_hash"] == "ccc333"
+        high_window = report["high_vertex_constant_windows"][0]
+        assert high_window["shader_object"] == "1234ABCD"
+        assert high_window["shader_bytecode_hash"] == "aaa111"
+        assert high_window["source_shader_hash"] == "vvv111"
+        assert high_window["registers_captured"] == [208, 209, 210, 211]
+        assert high_window["complete_c208_c211_window"] is True
+        assert high_window["register_values"]["208"] == [208.0, 208.5, 209.0, 209.5]
+        assert report["complete_c208_c211_windows"] == 1
 
         bad_path = directory / "bad.bin"
         bad_path.write_bytes(b"BAD!" + vs_path.read_bytes()[4:])
