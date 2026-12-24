@@ -169,6 +169,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
     render_target_bind_events: list[dict[str, Any]] = []
     depth_stencil_bind_events: list[dict[str, Any]] = []
     shaders_by_address: dict[tuple[str, str], dict[str, Any]] = {}
+    shader_create_events: list[dict[str, Any]] = []
     fallback_by_address: dict[tuple[str, str], dict[str, Any]] = {}
     textures_by_address: dict[str, dict[str, Any]] = {}
     buffers_by_address: dict[str, dict[str, Any]] = {}
@@ -421,6 +422,30 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "multisample_quality": int_field(fields, "quality", -1),
                 "hr": fields.get("hr"),
                 "succeeded": hresult_succeeded(fields.get("hr")),
+                "log_line": line_number,
+            })
+            continue
+
+        if "D3D9_SHADER_CREATE_RESULT " in raw_line:
+            fields = parse_fields(raw_line)
+            stage = fields.get("stage", "").upper()
+            source_hash = fields.get("source_hash", "").upper()
+            if stage not in {"VS", "PS"}:
+                continue
+            shader_create_events.append({
+                "sequence": int_field(fields, "seq", -1),
+                "stage": stage,
+                "source_valid": int_field(fields, "source_valid", 0) == 1,
+                "source_hash": source_hash or None,
+                "source_version": fields.get("source_version"),
+                "source_bytes": int_field(fields, "source_bytes", -1),
+                "caller_va": int_field(fields, "caller", -1),
+                "caller_rva": int_field(fields, "caller_rva", -1),
+                "thread": int_field(fields, "thread", -1),
+                "hr": fields.get("hr"),
+                "succeeded": hresult_succeeded(fields.get("hr")),
+                "object": normalize_pointer(fields.get("object")),
+                "fallback_used": int_field(fields, "fallback_used", 0) == 1,
                 "log_line": line_number,
             })
             continue
@@ -1034,6 +1059,11 @@ def analyze_log(path: Path) -> dict[str, Any]:
         "schema_version": 1,
         "input_file": str(path),
         "shader_objects_observed": len(shaders_by_address),
+        "shader_create_event_count": len(shader_create_events),
+        "shader_create_failure_count": sum(
+            1 for item in shader_create_events if item["succeeded"] is False
+        ),
+        "shader_create_events": shader_create_events,
         "draw_calls_observed": len(draws),
         "successful_draw_calls": len(draws) - failed_draws,
         "failed_draw_calls": failed_draws,
