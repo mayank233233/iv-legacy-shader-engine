@@ -2,7 +2,7 @@
 """Build a first-playtest PS 3.0 -> PS 2.0 fallback set for GTA IV 1.0.4.0.
 
 This is intentionally hash-locked to the nine pixel shaders captured from the
-GMA 3100 target. Seven shaders receive semantic-preserving token rewrites, including a PS2 depth-output path. Two known unsupported shaders receive one-pass, material-preserving approximations.
+GMA 3100 target. Seven shaders receive semantic-preserving token rewrites. Two known unsupported shaders receive one-pass, material-preserving approximations.
 It does not translate arbitrary shaders or certify visual equivalence.
 """
 from __future__ import annotations
@@ -37,14 +37,14 @@ TEMP_OUTPUT = {
     "5DFF8BA3BC106E6E": (192, OP_TEXLD),
     "ADBA2772BB07E492": (204, OP_TEXLD),
 }
-DEPTH_PRESERVE = {
+DEPTH_APPROX = {
     "E5B061EC6BC2B3AC": 248,
 }
 APPROX = {
     "067296A09097C74C": (636, "stipple_base_texture_tint"),
     "41E651FF2F5D948A": (4872, "single_pass_albedo_vertex_tint"),
 }
-EXPECTED = {**DIRECT, **DEPTH_PRESERVE, **{k: v[0] for k, v in TEMP_OUTPUT.items()}, **{k: v[0] for k, v in APPROX.items()}}
+EXPECTED = {**DIRECT, **DEPTH_APPROX, **{k: v[0] for k, v in TEMP_OUTPUT.items()}, **{k: v[0] for k, v in APPROX.items()}}
 
 
 def fnv1a64(data: bytes) -> str:
@@ -277,7 +277,12 @@ def lower_approx(source_hash: str, data: bytes) -> tuple[bytes, str]:
     # PS 2.0 input/texture DCL uses 0x80000000 plus the destination token.
     # Do not copy the PS 3.0 dcl_usage semantic token.
     texcoord_dcl = Instruction(0x02000000 | OP_DCL, (0x80000000, replace_register(texcoord.operands[1], 3, 0)), texcoord.offset)
-    colour_dcl = Instruction(0x02000000 | OP_DCL, (0x80000000, replace_register(colour.operands[1], 1, 0)), colour.offset)
+    colour_destination = replace_register(colour.operands[1], 1, 0)
+    # The 41E651... source declares COLOR0 with a partial x/w mask (0x9).
+    # The GMA 3100 rejected the emitted PS2 shader; use a full v0 declaration
+    # mask while retaining the actual source swizzle derived from the original.
+    colour_destination = (colour_destination & ~0x000F0000) | 0x000F0000
+    colour_dcl = Instruction(0x02000000 | OP_DCL, (0x80000000, colour_destination), colour.offset)
     texcoord_src = source_token_from_dcl(texcoord)
     colour_src = source_token_from_dcl(colour)
     out = [PS20]
@@ -288,6 +293,40 @@ def lower_approx(source_hash: str, data: bytes) -> tuple[bytes, str]:
     out.extend(encode_instruction(OP_MOV, [0x800F0800, 0x80E40000]))
     out.append(END)
     return struct.pack("<%dI" % len(out), *out), recipe
+
+
+def lower_depth_approx(source_hash: str, data: bytes) -> tuple[bytes, str]:
+    """Replace the rejected oDepth write with a sampled-depth color output."""
+    if len(data) != DEPTH_APPROX[source_hash]:
+        raise ValueError(f"{source_hash}: source size changed")
+    _, instructions = parse_ps(data, PS30)
+    texcoord = find_approx_decl(instructions, D3DDECLUSAGE_TEXCOORD, 0)
+    sampler = find_sampler0_decl(instructions)
+    texture_reads = [inst for inst in instructions if inst.opcode == OP_TEXLD]
+    color_writes = [
+        inst for inst in instructions
+        if inst.operands and output_color_dest(inst.operands[0])
+    ]
+    depth_writes = [
+        inst for inst in instructions
+        if inst.operands and reg_type(inst.operands[0]) == 9
+    ]
+    if len(texture_reads) != 1 or len(color_writes) != 1 or len(depth_writes) != 1:
+        raise ValueError(f"{source_hash}: unexpected depth-map shader shape")
+
+    texcoord_dcl = Instruction(
+        0x02000000 | OP_DCL,
+        (0x80000000, replace_register(texcoord.operands[1], 3, 0)),
+        texcoord.offset,
+    )
+    texture_coord = source_token_from_dcl(texcoord)
+    out = [PS20]
+    for inst in (texcoord_dcl, sampler):
+        out.extend([inst.token, *inst.operands])
+    out.extend(encode_instruction(OP_TEXLD, [0x800F0000, texture_coord, 0xA0E40800]))
+    out.extend(encode_instruction(OP_MOV, [0x800F0800, 0x80E40000]))
+    out.append(END)
+    return struct.pack("<%dI" % len(out), *out), "depth_sample_color_approximation"
 
 
 def validate_ps20(data: bytes) -> None:
@@ -411,7 +450,28 @@ def self_test() -> None:
     else:
         raise AssertionError("one-operand PS2 DCL was incorrectly accepted")
 
-    # The PS2.0 path also keeps oDepth rather than deleting the depth effect.
+    # Exercise the exact partial COLOR0 declaration-mask case found in 41E...
+    approx_source = [PS30]
+    approx_instruction_words = []
+    approx_instruction_words.extend(encode_instruction(OP_DCL, [0x80000005, 0x90030000]))
+    approx_instruction_words.extend(encode_instruction(OP_DCL, [0x8000000A, 0x90090001]))
+    approx_instruction_words.extend(encode_instruction(OP_DCL, [0x90000000, 0xA00F0800]))
+    approx_instruction_words.extend(encode_instruction(OP_TEXLD, [0x800F0000, 0x90E40000, 0xA0E40800]))
+    approx_instruction_words.extend(encode_instruction(OP_MUL, [0x800F0000, 0x80E40000, 0x90E40001]))
+    approx_instruction_words.extend(encode_instruction(OP_MOV, [0x800F0800, 0x80E40000]))
+    target_words = APPROX["41E651FF2F5D948A"][0] // 4
+    padding_words = target_words - (1 + len(approx_instruction_words) + 1) - 1
+    approx_source.extend([(padding_words << 16) | COMMENT, *([0] * padding_words)])
+    approx_source.extend(approx_instruction_words)
+    approx_source.append(END)
+    approx_bytes = struct.pack("<%dI" % len(approx_source), *approx_source)
+    lowered_approx, _ = lower_approx("41E651FF2F5D948A", approx_bytes)
+    _, approx_instructions = parse_ps(lowered_approx, PS20)
+    approx_dcls = [i for i in approx_instructions if i.opcode == OP_DCL]
+    assert ((approx_dcls[1].operands[1] >> 16) & 0xF) == 0xF
+    validate_ps20(lowered_approx)
+
+    # Exercise the depth-map approximation without writing the rejected oDepth register.
     depth_source = [PS30]
     depth_source.extend(encode_instruction(OP_DEF, [0xA00F0000, 0x3F800000, 0, 0, 0]))
     depth_source.extend(encode_instruction(OP_DCL, [0x80000005, 0x90030000]))
@@ -425,11 +485,11 @@ def self_test() -> None:
     padding_words = (DEPTH_PRESERVE["E5B061EC6BC2B3AC"] // 4) - len(depth_words) - 1
     depth_padded = [depth_words[0], (padding_words << 16) | COMMENT, *([0] * padding_words), *depth_words[1:]]
     depth_bytes = struct.pack("<%dI" % len(depth_padded), *depth_padded)
-    lowered_depth, _ = lower_depth_preserving("E5B061EC6BC2B3AC", depth_bytes)
+    lowered_depth, _ = lower_depth_approx("E5B061EC6BC2B3AC", depth_bytes)
     _, depth_instructions = parse_ps(lowered_depth, PS20)
-    assert any(i.opcode == OP_DEF for i in depth_instructions)
     assert any(i.opcode == OP_TEXLD for i in depth_instructions)
-    assert any(i.opcode == OP_MOV and reg_type(i.operands[0]) == 9 for i in depth_instructions)
+    assert sum(i.opcode == OP_MOV and output_color_dest(i.operands[0]) for i in depth_instructions) == 1
+    assert not any(i.operands and reg_type(i.operands[0]) == 9 for i in depth_instructions)
     validate_ps20(lowered_depth)
     print("self-test: PASS")
 
@@ -461,8 +521,8 @@ def main() -> int:
             errors.append(f"{source_hash}: capture verification failed (size={len(raw)}, fnv={actual_hash})")
             continue
         try:
-            if source_hash in DEPTH_PRESERVE:
-                lowered, classification = lower_depth_preserving(source_hash, raw)
+            if source_hash in DEPTH_APPROX:
+                lowered, classification = lower_depth_approx(source_hash, raw)
             elif source_hash in DIRECT or source_hash in TEMP_OUTPUT:
                 lowered, classification = lower_simple(source_hash, raw)
             else:
@@ -495,7 +555,8 @@ def main() -> int:
         "; Generated for GTA IV 1.0.4.0 + Intel GMA 3100.\n"
         "; Exact source-hash matches only.\n"
         "; Seven entries use semantic-preserving PS2 rewrites; two are one-pass\n"
-        "; approximations scoped to exact source hashes. Not driver-tested or\n"
+        "; approximations scoped to exact source hashes. One depth fallback\n"
+        "; writes sampled depth to color instead of oDepth. Not driver-tested or\n"
         "; certified visually equivalent.\n"
         "[ShaderFallbacks]\n"
         + "".join(f"{source}={path}\n" for source, path in mapping)
