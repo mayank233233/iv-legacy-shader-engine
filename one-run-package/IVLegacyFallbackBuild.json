@@ -1,0 +1,109 @@
+{
+  "target": "GTA IV 1.0.4.0 / Intel GMA 3100 / PS 2.0",
+  "source_count": 9,
+  "faithful_or_structural_rewrites": 6,
+  "targeted_approximations": 3,
+  "driver_tested": false,
+  "visual_equivalence_tested": false,
+  "records": [
+    {
+      "source_hash": "067296A09097C74C",
+      "source_bytes": 636,
+      "fallback_bytes": 88,
+      "classification": "stipple_base_texture_tint",
+      "fallback": "IVLegacyFallbacks\\PS2_067296A09097C74C.pso",
+      "target_profile": "ps_2_0",
+      "validated": "structure_only_not_driver_or_visual",
+      "source_fnv1a64": "067296A09097C74C",
+      "fallback_fnv1a64": "FD50CB8DC8AE180A"
+    },
+    {
+      "source_hash": "256F90B33236BB2C",
+      "source_bytes": 228,
+      "fallback_bytes": 88,
+      "classification": "faithful_output_rewrite",
+      "fallback": "IVLegacyFallbacks\\PS2_256F90B33236BB2C.pso",
+      "target_profile": "ps_2_0",
+      "validated": "structure_only_not_driver_or_visual",
+      "source_fnv1a64": "256F90B33236BB2C",
+      "fallback_fnv1a64": "F98D82FB0DEF3B5E"
+    },
+    {
+      "source_hash": "37DC75BF4A24ACB2",
+      "source_bytes": 204,
+      "fallback_bytes": 60,
+      "classification": "faithful_output_rewrite",
+      "fallback": "IVLegacyFallbacks\\PS2_37DC75BF4A24ACB2.pso",
+      "target_profile": "ps_2_0",
+      "validated": "structure_only_not_driver_or_visual",
+      "source_fnv1a64": "37DC75BF4A24ACB2",
+      "fallback_fnv1a64": "B56040746DD0AC87"
+    },
+    {
+      "source_hash": "41E651FF2F5D948A",
+      "source_bytes": 4872,
+      "fallback_bytes": 88,
+      "classification": "single_pass_albedo_vertex_tint",
+      "fallback": "IVLegacyFallbacks\\PS2_41E651FF2F5D948A.pso",
+      "target_profile": "ps_2_0",
+      "validated": "structure_only_not_driver_or_visual",
+      "source_fnv1a64": "41E651FF2F5D948A",
+      "fallback_fnv1a64": "FD50CB8DC8AE180A"
+    },
+    {
+      "source_hash": "55C45FB9808B7829",
+      "source_bytes": 220,
+      "fallback_bytes": 88,
+      "classification": "faithful_output_rewrite",
+      "fallback": "IVLegacyFallbacks\\PS2_55C45FB9808B7829.pso",
+      "target_profile": "ps_2_0",
+      "validated": "structure_only_not_driver_or_visual",
+      "source_fnv1a64": "55C45FB9808B7829",
+      "fallback_fnv1a64": "F98D82FB0DEF3B5E"
+    },
+    {
+      "source_hash": "5DFF8BA3BC106E6E",
+      "source_bytes": 192,
+      "fallback_bytes": 60,
+      "classification": "faithful_output_rewrite",
+      "fallback": "IVLegacyFallbacks\\PS2_5DFF8BA3BC106E6E.pso",
+      "target_profile": "ps_2_0",
+      "validated": "structure_only_not_driver_or_visual",
+      "source_fnv1a64": "5DFF8BA3BC106E6E",
+      "fallback_fnv1a64": "B56040746DD0AC87"
+    },
+    {
+      "source_hash": "ADBA2772BB07E492",
+      "source_bytes": 204,
+      "fallback_bytes": 60,
+      "classification": "faithful_output_rewrite",
+      "fallback": "IVLegacyFallbacks\\PS2_ADBA2772BB07E492.pso",
+      "target_profile": "ps_2_0",
+      "validated": "structure_only_not_driver_or_visual",
+      "source_fnv1a64": "ADBA2772BB07E492",
+      "fallback_fnv1a64": "B56040746DD0AC87"
+    },
+    {
+      "source_hash": "E5B061EC6BC2B3AC",
+      "source_bytes": 248,
+      "fallback_bytes": 60,
+      "classification": "depth_sample_color_approximation",
+      "fallback": "IVLegacyFallbacks\\PS2_E5B061EC6BC2B3AC.pso",
+      "target_profile": "ps_2_0",
+      "validated": "structure_only_not_driver_or_visual",
+      "source_fnv1a64": "E5B061EC6BC2B3AC",
+      "fallback_fnv1a64": "7A4FB2D56994B833"
+    },
+    {
+      "source_hash": "FAB61286135CA8B0",
+      "source_bytes": 124,
+      "fallback_bytes": 32,
+      "classification": "faithful_direct",
+      "fallback": "IVLegacyFallbacks\\PS2_FAB61286135CA8B0.pso",
+      "target_profile": "ps_2_0",
+      "validated": "structure_only_not_driver_or_visual",
+      "source_fnv1a64": "FAB61286135CA8B0",
+      "fallback_fnv1a64": "FE1EB3817FE96ADD"
+    }
+  ]
+}
