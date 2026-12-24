@@ -102,7 +102,9 @@ def main() -> None:
             "[12:00:00.000] SHADER_OBJECT_CREATED stage=VS object=1234ABCD profile=VS_3_0 bytes=96 hash=aaa111 hr=0x00000000\n"
             "[12:00:00.001] SHADER_OBJECT_CREATED stage=PS object=ABCDEF01 profile=PS_2_0 bytes=64 hash=bbb222 hr=0x00000000\n"
             "[12:00:00.0015] VERTEX_SHADER_FALLBACK_OBJECT_MAP object=1234ABCD source_hash=vvv111 target_hash=aaa111 target_profile=vs_2_0\n"
-            "[12:00:00.002] SHADER_FALLBACK_OBJECT_MAP object=ABCDEF01 source_hash=ccc333 target_hash=bbb222 target_profile=ps_2_0\n",
+            "[12:00:00.002] SHADER_FALLBACK_OBJECT_MAP object=ABCDEF01 source_hash=ccc333 target_hash=bbb222 target_profile=ps_2_0\n"
+            "[12:00:00.003] SHADER_CONSTANT_CAPTURE_ENABLED directory=IVLegacyConstants max_records_per_stage=2048\n"
+            "[12:00:00.004] SHADER_CONSTANT_CAPTURE_LIMIT_REACHED stage=VS max_records_per_stage=2048\n",
             encoding="utf-8",
         )
         report = analyze_directory(directory, log_path)
@@ -128,6 +130,12 @@ def main() -> None:
         assert high_window["complete_c208_c211_window"] is True
         assert high_window["register_values"]["208"] == [208.0, 208.5, 209.0, 209.5]
         assert report["complete_c208_c211_windows"] == 1
+        assert report["constant_capture_status"]["enabled"] is True
+        assert report["constant_capture_status"]["max_records_per_stage"] == 2048
+        assert report["constant_capture_status"]["limit_reached_by_stage"] == {
+            "VS": True, "PS": False
+        }
+        assert report["constant_capture_status"]["limit_events"][0]["stage"] == "VS"
 
         bad_path = directory / "bad.bin"
         bad_path.write_bytes(b"BAD!" + vs_path.read_bytes()[4:])
