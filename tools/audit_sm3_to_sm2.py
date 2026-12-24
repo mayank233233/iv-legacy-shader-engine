@@ -333,6 +333,106 @@ def _fail(reason: str) -> dict[str, Any]:
     return {"eligible": False, "reasons": [reason], "output_bytecode": None}
 
 
+
+def _legalize_final_arithmetic_color_output(
+    data: bytes,
+    words: list[int],
+    instructions: list[Instruction],
+) -> tuple[bytes | None, dict[str, Any]]:
+    """Legalize one final arithmetic oC0 write as temp + MOV, when provably safe.
+
+    ps_2_0 requires the color output to be written by MOV. Some otherwise
+    ps_2_0-compatible ps_3_0 programs write their final arithmetic result
+    directly to oC0. Replacing that destination with a fresh temporary and
+    appending MOV oC0, rN preserves the computed value. This deliberately
+    accepts only one unpredicated, full-mask oC0 write that is the final
+    executable instruction and has a free r0-r11 temporary.
+    """
+    output_writes = [
+        ins for ins in instructions
+        if ins.opcode != OP_DCL
+        and ins.operands
+        and reg_type(ins.operands[0]) == REG_COLOROUT
+    ]
+    base = {
+        "applied": False,
+        "kind": "final_arithmetic_color_output_to_temp_then_mov",
+        "reason": "no safely legalizable final arithmetic oC0 write",
+    }
+    if len(output_writes) != 1:
+        return None, {**base, "reason": f"found {len(output_writes)} color-output writes; exactly one is required"}
+
+    output = output_writes[0]
+    destination = output.operands[0]
+    if reg_number(destination) != 0:
+        return None, {**base, "reason": "only oC0 can be legalized"}
+    if output.opcode == OP_MOV:
+        return None, {**base, "reason": "oC0 is already written by MOV"}
+    if output.opcode not in PS2_ARITHMETIC_SLOTS:
+        return None, {**base, "reason": "output instruction is not a supported ps_2_0 arithmetic operation"}
+    if instructions[-1] is not output:
+        return None, {**base, "reason": "the oC0 write is not the final executable instruction"}
+    if output.token & (1 << 28):
+        return None, {**base, "reason": "predicated output writes cannot be legalized safely"}
+    if ((output.token >> 16) & 0xFF) != 0:
+        return None, {**base, "reason": "output instruction has control bits that cannot be normalized safely"}
+    if (
+        _dest_mask(destination) != 0xF
+        or _dest_modifier(destination) != DEST_MOD_NONE
+        or _dest_shift(destination) != 0
+    ):
+        return None, {**base, "reason": "output destination is not a full, unmodified, unshifted write"}
+
+    used_temporaries = {
+        reg_number(operand)
+        for ins in instructions
+        for operand in ins.operands
+        if reg_type(operand) == REG_TEMP
+    }
+    temporary = next((index for index in range(12) if index not in used_temporaries), None)
+    if temporary is None:
+        return None, {**base, "reason": "no unused ps_2_0 temporary register is available"}
+
+    normalized_words = list(words)
+    normalized_words[output.offset + 1] = replace_register(
+        destination, REG_TEMP, temporary
+    )
+
+    # Find END using the token stream so COMMENT blocks remain intact.
+    cursor = 1
+    while cursor < len(normalized_words):
+        token = normalized_words[cursor]
+        opcode = token & 0xFFFF
+        if opcode == OP_END:
+            break
+        cursor += 1
+        if opcode == OP_COMMENT:
+            cursor += (token >> 16) & 0x7FFF
+        else:
+            cursor += (token >> 24) & 0xF
+    if cursor >= len(normalized_words) or normalized_words[cursor] != OP_END:
+        return None, {**base, "reason": "could not locate the terminal END token"}
+
+    move_words: list[int] = []
+    emit_instruction(
+        move_words,
+        OP_MOV,
+        make_register(REG_COLOROUT, 0),
+        make_source(REG_TEMP, temporary),
+    )
+    normalized_words[cursor:cursor] = move_words
+    normalized = struct.pack("<" + "I" * len(normalized_words), *normalized_words)
+    return normalized, {
+        "applied": True,
+        "kind": "final_arithmetic_color_output_to_temp_then_mov",
+        "source_opcode": OPCODE_NAMES.get(output.opcode, f"opcode_{output.opcode}"),
+        "source_dword_offset": output.offset,
+        "temporary_register": temporary,
+        "inserted_instruction": "mov oC0, r%d" % temporary,
+        "reason": "final result is preserved in a fresh temporary and copied to oC0",
+    }
+
+
 def audit_and_lower_ps3(
     data: bytes,
     *,
@@ -350,6 +450,13 @@ def audit_and_lower_ps3(
         original_words, instructions = parse_ps3(data)
     except AuditError as exc:
         return _fail(str(exc))
+
+    normalized_data, source_normalization = _legalize_final_arithmetic_color_output(
+        data, original_words, instructions
+    )
+    if normalized_data is not None:
+        data = normalized_data
+        original_words, instructions = parse_ps3(data)
 
     reasons: list[str] = []
     input_remap: dict[int, tuple[int, int]] = {}
@@ -665,6 +772,7 @@ def audit_and_lower_ps3(
                 for source, target in sorted(input_remap.items())
             },
             "maximum_dependent_read_order": max_seen_dependency,
+            "source_normalization": source_normalization,
             "output_bytecode": None,
         }
 
@@ -682,6 +790,7 @@ def audit_and_lower_ps3(
             for source, target in sorted(input_remap.items())
         },
         "maximum_dependent_read_order": max_seen_dependency,
+        "source_normalization": source_normalization,
         "output_bytecode": lowered,
     }
 
@@ -944,6 +1053,64 @@ def _self_test() -> None:
     # The later source reference to original v1 is remapped to v0.
     add_source = lowered_words[20]
     assert reg_type(add_source) == REG_INPUT and reg_number(add_source) == 0
+
+    # Legalize a final arithmetic oC0 write through a fresh temporary.
+    direct_output_words = [PS3_VERSION]
+    emit_instruction(
+        direct_output_words, 5,
+        make_register(REG_COLOROUT, 0),
+        make_source(REG_CONST, 0),
+        make_source(REG_CONST, 1),
+    )
+    direct_output_words.append(OP_END)
+    direct_output = struct.pack("<" + "I" * len(direct_output_words), *direct_output_words)
+    direct_output_result = audit_and_lower_ps3(direct_output)
+    assert direct_output_result["eligible"], direct_output_result["reasons"]
+    assert direct_output_result["source_normalization"]["applied"] is True
+    assert direct_output_result["source_normalization"]["temporary_register"] == 0
+    assert struct.unpack_from("<I", direct_output_result["output_bytecode"])[0] == PS2_VERSION
+
+    # A non-final output write must not be rewritten because instruction order matters.
+    nonfinal_words = [PS3_VERSION]
+    emit_instruction(
+        nonfinal_words, 5,
+        make_register(REG_COLOROUT, 0),
+        make_source(REG_CONST, 0),
+        make_source(REG_CONST, 1),
+    )
+    emit_instruction(
+        nonfinal_words, OP_MOV,
+        make_register(REG_TEMP, 0),
+        make_source(REG_CONST, 2),
+    )
+    nonfinal_words.append(OP_END)
+    nonfinal_result = audit_and_lower_ps3(
+        struct.pack("<" + "I" * len(nonfinal_words), *nonfinal_words)
+    )
+    assert not nonfinal_result["eligible"]
+    assert nonfinal_result["source_normalization"]["applied"] is False
+
+    # If all twelve ps_2_0 temporaries are occupied, do not invent a register.
+    full_temps = [PS3_VERSION]
+    for register in range(12):
+        emit_instruction(
+            full_temps, OP_MOV,
+            make_register(REG_TEMP, register),
+            make_source(REG_CONST, 0),
+        )
+    emit_instruction(
+        full_temps, 5,
+        make_register(REG_COLOROUT, 0),
+        make_source(REG_TEMP, 0),
+        make_source(REG_TEMP, 1),
+    )
+    full_temps.append(OP_END)
+    full_temps_result = audit_and_lower_ps3(
+        struct.pack("<" + "I" * len(full_temps), *full_temps)
+    )
+    assert not full_temps_result["eligible"]
+    assert full_temps_result["source_normalization"]["applied"] is False
+    assert "no unused ps_2_0 temporary" in full_temps_result["source_normalization"]["reason"]
 
     def pack_words(*items: int) -> bytes:
         return struct.pack("<" + "I" * len(items), *items)
