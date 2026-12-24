@@ -5,7 +5,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from analyze_asi_log import analyze_log  # noqa: E402
+from analyze_asi_log import (  # noqa: E402
+    analyze_log,
+    decode_vertex_processing_mode,
+    select_successful_device_creation,
+)
 
 
 def main() -> None:
@@ -179,6 +183,28 @@ def main() -> None:
     assert report["successful_device_creation"]["behavior_flags"] == 0x24
     assert report["successful_device_creation"]["pure_device"] is False
     assert report["successful_device_creation"]["multithreaded"] is True
+    retry_selection = select_successful_device_creation([
+        {
+            "event": "request", "behavior_flags": 0x44,
+            "vertex_processing_mode": "hardware",
+            "requests_hardware_vertex_processing": True,
+            "requests_software_vertex_processing": False,
+            "requests_mixed_vertex_processing": False,
+            "pure_device": False, "multithreaded": True, "log_line": 20,
+        },
+        {"event": "result", "hr": "0x8876086A", "succeeded": False, "log_line": 21},
+        {
+            "event": "retry", "original_flags": 0x44, "retry_flags": 0x24,
+            "native_hw_tnl": 0, "caps_hr": "0x00000000", "log_line": 22,
+        },
+        {"event": "retry_result", "hr": "0x00000000", "succeeded": True, "log_line": 23},
+    ])
+    assert retry_selection["software_vp_retry"] is True
+    assert retry_selection["original_behavior_flags"] == 0x44
+    assert retry_selection["behavior_flags"] == 0x24
+    assert retry_selection["vertex_processing_mode"] == "software"
+    assert retry_selection["create_hr"] == "0x00000000"
+    assert decode_vertex_processing_mode(0x14) == "unspecified"
     assert report["render_target_create_requests"][0]["format"] == 21
     assert report["depth_stencil_create_requests"][0]["format"] == 75
     assert report["render_target_bind_events"][0]["object"] == "8000"
