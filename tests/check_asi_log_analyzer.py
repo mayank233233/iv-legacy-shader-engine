@@ -20,13 +20,14 @@ def main() -> None:
 [11:59:59.9907] D3D9_CHECK_DEVICE_TYPE adapter=0 type=1 adapter_format=22 backbuffer_format=75 windowed=1 hr=0x8876086A
 [11:59:59.991] D3D9_GET_DEVICE_CAPS adapter=0 type=1 VS=0xFFFE0200 PS=0xFFFF0200 MaxSimTextures=2 MaxTextureStages=2 MaxRTs=1 MaxVSConst=96 VS20Temps=12 VS20DynamicFlow=0 VS20StaticFlow=1 PS20Caps=0x00000000 PS20Temps=12 PS20Slots=96 PS20DynamicFlow=0 PS20StaticFlow=0
 [11:59:59.9911] D3D9_GET_DEVICE_CAPS_NATIVE adapter=0 type=1 native_vs=0xFFFE0200 native_ps=0xFFFF0200 MaxSimTextures=2 MaxTextureStages=2 MaxRTs=1 MaxVSConst=96 VS20Temps=12 VS20DynamicFlow=0 VS20StaticFlow=1 PS20Caps=0x00000000 PS20Temps=12 PS20Slots=96 PS20DynamicFlow=0 PS20StaticFlow=0
-[11:59:59.9912] DEVICE_GET_DEVICE_CAPS_NATIVE hr=0x00000000 caller=0x00C65EAD caller_rva=0x00005EAD native_vs=0xFFFE0200 native_ps=0xFFFF0200 native_max_vs_const=96 native_vs20_caps=0x00000000 native_vs20_temps=12 native_vs20_dynamic=0 native_vs20_static=1 native_devcaps=0x00000000 native_hw_tnl=0 native_ps20_caps=0x00000000 native_ps20_temps=12 native_ps20_slots=96
-[11:59:59.9913] DEVICE_GET_DEVICE_CAPS_RETURNED hr=0x00000000 caller=0x00C65EAD caller_rva=0x00005EAD returned_vs=0xFFFE0300 returned_ps=0xFFFF0300 returned_max_vs_const=96 returned_vs20_caps=0x00000000 returned_vs20_temps=12 returned_vs20_dynamic=0 returned_vs20_static=1 returned_devcaps=0x00000000 returned_hw_tnl=0 returned_ps20_caps=0x00000000 returned_ps20_temps=12 returned_ps20_slots=96
+[11:59:59.9912] DEVICE_GET_DEVICE_CAPS_NATIVE hr=0x00000000 device=0000D000 caller=0x00C65EAD caller_rva=0x00005EAD native_vs=0xFFFE0200 native_ps=0xFFFF0200 native_max_vs_const=96 native_vs20_caps=0x00000000 native_vs20_temps=12 native_vs20_dynamic=0 native_vs20_static=1 native_devcaps=0x00000000 native_hw_tnl=0 native_ps20_caps=0x00000000 native_ps20_temps=12 native_ps20_slots=96
+[11:59:59.9913] DEVICE_GET_DEVICE_CAPS_RETURNED hr=0x00000000 device=0000D000 caller=0x00C65EAD caller_rva=0x00005EAD returned_vs=0xFFFE0300 returned_ps=0xFFFF0300 returned_max_vs_const=96 returned_vs20_caps=0x00000000 returned_vs20_temps=12 returned_vs20_dynamic=0 returned_vs20_static=1 returned_devcaps=0x00000000 returned_hw_tnl=0 returned_ps20_caps=0x00000000 returned_ps20_temps=12 returned_ps20_slots=96
 [11:59:59.992] D3D9_CHECK_DEVICE_FORMAT adapter=0 type=1 adapter_format=22 usage=0x00000001 resource_type=3 check_format=21 hr=0x00000000
 [11:59:59.993] D3D9_CHECK_DEVICE_FORMAT adapter=0 type=1 adapter_format=22 usage=0x00000001 resource_type=3 check_format=75 hr=0x8876086A
 [11:59:59.994] D3D9_CHECK_DEPTH_MATCH adapter=0 type=1 adapter_format=22 render_format=21 depth_format=75 hr=0x00000000
 [11:59:59.995] D3D9_CREATE_DEVICE_REQUEST adapter=0 type=1 flags=0x00000024 width=800 height=600 backbuffer_format=22 windowed=1
 [11:59:59.996] D3D9_CREATE_DEVICE_RESULT hr=0x00000000
+[11:59:59.9965] D3D9_CREATE_DEVICE_FINAL_RESULT hr=0x00000000 initial_flags=0x00000024 actual_flags=0x00000024 vertex_processing_mode=software software_vp_retry=0 device=0000D000
 [11:59:59.997] CREATE_RENDER_TARGET width=800 height=600 format=21 multisample=0 quality=0 lockable=0 hr=0x00000000
 [11:59:59.998] CREATE_DEPTH_STENCIL_SURFACE width=800 height=600 format=75 multisample=0 quality=0 discard=1 hr=0x00000000
 [11:59:59.999] SET_RENDER_TARGET index=0 object=00008000 width=800 height=600 format=21 type=1 usage=0x00000001 pool=0 multisample=0 quality=0 hr=0x00000000
@@ -157,6 +158,7 @@ def main() -> None:
     assert native_device_caps["caller_va"] == 0x00C65EAD
     assert native_device_caps["caller_rva"] == 0x00005EAD
     assert native_device_caps["pixel_shader"]["profile"] == "ps_2_0"
+    assert native_device_caps["device"] == "d000"
     assert native_device_caps["max_vertex_shader_constants"] == 96
     assert native_device_caps["vs20_caps"] == 0
     assert native_device_caps["vs20_temps"] == 12
@@ -165,6 +167,7 @@ def main() -> None:
     returned_device_caps = report["device_capability_snapshots"][3]
     assert returned_device_caps["stage"] == "caller_visible"
     assert returned_device_caps["pixel_shader"]["profile"] == "ps_3_0"
+    assert returned_device_caps["device"] == "d000"
     assert returned_device_caps["max_vertex_shader_constants"] == 96
     assert returned_device_caps["vs20_temps"] == 12
     assert returned_device_caps["vs20_static_flow_depth"] == 1
@@ -183,6 +186,9 @@ def main() -> None:
     assert report["successful_device_creation"]["behavior_flags"] == 0x24
     assert report["successful_device_creation"]["pure_device"] is False
     assert report["successful_device_creation"]["multithreaded"] is True
+    assert report["successful_device_creation"]["device"] == "d000"
+    assert report["successful_device_creation"]["software_vp_retry"] is False
+    assert report["successful_device_creation"]["initial_behavior_flags"] == 0x24
     retry_selection = select_successful_device_creation([
         {
             "event": "request", "behavior_flags": 0x44,
