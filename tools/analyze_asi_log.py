@@ -476,8 +476,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
             # previous lifetime in this chronological log. It also clears
             # any fallback lineage from the previous object at that address.
             shaders_by_address[(stage, address)] = shader
-            if stage == "PS":
-                fallback_by_address.pop(("PS", address), None)
+            fallback_by_address.pop((stage, address), None)
             continue
 
         if "TEXTURE_OBJECT_CREATED " in raw_line:
@@ -553,14 +552,18 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 declaration["unreadable"] = True
             continue
 
-        if "SHADER_FALLBACK_OBJECT_MAP " in raw_line:
+        is_vertex_fallback_map = "VERTEX_SHADER_FALLBACK_OBJECT_MAP " in raw_line
+        is_pixel_fallback_map = "SHADER_FALLBACK_OBJECT_MAP " in raw_line
+        if is_vertex_fallback_map or is_pixel_fallback_map:
             fields = parse_fields(raw_line)
+            stage = "VS" if is_vertex_fallback_map else "PS"
             address = normalize_pointer(fields.get("object"))
             source_hash = fields.get("source_hash", "").lower()
             target_hash = fields.get("target_hash", "").lower()
             if address is None or not source_hash or not target_hash:
                 continue
-            fallback_by_address[("PS", address)] = {
+            fallback_by_address[(stage, address)] = {
+                "stage": stage,
                 "source_hash": source_hash,
                 "target_hash": target_hash,
                 "target_profile": fields.get("target_profile", "unknown").lower(),
@@ -607,6 +610,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
             )
             vs = shaders_by_address.get(("VS", vs_pointer)) if vs_pointer else None
             ps = shaders_by_address.get(("PS", ps_pointer)) if ps_pointer else None
+            vs_fallback = fallback_by_address.get(("VS", vs_pointer)) if vs_pointer else None
             ps_fallback = fallback_by_address.get(("PS", ps_pointer)) if ps_pointer else None
             render_targets = parse_render_target_bindings(
                 fields.get("render_targets", "")
@@ -649,7 +653,9 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "bound_ps_object": ps_pointer,
                 "vertex_shader": vs,
                 "pixel_shader": ps,
+                "vertex_shader_fallback": vs_fallback,
                 "pixel_shader_fallback": ps_fallback,
+                "vertex_shader_source_hash": vs_fallback["source_hash"] if vs_fallback else None,
                 "pixel_shader_source_hash": ps_fallback["source_hash"] if ps_fallback else None,
                 "vertex_declaration_object": declaration_pointer,
                 "vertex_declaration": declaration,
@@ -802,6 +808,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
     failed_draws = 0
     unresolved_shader_references = 0
     fallback_usage: dict[tuple[str, str], dict[str, Any]] = {}
+    vertex_fallback_usage: dict[tuple[str, str], dict[str, Any]] = {}
     texture_usage: dict[str, dict[str, Any]] = {}
     render_target_usage: dict[str, dict[str, Any]] = {}
     depth_stencil_usage: dict[str, dict[str, Any]] = {}
@@ -953,6 +960,23 @@ def analyze_log(path: Path) -> dict[str, Any]:
             item["primitive_submissions"] += draw["primitive_count"]
             item["frames"].add(draw["frame"])
 
+        vertex_fallback = draw["vertex_shader_fallback"]
+        if vertex_fallback:
+            fallback_key = (
+                vertex_fallback["source_hash"], vertex_fallback["target_hash"]
+            )
+            item = vertex_fallback_usage.setdefault(fallback_key, {
+                "source_shader_hash": vertex_fallback["source_hash"],
+                "replacement_shader_hash": vertex_fallback["target_hash"],
+                "replacement_profile": vertex_fallback["target_profile"],
+                "draw_calls": 0,
+                "primitive_submissions": 0,
+                "frames": set(),
+            })
+            item["draw_calls"] += 1
+            item["primitive_submissions"] += draw["primitive_count"]
+            item["frames"].add(draw["frame"])
+
     normalized_shader_usage = []
     for key, item in shader_usage.items():
         normalized_shader_usage.append({
@@ -991,6 +1015,17 @@ def analyze_log(path: Path) -> dict[str, Any]:
         for item in fallback_usage.values()
     ]
     normalized_fallback_usage.sort(
+        key=lambda x: (-x["draw_calls"], x["source_shader_hash"])
+    )
+
+    normalized_vertex_fallback_usage = [
+        {
+            **item,
+            "frames": sorted(item["frames"]),
+        }
+        for item in vertex_fallback_usage.values()
+    ]
+    normalized_vertex_fallback_usage.sort(
         key=lambda x: (-x["draw_calls"], x["source_shader_hash"])
     )
 
@@ -1111,6 +1146,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
         "shader_usage": normalized_shader_usage,
         "shader_pair_usage": normalized_pair_usage,
         "shader_fallback_usage": normalized_fallback_usage,
+        "vertex_shader_fallback_usage": normalized_vertex_fallback_usage,
         "texture_object_usage": normalized_texture_usage,
         "texture_objects_observed": len(textures_by_address),
         "render_target_usage": normalized_render_target_usage,
