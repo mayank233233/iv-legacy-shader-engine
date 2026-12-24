@@ -850,6 +850,22 @@ def select_caps_snapshot(
     return None, "device_caps_unavailable"
 
 
+def summarize_pair_cache_counts(
+    draws: list[dict[str, Any]],
+    stage_cache: dict[tuple[Any, ...], dict[str, Any]],
+) -> dict[str, int]:
+    pairs = {
+        (str(item.get("vertex_shader_hash")).upper(),
+         str(item.get("pixel_shader_hash")).upper())
+        for item in draws
+        if item.get("vertex_shader_hash") and item.get("pixel_shader_hash")
+    }
+    return {
+        "unique_shader_pairs": len(pairs),
+        "pair_device_limit_contexts": len(stage_cache),
+    }
+
+
 def audit_log(
     log_path: Path,
     capture_directory: Path,
@@ -876,12 +892,16 @@ def audit_log(
         audited["device_caps_selection"] = draw_caps_selection
         draws.append(audited)
     counts = Counter(item["status"] for item in draws)
+    pair_cache_counts = summarize_pair_cache_counts(draws, stage_cache)
     return {
         "schema_version": 1,
         "input_log": str(log_path),
         "capture_directory": str(capture_directory),
         "draw_calls_audited": len(draws),
-        "unique_shader_pairs_audited": len(stage_cache),
+        "unique_shader_pairs_audited": pair_cache_counts["unique_shader_pairs"],
+        "unique_shader_pair_device_limit_contexts_audited": (
+            pair_cache_counts["pair_device_limit_contexts"]
+        ),
         "capture_files_indexed": sum(len(items) for items in captures.values()),
         "device_caps_selection": caps_selection,
         "device_caps_selection_counts": dict(sorted(draw_caps_selections.items())),
@@ -1138,6 +1158,23 @@ def _self_test() -> None:
             "c96" in reason
             for reason in high_constant_audit["vertex_stage"]["reasons"]
         ), high_constant_audit
+
+    pair_counts = summarize_pair_cache_counts(
+        [
+            {"vertex_shader_hash": "AAA", "pixel_shader_hash": "BBB"},
+            {"vertex_shader_hash": "AAA", "pixel_shader_hash": "BBB"},
+            {"vertex_shader_hash": "CCC", "pixel_shader_hash": "BBB"},
+        ],
+        {
+            ("AAA", "BBB", 12, 96): {},
+            ("AAA", "BBB", 12, 256): {},
+            ("CCC", "BBB", 12, 256): {},
+        },
+    )
+    assert pair_counts == {
+        "unique_shader_pairs": 2,
+        "pair_device_limit_contexts": 3,
+    }
 
     cap_snapshots = [
         {"source": "d3d9_adapter_query", "stage": "native", "max_vertex_shader_constants": 0},
