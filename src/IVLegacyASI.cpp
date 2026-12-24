@@ -2660,7 +2660,7 @@ namespace
             if (logIndex <= 64)
             {
                 Log(
-                    "DEVICE_GET_DEVICE_CAPS_NATIVE hr=0x%08lX caller=0x%08lX "
+                    "DEVICE_GET_DEVICE_CAPS_NATIVE hr=0x%08lX device=%p caller=0x%08lX "
                     "caller_rva=0x%08lX native_vs=0x%08lX native_ps=0x%08lX "
                     "native_max_vs_const=%u native_vs20_caps=0x%08lX "
                     "native_vs20_temps=%u native_vs20_dynamic=%u native_vs20_static=%u "
@@ -2668,6 +2668,7 @@ namespace
                     "native_ps20_caps=0x%08lX native_ps20_temps=%u "
                     "native_ps20_slots=%u",
                     static_cast<unsigned long>(hr),
+                    self,
                     static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
                     static_cast<unsigned long>(callerRva),
                     static_cast<unsigned long>(nativeCaps.VertexShaderVersion),
@@ -2689,7 +2690,7 @@ namespace
             if (logIndex <= 64)
             {
                 Log(
-                    "DEVICE_GET_DEVICE_CAPS_RETURNED hr=0x%08lX caller=0x%08lX "
+                    "DEVICE_GET_DEVICE_CAPS_RETURNED hr=0x%08lX device=%p caller=0x%08lX "
                     "caller_rva=0x%08lX returned_vs=0x%08lX returned_ps=0x%08lX "
                     "returned_max_vs_const=%u returned_vs20_caps=0x%08lX "
                     "returned_vs20_temps=%u returned_vs20_dynamic=%u returned_vs20_static=%u "
@@ -2697,6 +2698,7 @@ namespace
                     "returned_ps20_caps=0x%08lX returned_ps20_temps=%u "
                     "returned_ps20_slots=%u",
                     static_cast<unsigned long>(hr),
+                    self,
                     static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
                     static_cast<unsigned long>(callerRva),
                     static_cast<unsigned long>(caps->VertexShaderVersion),
@@ -7264,6 +7266,8 @@ namespace
             (behaviorFlags & D3DCREATE_MIXED_VERTEXPROCESSING) ? 1 : 0,
             (behaviorFlags & D3DCREATE_SOFTWARE_VERTEXPROCESSING) ? 1 : 0);
 
+        DWORD finalBehaviorFlags = behaviorFlags;
+        BOOL usedSoftwareVertexProcessingRetry = FALSE;
         HRESULT hr = g_realD3D9CreateDevice
             ? g_realD3D9CreateDevice(
                 self, adapter, deviceType, focusWindow,
@@ -7298,6 +7302,8 @@ namespace
                     D3DCREATE_SOFTWARE_VERTEXPROCESSING;
                 if (device)
                     *device = NULL;
+                finalBehaviorFlags = retryFlags;
+                usedSoftwareVertexProcessingRetry = TRUE;
                 Log(
                     "D3D9_CREATE_DEVICE_SWVP_RETRY original_hr=0x%08lX "
                     "native_hw_tnl=0 caps_hr=0x%08lX original_flags=0x%08lX "
@@ -7353,6 +7359,19 @@ namespace
                     &g_bindingCacheThreadId,
                     static_cast<LONG>(GetCurrentThreadId()));
         }
+
+        Log(
+            "D3D9_CREATE_DEVICE_FINAL_RESULT hr=0x%08lX "
+            "initial_flags=0x%08lX actual_flags=0x%08lX "
+            "vertex_processing_mode=%s software_vp_retry=%u device=%p",
+            static_cast<unsigned long>(hr),
+            static_cast<unsigned long>(behaviorFlags),
+            static_cast<unsigned long>(finalBehaviorFlags),
+            (finalBehaviorFlags & D3DCREATE_SOFTWARE_VERTEXPROCESSING) ? "software" :
+                ((finalBehaviorFlags & D3DCREATE_HARDWARE_VERTEXPROCESSING) ? "hardware" :
+                    ((finalBehaviorFlags & D3DCREATE_MIXED_VERTEXPROCESSING) ? "mixed" : "unspecified")),
+            usedSoftwareVertexProcessingRetry ? 1U : 0U,
+            SUCCEEDED(hr) && device ? *device : NULL);
 
         TraceD3D9ApiFailure("HookD3D9CreateDevice", callerAddress, hr);
         return hr;
