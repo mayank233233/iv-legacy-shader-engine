@@ -36,7 +36,7 @@ foreach ($name in $copyFiles) {
         Copy-Item -LiteralPath $source -Destination $outDir -Force
     }
 }
-foreach ($directoryName in @('IVLegacyCaptures','IVLegacyFallbacks')) {
+foreach ($directoryName in @('IVLegacyCaptures','IVLegacyFallbacks','IVLegacyConstants')) {
     $source = Join-Path $GameDir $directoryName
     if (Test-Path -LiteralPath $source -PathType Container) {
         Copy-Item -LiteralPath $source -Destination $outDir -Recurse -Force
