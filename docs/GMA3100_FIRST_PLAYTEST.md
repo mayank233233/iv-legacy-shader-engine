@@ -6,10 +6,21 @@ hash-matched PS 2.0 shader creation.
 
 ## What this package does
 
-The target adapter already reports VS 3.0 natively. Its blocker is PS 2.0, so
-the profile enables the existing virtual PS 3.0 capability gate while leaving
-all other native device caps unchanged. The ASI then substitutes exact,
-known PS 3.0 source hashes with PS 2.0 bytecode.
+Intel's G31 product specification lists the GMA 3100 hardware at Vertex
+Shader Model 2.0 and Hardware Pixel Shader 2.0. Historical GTA IV startup
+logs show the successful CreateDevice request used flags 0x24, including
+D3DCREATE_SOFTWARE_VERTEXPROCESSING. After creation, the device-level
+IDirect3DDevice9::GetDeviceCaps query reported VS 3.0 while
+HWTransformAndLight was 0. Microsoft documents that this device-level query
+returns software vertex-pipeline capabilities in software-VP mode. Therefore
+the logged VS 3.0 is not evidence of GMA 3100 hardware VS 3.0 support.
+
+Do not conflate the adapter-level IDirect3D9::GetDeviceCaps result with the
+device-level IDirect3DDevice9::GetDeviceCaps result: they describe different
+stages/capability sets. The profile enables the virtual SM3 gate for the game,
+then the ASI substitutes exact, known PS 3.0 source hashes with PS 2.0
+bytecode. The compatibility report changes version fields only; it does not
+add hardware features.
 
 The generator recognizes only the nine PS captures in the December 23 target
 capture set. It translates PS 3.0 input semantics into PS 2.0 registers:
