@@ -2,7 +2,7 @@
 """Build a first-playtest PS 3.0 -> PS 2.0 fallback set for GTA IV 1.0.4.0.
 
 This is intentionally hash-locked to the nine pixel shaders captured from the
-GMA 3100 target. Seven shaders receive semantic-preserving token rewrites. Two known unsupported shaders receive one-pass, material-preserving approximations.
+GMA 3100 target. Six shaders receive structural PS 2.0 rewrites. Three known unsupported shaders receive targeted approximations, including sampled depth written to color.
 It does not translate arbitrary shaders or certify visual equivalence.
 """
 from __future__ import annotations
@@ -538,9 +538,9 @@ def main() -> int:
     map_text = (
         "; Generated for GTA IV 1.0.4.0 + Intel GMA 3100.\n"
         "; Exact source-hash matches only.\n"
-        "; Seven entries use semantic-preserving PS2 rewrites; two are one-pass\n"
-        "; approximations scoped to exact source hashes. One depth fallback\n"
-        "; writes sampled depth to color instead of oDepth. Not driver-tested or\n"
+        "; Six entries use structural PS2 rewrites; three are approximations\n"
+        "; scoped to exact source hashes. The depth-map fallback writes sampled\n"
+        "; depth to color instead of oDepth. Not driver-tested or\n"
         "; certified visually equivalent.\n"
         "[ShaderFallbacks]\n"
         + "".join(f"{source}={path}\n" for source, path in mapping)
@@ -551,7 +551,7 @@ def main() -> int:
         "target": "GTA IV 1.0.4.0 / Intel GMA 3100 / PS 2.0",
         "source_count": len(records),
         "faithful_or_structural_rewrites": sum(r["classification"].startswith("faithful") for r in records),
-        "targeted_approximations": sum(r["classification"] in {v[1] for v in APPROX.values()} for r in records),
+        "targeted_approximations": sum(not r["classification"].startswith("faithful") for r in records),
         "driver_tested": False,
         "visual_equivalence_tested": False,
         "records": records,
