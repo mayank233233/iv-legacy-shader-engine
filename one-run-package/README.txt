@@ -16,10 +16,11 @@ INSTALL
 
 The installer validates the retail 1.0.4.0 executable hash, ASI hash, fallback
 map, all nine PS2 bytecode headers/END tokens and SHA-256 hashes. It backs up
-the old ASI, INI, commandline, log, map, replaced PSOs and previous capture
-directory. It installs an 800x600 windowed diagnostic profile, installs the
-hash-matched PS2 fallback files, clears the old log and starts a clean capture
-directory. Original game assets and GTAIV.exe are not modified.
+the old ASI, INI, commandline, log, map, replaced PSOs, shader-bytecode
+captures and shader-constant sidecars. It installs an 800x600 windowed
+diagnostic profile, hash-matched PS2 fallback files and bounded shader-constant
+capture (2,048 setter calls), clears the old log and starts fresh capture
+directories. Original game assets and GTAIV.exe are not modified.
 
 ONE LAUNCH
 Use the usual GTA IV shortcut once. Do not add -availablevidmem,
@@ -31,8 +32,8 @@ After closing GTA IV, return to this extracted package folder and run:
    & '.\Collect-GTAIV-OneRunEvidence.ps1'
 The collector creates a ZIP in Downloads with the fresh IVLegacy.log, filtered
 HRESULT/reset/shader/render/resource events, current configuration, fresh
-shader captures, the fallback map/bytecode, system details and a crash dump
-created after the one-run timestamp (up to 500 MiB).
+shader captures, VS/PS constant sidecars, the fallback map/bytecode, system
+details and a crash dump created after the one-run timestamp (up to 500 MiB).
 
 KNOWN LIMITATIONS
 The 41E651FF2F5D948A and E5B061EC6BC2B3AC PS2 fallbacks are revised
