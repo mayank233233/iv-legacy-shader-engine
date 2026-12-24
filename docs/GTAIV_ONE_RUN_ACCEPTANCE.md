@@ -47,10 +47,13 @@ pixel-shader map entries, validates that all corresponding PS2 bytecode files
 exist and have PS2.0 version/END tokens, and verifies the new ASI against the
 package SHA-256 manifest. It aborts before changing files if the preflight fails.
 
-It then backs up the current ASI, INI, commandline and log; installs the new
-ASI; changes only supported \`[General]\` keys in \`IVLegacy.ini\`; and sets a
-low-resolution, no-fake-memory commandline baseline. It does not modify
-GTAIV.exe, game assets, the fallback map or fallback bytecode.
+It backs up the current ASI, INI, commandline, log, shader map, nine replaced
+PS2 files, and any previous `IVLegacyCaptures` and `IVLegacyConstants`
+directories. It installs the new ASI and hash-verified fallback payload,
+changes only supported `[General]` keys in `IVLegacy.ini`, clears old capture
+directories and starts a fresh timestamped run. It sets a low-resolution,
+no-fake-memory commandline baseline. It does not modify GTAIV.exe or original
+game assets.
 
 The INI enables:
 - 800x600 windowed CreateDevice and the CI #787 no-driver-probe startup Reset
