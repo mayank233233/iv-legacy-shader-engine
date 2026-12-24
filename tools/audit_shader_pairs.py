@@ -797,14 +797,38 @@ def audit_draw(
 
 def select_caps_snapshot(
     snapshots: list[dict[str, Any]],
+    device_creation: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any] | None, str]:
-    """Select the created device's native caps, never an adapter-only query."""
+    """Select native caps for the actual created device, not an adapter query."""
     device_snapshots = [
         item for item in snapshots if item.get("source") == "device_query"
     ]
+    expected_device = (
+        device_creation.get("device") if device_creation else None
+    )
+    has_device_pointers = any(item.get("device") for item in device_snapshots)
+    if expected_device and has_device_pointers:
+        matching = [
+            item for item in device_snapshots
+            if item.get("device") == expected_device
+        ]
+        native_matching = [
+            item for item in matching if item.get("stage") == "native"
+        ]
+        if native_matching:
+            return native_matching[-1], "device_native_pointer_match"
+        returned_matching = [
+            item for item in matching if item.get("stage") == "caller_visible"
+        ]
+        if returned_matching:
+            return returned_matching[-1], "device_caller_visible_pointer_match"
+        return None, "device_pointer_caps_unavailable"
+
     native = [item for item in device_snapshots if item.get("stage") == "native"]
     if native:
-        return native[-1], "device_native"
+        return native[-1], (
+            "device_native_pointer_unverified" if expected_device else "device_native"
+        )
     returned = [
         item for item in device_snapshots
         if item.get("stage") == "caller_visible"
@@ -821,7 +845,10 @@ def audit_log(
     draw_report = analyze_log(log_path)
     captures = index_captures(capture_directory)
     caps_list = draw_report.get("device_capability_snapshots", [])
-    caps, caps_selection = select_caps_snapshot(caps_list)
+    successful_device_creation = draw_report.get("successful_device_creation")
+    caps, caps_selection = select_caps_snapshot(
+        caps_list, successful_device_creation
+    )
     stage_cache: dict[tuple[str, str], dict[str, Any]] = {}
     draws = [
         audit_draw(draw, captures, caps, stage_cache)
@@ -837,7 +864,7 @@ def audit_log(
         "capture_files_indexed": sum(len(items) for items in captures.values()),
         "device_caps_selection": caps_selection,
         "device_caps_used_for_vs2_limits": caps,
-        "successful_device_creation": draw_report.get("successful_device_creation"),
+        "successful_device_creation": successful_device_creation,
         "vertex_processing_mode": (
             draw_report.get("successful_device_creation", {}).get("vertex_processing_mode")
             if draw_report.get("successful_device_creation") else "unknown"
