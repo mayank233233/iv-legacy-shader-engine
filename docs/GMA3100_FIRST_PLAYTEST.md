@@ -19,24 +19,26 @@ PS 2.0 input/texture `dcl` uses a two-operand instruction with declaration token
 `0x80000000` followed by the destination register. A sampler declaration also
 has two operands, but its first operand is the sampler texture-type token (for
 2D, `0x90000000`). The one-operand form `0x0100001F <destination>` is malformed
-for these PS 2.0 declarations. The target driver accepted seven of the nine
-manually corrected replacements on the December 23 test run; two still failed.
-The converter and its self-test preserve this exact instruction layout. The
-latest target log shows seven PS 2.0 replacements accepted by the Intel driver;
-two are still rejected.
+for these PS 2.0 declarations. The December 23 target run accepted seven of the nine initial candidates and
+rejected two. The current generator updates those two exact-hash candidates:
+the large-lighting fallback now emits a full COLOR0 declaration mask, and the
+depth-map fallback writes the sampled depth to oC0 rather than requesting oDepth.
+These are candidate corrections only; they have not yet been run through the
+Intel driver on the target PC.
 
 - One direct profile-token lowering.
 - Five output-register rewrites that route a single MUL/TEXLD through a temp
   register and then MOV to oC0.
-- One depth-preserving lowering that keeps the DEF, texture sample, colour
-  output and oDepth write. Pixel shader 2.0 has an oDepth output register, so
-  this captured shader does not need its depth effect removed.
+- One depth-map approximation that samples the depth texture and writes the
+  sample to oC0. It deliberately omits the oDepth write because that candidate
+  was rejected by the target driver; it is not a depth-buffer-equivalent
+  replacement.
 - Two single-pass approximations: StippleTexture retains the base texture and
   vertex tint but omits screen-space stipple; the large lighting shader keeps
   base albedo and vertex tint but omits its expensive per-pixel lighting,
   shadow and fog calculations.
 
-The two approximations are deliberately localized to their exact source
+The three approximations are deliberately localized to their exact source
 hashes. They are not global quality settings and do not modify game assets.
 All nine outputs are validated structurally against the target's 12-temp,
 64-arithmetic-slot and 32-texture-slot limits. That is not evidence that the
