@@ -93,6 +93,7 @@ namespace
     volatile LONG g_fakeCreateOffscreenPlainSurfaceCalls = 0;
     volatile LONG g_fakeFailGetRenderTargetData = 0;
     volatile LONG g_fakeTestCooperativeLevelCalls = 0;
+    volatile LONG g_fakeGetAvailableTextureMemCalls = 0;
     volatile LONG g_fakeFailTestCooperativeLevel = 0;
     volatile LONG g_fakeGetDisplayModeCalls = 0;
     volatile LONG g_fakeGetBackBufferCalls = 0;
@@ -578,6 +579,12 @@ namespace
         if (query)
             *query = NULL;
         return D3DERR_NOTAVAILABLE;
+    }
+
+    UINT WINAPI FakeDeviceGetAvailableTextureMem(IDirect3DDevice9*)
+    {
+        InterlockedIncrement(&g_fakeGetAvailableTextureMemCalls);
+        return 48U * 1024U * 1024U;
     }
 
     HRESULT WINAPI FakeDeviceTestCooperativeLevel(IDirect3DDevice9*)
@@ -1291,6 +1298,7 @@ namespace
         g_fakeDeviceVTable[1] = reinterpret_cast<void*>(FakeAddRef);
         g_fakeDeviceVTable[2] = reinterpret_cast<void*>(FakeRelease);
         g_fakeDeviceVTable[3] = reinterpret_cast<void*>(FakeDeviceTestCooperativeLevel);
+        g_fakeDeviceVTable[4] = reinterpret_cast<void*>(FakeDeviceGetAvailableTextureMem);
         g_fakeDeviceVTable[5] = reinterpret_cast<void*>(FakeDeviceEvictManagedResources);
         g_fakeDeviceVTable[6] = reinterpret_cast<void*>(FakeDeviceGetDirect3D);
         g_fakeDeviceVTable[7] = reinterpret_cast<void*>(FakeDeviceGetDeviceCaps);
@@ -1692,6 +1700,13 @@ int main()
     if (!HasText("D3D9_CREATE_DEVICE_WINDOWED_OVERRIDE applied=1") ||
         !HasText("D3D9_CREATE_DEVICE_THREAD create_thread="))
         return Fail("CreateDevice windowed override or thread audit was not logged");
+
+    const UINT availableTextureMemory = device->GetAvailableTextureMem();
+    if (availableTextureMemory != 48U * 1024U * 1024U ||
+        InterlockedCompareExchange(&g_fakeGetAvailableTextureMemCalls, 0, 0) != 1 ||
+        !HasText("D3D9_AVAILABLE_TEXTURE_MEMORY seq=1 available_bytes=50331648"))
+        return Fail("GetAvailableTextureMem telemetry did not preserve and record the driver value");
+
     if (InterlockedCompareExchange(&g_fakeGetRenderTargetCount, 0, 0) < 4 ||
         InterlockedCompareExchange(&g_fakeGetDepthStencilSurfaceCount, 0, 0) < 1)
         return Fail("initial surface inventory did not call the typed D3D9 getter slots");
