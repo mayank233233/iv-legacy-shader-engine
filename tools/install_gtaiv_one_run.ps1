@@ -15,15 +15,22 @@ $expectedShaders = @(
     'E5B061EC6BC2B3AC',
     'FAB61286135CA8B0'
 )
+
 $packageDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $asiSource = Join-Path $packageDir 'IVLegacyASI.asi'
 $asiManifest = Join-Path $packageDir 'IVLegacyASI.asi.sha256'
+$fallbackManifest = Join-Path $packageDir 'IVLegacyFallbacks.sha256'
 $profileSource = Join-Path $packageDir 'gtaiv-1040-gma3100-one-run-acceptance.ini'
 $commandlineSource = Join-Path $packageDir 'gma3100-lowest.commandline.txt'
+$mapSource = Join-Path $packageDir 'IVLegacyShaderFallbacks.ini'
+$mapTarget = Join-Path $GameDir 'IVLegacyShaderFallbacks.ini'
+$fallbackSourceDir = Join-Path $packageDir 'IVLegacyFallbacks'
+$fallbackTargetDir = Join-Path $GameDir 'IVLegacyFallbacks'
+$reportSource = Join-Path $packageDir 'IVLegacyFallbackBuild.json'
+$reportTarget = Join-Path $GameDir 'IVLegacyFallbackBuild.json'
+
 $gameExe = Join-Path $GameDir 'GTAIV.exe'
 $iniPath = Join-Path $GameDir 'IVLegacy.ini'
-$mapPath = Join-Path $GameDir 'IVLegacyShaderFallbacks.ini'
-$fallbackDir = Join-Path $GameDir 'IVLegacyFallbacks'
 $asiTarget = Join-Path $GameDir 'IVLegacyASI.asi'
 $commandlineTarget = Join-Path $GameDir 'commandline.txt'
 $logPath = Join-Path $GameDir 'IVLegacy.log'
@@ -35,7 +42,6 @@ function Get-Sha256([string]$Path) {
 function Set-GeneralIniValue([string[]]$Lines, [string]$Key, [string]$Value) {
     $list = New-Object 'System.Collections.Generic.List[string]'
     foreach ($line in $Lines) { [void]$list.Add($line) }
-
     $start = -1
     $end = $list.Count
     for ($i = 0; $i -lt $list.Count; $i++) {
@@ -49,13 +55,12 @@ function Set-GeneralIniValue([string[]]$Lines, [string]$Key, [string]$Value) {
     for ($i = $start + 1; $i -lt $list.Count; $i++) {
         if ($list[$i] -match '^\s*\[.+\]\s*$') { $end = $i; break }
     }
-
-    $found = -1
+    $found = $false
     for ($i = $start + 1; $i -lt $end; $i++) {
         if ($list[$i] -match ('^\s*' + [regex]::Escape($Key) + '\s*=')) {
-            if ($found -lt 0) {
-                $found = $i
+            if (!$found) {
                 $list[$i] = ($Key + '=' + $Value)
+                $found = $true
             } else {
                 $list.RemoveAt($i)
                 $i--
@@ -63,35 +68,49 @@ function Set-GeneralIniValue([string[]]$Lines, [string]$Key, [string]$Value) {
             }
         }
     }
-    if ($found -lt 0) { $list.Insert($end, ($Key + '=' + $Value)) }
+    if (!$found) { $list.Insert($end, ($Key + '=' + $Value)) }
     return ,$list.ToArray()
+}
+
+function Add-BackupItem([System.Collections.ArrayList]$Items, [string]$Source, [string]$Relative) {
+    [void]$Items.Add(@{ Source = $Source; Relative = $Relative })
 }
 
 if (!(Test-Path -LiteralPath $GameDir -PathType Container)) { throw "Game directory not found: $GameDir" }
 if (!(Test-Path -LiteralPath $gameExe -PathType Leaf)) { throw 'GTAIV.exe is missing.' }
 if ((Get-Sha256 $gameExe) -ne $expectedGameExeSha256) {
-    throw 'GTAIV.exe SHA-256 does not match the verified 1.0.4.0 executable. Nothing was changed.'
+    throw 'GTAIV.exe SHA-256 does not match verified retail 1.0.4.0. Nothing was changed.'
 }
 if (Get-Process -Name GTAIV -ErrorAction SilentlyContinue) {
     throw 'GTAIV.exe is running. Exit the game before installing the one-run package.'
 }
-foreach ($file in @($asiSource, $asiManifest, $profileSource, $commandlineSource, $iniPath, $mapPath)) {
+
+$required = @($asiSource, $asiManifest, $fallbackManifest, $profileSource,
+              $commandlineSource, $mapSource, $reportSource, $iniPath)
+foreach ($file in $required) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Required file is missing: $file" }
 }
-if (!(Test-Path -LiteralPath $fallbackDir -PathType Container)) {
-    throw 'IVLegacyFallbacks folder is missing. The one-run test was not installed.'
+if (!(Test-Path -LiteralPath $fallbackSourceDir -PathType Container)) {
+    throw 'Package IVLegacyFallbacks directory is missing.'
 }
 
 $asiExpected = (Get-Content -LiteralPath $asiManifest -Raw).Trim().ToLowerInvariant()
 if ($asiExpected -notmatch '^[0-9a-f]{64}$') { throw 'ASI SHA-256 manifest is malformed.' }
-$asiActual = Get-Sha256 $asiSource
-if ($asiActual -ne $asiExpected) { throw 'Package ASI does not match its SHA-256 manifest.' }
+if ((Get-Sha256 $asiSource) -ne $asiExpected) { throw 'Package ASI SHA-256 verification failed.' }
 
-# Refuse to consume the user's only target-PC run if one of the nine required
-# hash-matched PS2 shader files is absent, unsafe, truncated or not PS2.0 bytecode.
+$manifestHashes = @{}
+foreach ($line in Get-Content -LiteralPath $fallbackManifest) {
+    if ($line -match '^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$') {
+        $manifestHashes[$Matches[2].Replace('/', '\')] = $Matches[1].ToLowerInvariant()
+    }
+}
+if ($manifestHashes.Count -ne 9) {
+    throw "Fallback SHA-256 manifest must contain exactly nine files; found $($manifestHashes.Count)."
+}
+
 $inShaderSection = $false
 $mapping = @{}
-foreach ($line in Get-Content -LiteralPath $mapPath) {
+foreach ($line in Get-Content -LiteralPath $mapSource) {
     if ($line -match '^\s*\[(.+?)\]\s*$') {
         $inShaderSection = ($Matches[1] -ieq 'ShaderFallbacks')
         continue
@@ -100,82 +119,113 @@ foreach ($line in Get-Content -LiteralPath $mapPath) {
         $mapping[$Matches[1].ToUpperInvariant()] = $Matches[2].Trim()
     }
 }
+if ($mapping.Count -ne 9) { throw "Expected exactly nine pixel shader mappings; found $($mapping.Count)." }
+
+$packagePso = @{}
 foreach ($hash in $expectedShaders) {
-    if (!$mapping.ContainsKey($hash)) { throw "Fallback map is missing source shader $hash. Nothing was changed." }
+    if (!$mapping.ContainsKey($hash)) { throw "Fallback map is missing $hash." }
     $relative = $mapping[$hash].Replace('/', '\')
-    if ([IO.Path]::IsPathRooted($relative) -or $relative -match '(^|\\)\.\.(\\|$)') {
-        throw "Unsafe fallback path for $hash : $relative"
-    }
-    $full = Join-Path $GameDir $relative
-    if (!(Test-Path -LiteralPath $full -PathType Leaf)) { throw "Fallback bytecode is missing: $full" }
-    $bytes = [IO.File]::ReadAllBytes($full)
-    if ($bytes.Length -lt 8 -or ($bytes.Length % 4) -ne 0) { throw "Malformed fallback bytecode size: $full" }
-    if ([BitConverter]::ToUInt32($bytes, 0) -ne 0xFFFF0200) { throw "Fallback is not PS 2.0 bytecode: $full" }
-    if ([BitConverter]::ToUInt32($bytes, $bytes.Length - 4) -ne 0x0000FFFF) { throw "Fallback has no END token: $full" }
+    $expectedRelative = "IVLegacyFallbacks\PS2_$hash.pso"
+    if ($relative -ine $expectedRelative) { throw "Unexpected fallback path for $hash : $relative" }
+    if (!$manifestHashes.ContainsKey($relative)) { throw "Fallback SHA-256 manifest lacks $relative" }
+    $sourcePso = Join-Path $packageDir $relative
+    if (!(Test-Path -LiteralPath $sourcePso -PathType Leaf)) { throw "Package fallback missing: $sourcePso" }
+    $bytes = [IO.File]::ReadAllBytes($sourcePso)
+    if ($bytes.Length -lt 8 -or ($bytes.Length % 4) -ne 0) { throw "Malformed PS2 bytecode size: $sourcePso" }
+    if ([BitConverter]::ToUInt32($bytes, 0) -ne 0xFFFF0200) { throw "Fallback is not PS2.0 bytecode: $sourcePso" }
+    if ([BitConverter]::ToUInt32($bytes, $bytes.Length - 4) -ne 0x0000FFFF) { throw "Fallback has no END token: $sourcePso" }
+    if ((Get-Sha256 $sourcePso) -ne $manifestHashes[$relative]) { throw "Fallback SHA-256 failed: $sourcePso" }
+    $packagePso[$hash] = $sourcePso
 }
-if ($mapping.Count -ne 9) {
-    throw "Expected exactly nine approved pixel-shader mappings; found $($mapping.Count). Refusing an ambiguous test profile."
+if ($manifestHashes.Count -ne 9) { throw 'Manifest contains unexpected PSO paths.' }
+
+$profileValues = @{}
+foreach ($line in Get-Content -LiteralPath $profileSource) {
+    if ($line -match '^\s*([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$') {
+        $profileValues[$Matches[1]] = $Matches[2]
+    }
+}
+$keys = @(
+    'StrictGTAIV1040','EnableD3D9Telemetry','EnableSM2CompatibilityMode',
+    'EnablePS30CapabilityProbe','EnableShaderFallbacks',
+    'EnableSoftwareVertexProcessingRetry','ForceWindowedCreateDevice',
+    'ForceWindowedCreateDeviceWidth','ForceWindowedCreateDeviceHeight',
+    'PreserveWindowedDeviceOnStartupReset','CaptureShaderBytecode',
+    'CaptureMaxFiles','CaptureDrawTelemetry','CaptureDrawMaxCalls',
+    'CaptureMaterialStateMaxRecords','BypassSpecularEnableOnce',
+    'CaptureShaderConstants','EnableFrameProfiler',
+    'EnableRedundantStateCache','EnableBindingCache','EnableShaderConstantCache',
+    'StateCacheReportFrames','FrameProfilerWindowFrames'
+)
+foreach ($key in $keys) {
+    if (!$profileValues.ContainsKey($key)) { throw "Acceptance profile is missing $key." }
 }
 
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $backupRoot = Join-Path $GameDir ('IVLegacy-OneRun-Backup-' + $timestamp)
 New-Item -ItemType Directory -Path $backupRoot | Out-Null
-$backupItems = @(
-    @{ Source = $asiTarget; Name = 'IVLegacyASI.asi' },
-    @{ Source = $iniPath; Name = 'IVLegacy.ini' },
-    @{ Source = $commandlineTarget; Name = 'commandline.txt' },
-    @{ Source = $logPath; Name = 'IVLegacy.log' }
-)
+$backupItems = New-Object System.Collections.ArrayList
+Add-BackupItem $backupItems $asiTarget 'IVLegacyASI.asi'
+Add-BackupItem $backupItems $iniPath 'IVLegacy.ini'
+Add-BackupItem $backupItems $commandlineTarget 'commandline.txt'
+Add-BackupItem $backupItems $logPath 'IVLegacy.log'
+Add-BackupItem $backupItems $mapTarget 'IVLegacyShaderFallbacks.ini'
+Add-BackupItem $backupItems $reportTarget 'IVLegacyFallbackBuild.json'
+foreach ($hash in $expectedShaders) {
+    Add-BackupItem $backupItems (Join-Path $fallbackTargetDir "PS2_$hash.pso") "IVLegacyFallbacks\PS2_$hash.pso"
+}
 foreach ($item in $backupItems) {
     if (Test-Path -LiteralPath $item.Source -PathType Leaf) {
-        Copy-Item -LiteralPath $item.Source -Destination (Join-Path $backupRoot $item.Name) -Force
+        $destination = Join-Path $backupRoot $item.Relative
+        $parent = Split-Path -Parent $destination
+        if (!(Test-Path -LiteralPath $parent -PathType Container)) {
+            New-Item -ItemType Directory -Path $parent -Force | Out-Null
+        }
+        Copy-Item -LiteralPath $item.Source -Destination $destination -Force
     }
 }
 
-$changed = New-Object 'System.Collections.Generic.List[string]'
+$changed = New-Object 'System.Collections.ArrayList'
 try {
-    Copy-Item -LiteralPath $asiSource -Destination $asiTarget -Force
-    [void]$changed.Add($asiTarget)
-    if ((Get-Sha256 $asiTarget) -ne $asiExpected) { throw 'Installed ASI hash verification failed.' }
+    foreach ($path in @($asiTarget, $mapTarget, $reportTarget, $iniPath, $commandlineTarget, $logPath)) {
+        [void]$changed.Add($path)
+    }
+    foreach ($hash in $expectedShaders) {
+        [void]$changed.Add((Join-Path $fallbackTargetDir "PS2_$hash.pso"))
+    }
 
-    $profile = Get-Content -LiteralPath $profileSource
-    $iniLines = Get-Content -LiteralPath $iniPath
-    $keys = @(
-        'StrictGTAIV1040','EnableD3D9Telemetry','EnableSM2CompatibilityMode',
-        'EnablePS30CapabilityProbe','EnableShaderFallbacks',
-        'EnableSoftwareVertexProcessingRetry','ForceWindowedCreateDevice',
-        'ForceWindowedCreateDeviceWidth','ForceWindowedCreateDeviceHeight',
-        'PreserveWindowedDeviceOnStartupReset','CaptureShaderBytecode',
-        'CaptureMaxFiles','CaptureDrawTelemetry','CaptureDrawMaxCalls',
-        'CaptureMaterialStateMaxRecords','BypassSpecularEnableOnce',
-        'CaptureShaderConstants','EnableFrameProfiler',
-        'EnableRedundantStateCache','EnableBindingCache','EnableShaderConstantCache',
-        'StateCacheReportFrames','FrameProfilerWindowFrames'
-    )
-    $profileValues = @{}
-    foreach ($line in $profile) {
-        if ($line -match '^\s*([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$') {
-            $profileValues[$Matches[1]] = $Matches[2]
+    Copy-Item -LiteralPath $asiSource -Destination $asiTarget -Force
+    if ((Get-Sha256 $asiTarget) -ne $asiExpected) { throw 'Installed ASI SHA-256 verification failed.' }
+
+    if (!(Test-Path -LiteralPath $fallbackTargetDir -PathType Container)) {
+        New-Item -ItemType Directory -Path $fallbackTargetDir -Force | Out-Null
+    }
+    Copy-Item -LiteralPath $mapSource -Destination $mapTarget -Force
+    foreach ($hash in $expectedShaders) {
+        $destination = Join-Path $fallbackTargetDir "PS2_$hash.pso"
+        Copy-Item -LiteralPath $packagePso[$hash] -Destination $destination -Force
+        if ((Get-Sha256 $destination) -ne $manifestHashes["IVLegacyFallbacks\PS2_$hash.pso"]) {
+            throw "Installed PS2 shader SHA-256 verification failed: $hash"
         }
     }
+    Copy-Item -LiteralPath $reportSource -Destination $reportTarget -Force
+
+    $iniLines = Get-Content -LiteralPath $iniPath
     foreach ($key in $keys) {
-        if (!$profileValues.ContainsKey($key)) { throw "Acceptance profile is missing key: $key" }
         $iniLines = Set-GeneralIniValue $iniLines $key $profileValues[$key]
     }
     [IO.File]::WriteAllLines($iniPath, $iniLines, [Text.Encoding]::ASCII)
-    [void]$changed.Add($iniPath)
-
     Copy-Item -LiteralPath $commandlineSource -Destination $commandlineTarget -Force
-    [void]$changed.Add($commandlineTarget)
-
-    if (Test-Path -LiteralPath $logPath -PathType Leaf) {
-        [IO.File]::WriteAllText($logPath, '', [Text.Encoding]::ASCII)
-    }
+    [IO.File]::WriteAllText($logPath, '', [Text.Encoding]::ASCII)
 } catch {
     foreach ($path in $changed) {
-        $name = Split-Path -Leaf $path
-        $saved = Join-Path $backupRoot $name
+        $relative = $path.Substring($GameDir.TrimEnd('\').Length).TrimStart('\')
+        $saved = Join-Path $backupRoot $relative
         if (Test-Path -LiteralPath $saved -PathType Leaf) {
+            $parent = Split-Path -Parent $path
+            if (!(Test-Path -LiteralPath $parent -PathType Container)) {
+                New-Item -ItemType Directory -Path $parent -Force | Out-Null
+            }
             Copy-Item -LiteralPath $saved -Destination $path -Force
         } elseif (Test-Path -LiteralPath $path -PathType Leaf) {
             Remove-Item -LiteralPath $path -Force
@@ -185,12 +235,11 @@ try {
 }
 
 Write-Host ''
-Write-Host 'ONE-RUN ACCEPTANCE PACKAGE INSTALLED'
+Write-Host 'ONE-RUN ACCEPTANCE PACKAGE INSTALLED AND HASH-VERIFIED'
 Write-Host ('Game executable SHA-256: ' + $expectedGameExeSha256)
 Write-Host ('ASI SHA-256: ' + $asiExpected)
-Write-Host ('Pixel-shader fallbacks preflighted: ' + $mapping.Count)
-Write-Host ('Backups: ' + $backupRoot)
-Write-Host 'Configuration: 800x600 windowed CreateDevice; SM2 compatibility + hash-matched PS2 fallbacks; bounded draw telemetry.'
-Write-Host 'commandline.txt set to the low baseline supplied in this package.'
-Write-Host 'No game assets, executable, shader map or PSO files were modified.'
-Write-Host 'Do not add -availablevidmem, -nomemrestrict or -norestrictions to the shortcut.'
+Write-Host ('PS2 pixel-shader fallbacks installed: ' + $expectedShaders.Count)
+Write-Host ('Backup folder: ' + $backupRoot)
+Write-Host '800x600 windowed startup; CI #787 Reset preservation; PS2 hash-matched fallback map and bytecode installed.'
+Write-Host 'commandline.txt set to low baseline; no fake VRAM/memory flags are used.'
+Write-Host 'GTAIV.exe and original game assets were not modified.'
