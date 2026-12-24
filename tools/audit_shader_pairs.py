@@ -534,14 +534,23 @@ def audit_draw(
     draw: dict[str, Any],
     captures: dict[str, list[tuple[Path, bytes, str, int, int]]],
     caps: dict[str, Any] | None,
-    stage_cache: dict[tuple[str, str], dict[str, Any]],
+    stage_cache: dict[tuple[Any, ...], dict[str, Any]],
 ) -> dict[str, Any]:
     vs = draw.get("vertex_shader")
     ps = draw.get("pixel_shader")
     result: dict[str, Any] = {
         "sequence": draw.get("seq"),
         "frame": draw.get("frame"),
+        "device": draw.get("device", "unknown"),
         "draw_kind": draw.get("kind"),
+        "device_caps_for_vs2_audit": (
+            {
+                "max_vertex_shader_constants": caps.get("max_vertex_shader_constants"),
+                "vs20_temps": caps.get("vs20_temps"),
+                "device": caps.get("device"),
+            }
+            if caps else None
+        ),
         "vertex_shader_hash": vs.get("hash") if vs else None,
         "pixel_shader_hash": ps.get("hash") if ps else None,
         "status": "capture_incomplete",
@@ -576,7 +585,9 @@ def audit_draw(
         result["reasons"].append("this paired audit currently targets vs_3_0 + ps_3_0 draw pairs")
         return result
 
-    cache_key = (vs_hash, ps_hash)
+    vs_temp_limit = int(caps.get("vs20_temps", -1)) if caps else -1
+    vs_constant_limit = int(caps.get("max_vertex_shader_constants", -1)) if caps else -1
+    cache_key = (vs_hash, ps_hash, vs_temp_limit, vs_constant_limit)
     cached = stage_cache.get(cache_key)
     if cached is None:
         vs_limits: dict[str, int] = {}
@@ -798,12 +809,13 @@ def audit_draw(
 def select_caps_snapshot(
     snapshots: list[dict[str, Any]],
     device_creation: dict[str, Any] | None = None,
+    draw_device: str | None = None,
 ) -> tuple[dict[str, Any] | None, str]:
-    """Select native caps for the actual created device, not an adapter query."""
+    """Select native caps for the device that issued this draw, not an adapter query."""
     device_snapshots = [
         item for item in snapshots if item.get("source") == "device_query"
     ]
-    expected_device = (
+    expected_device = draw_device or (
         device_creation.get("device") if device_creation else None
     )
     has_device_pointers = any(item.get("device") for item in device_snapshots)
@@ -849,11 +861,20 @@ def audit_log(
     caps, caps_selection = select_caps_snapshot(
         caps_list, successful_device_creation
     )
-    stage_cache: dict[tuple[str, str], dict[str, Any]] = {}
-    draws = [
-        audit_draw(draw, captures, caps, stage_cache)
-        for draw in draw_report.get("draw_calls", [])
-    ]
+    stage_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
+    draws = []
+    draw_caps_selections: Counter[str] = Counter()
+    for draw in draw_report.get("draw_calls", []):
+        draw_device = draw.get("device")
+        if draw_device in (None, "", "unknown"):
+            draw_device = None
+        draw_caps, draw_caps_selection = select_caps_snapshot(
+            caps_list, successful_device_creation, draw_device=draw_device
+        )
+        draw_caps_selections[draw_caps_selection] += 1
+        audited = audit_draw(draw, captures, draw_caps, stage_cache)
+        audited["device_caps_selection"] = draw_caps_selection
+        draws.append(audited)
     counts = Counter(item["status"] for item in draws)
     return {
         "schema_version": 1,
@@ -863,6 +884,7 @@ def audit_log(
         "unique_shader_pairs_audited": len(stage_cache),
         "capture_files_indexed": sum(len(items) for items in captures.values()),
         "device_caps_selection": caps_selection,
+        "device_caps_selection_counts": dict(sorted(draw_caps_selections.items())),
         "device_caps_used_for_vs2_limits": caps,
         "successful_device_creation": successful_device_creation,
         "vertex_processing_mode": (
@@ -1130,7 +1152,13 @@ def _self_test() -> None:
     assert selected_caps["device"] == "d000"
     assert selected_caps["max_vertex_shader_constants"] == 96
     selected_caps, selected_source = select_caps_snapshot(
-        cap_snapshots, {"device": "ffff"}
+        cap_snapshots, {"device": "d000"}, draw_device="a000"
+    )
+    assert selected_source == "device_native_pointer_match"
+    assert selected_caps["device"] == "a000"
+    assert selected_caps["max_vertex_shader_constants"] == 72
+    selected_caps, selected_source = select_caps_snapshot(
+        cap_snapshots, {"device": "d000"}, draw_device="ffff"
     )
     assert selected_caps is None
     assert selected_source == "device_pointer_caps_unavailable"
