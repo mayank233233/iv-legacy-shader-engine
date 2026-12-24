@@ -134,8 +134,8 @@ foreach ($hash in $expectedShaders) {
     if (!(Test-Path -LiteralPath $sourcePso -PathType Leaf)) { throw "Package fallback missing: $sourcePso" }
     $bytes = [IO.File]::ReadAllBytes($sourcePso)
     if ($bytes.Length -lt 8 -or ($bytes.Length % 4) -ne 0) { throw "Malformed PS2 bytecode size: $sourcePso" }
-    if ([BitConverter]::ToUInt32($bytes, 0) -ne 0xFFFF0200) { throw "Fallback is not PS2.0 bytecode: $sourcePso" }
-    if ([BitConverter]::ToUInt32($bytes, $bytes.Length - 4) -ne 0x0000FFFF) { throw "Fallback has no END token: $sourcePso" }
+    if ([BitConverter]::ToString($bytes, 0, 4) -ine '00-02-FF-FF') { throw "Fallback is not PS2.0 bytecode: $sourcePso" }
+    if ([BitConverter]::ToString($bytes, $bytes.Length - 4, 4) -ine 'FF-FF-00-00') { throw "Fallback has no END token: $sourcePso" }
     if ((Get-Sha256 $sourcePso) -ne $manifestHashes[$relative]) { throw "Fallback SHA-256 failed: $sourcePso" }
     $packagePso[$hash] = $sourcePso
 }
