@@ -1167,6 +1167,10 @@ def main() -> int:
         f"Shader objects: {report['shader_objects_observed']}; "
         f"unresolved shader references: {report['unresolved_shader_references']}"
     )
+    print(
+        f"Shader creates: {report['shader_create_event_count']} "
+        f"(failed={report['shader_create_failure_count']})"
+    )
     print("Top shader pairs:")
     for item in report["shader_pair_usage"][:10]:
         print(
