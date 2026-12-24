@@ -155,7 +155,7 @@ $keys = @(
     'PreserveWindowedDeviceOnStartupReset','CaptureShaderBytecode',
     'CaptureMaxFiles','CaptureDrawTelemetry','CaptureDrawMaxCalls',
     'CaptureMaterialStateMaxRecords','BypassSpecularEnableOnce',
-    'CaptureShaderConstants','EnableFrameProfiler',
+    'CaptureShaderConstants','CaptureShaderConstantMaxRecords','EnableFrameProfiler',
     'EnableRedundantStateCache','EnableBindingCache','EnableShaderConstantCache',
     'StateCacheReportFrames','FrameProfilerWindowFrames'
 )
