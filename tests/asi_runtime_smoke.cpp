@@ -2594,6 +2594,12 @@ int main()
     if (!HasText("SHADER_OBJECT_CREATED stage=VS") ||
         !HasText("SHADER_OBJECT_CREATED stage=PS"))
         return Fail("Shader object-to-bytecode hash correlation was not logged");
+    if (!HasText("D3D9_SHADER_CREATE_RESULT seq=") ||
+        !HasText("stage=VS source_valid=1 source_hash=") ||
+        !HasText("stage=PS source_valid=1 source_hash=") ||
+        !HasText("caller_rva=0x") ||
+        !HasText("fallback_used=1"))
+        return Fail("Shader create results were not correlated with source hashes, caller RVAs and fallback status");
     if (!HasText("FRAME_PROFILER_ENABLED") ||
         !HasText("FRAME_PROFILE_WINDOW samples=1") ||
         !HasText("avg_draw_calls=4.00") ||
