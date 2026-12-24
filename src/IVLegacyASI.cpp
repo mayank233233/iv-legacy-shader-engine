@@ -299,6 +299,7 @@ namespace
     wchar_t g_shaderFallbackIniPath[MAX_PATH] = {};
     volatile LONG g_shaderFallbackAppliedCount = 0;
     volatile LONG g_shaderFallbackMissCount = 0;
+    volatile LONG g_shaderCreateTelemetrySequence = 0;
 
     typedef IDirect3D9* (WINAPI* Direct3DCreate9Fn)(UINT);
     typedef HRESULT (WINAPI* D3D9GetAdapterIdentifierFn)(
@@ -2335,6 +2336,40 @@ namespace
                     "CREATE_PIXEL_SHADER profile=%s_%u_%u token=0x%08lX hr=0x%08lX",
                     tokenStage, major, minor, token, static_cast<unsigned long>(result));
         }
+    }
+
+    void LogShaderCreateResult(
+        LONG sequence,
+        const char* stage,
+        BOOL sourceValid,
+        DWORD sourceVersion,
+        DWORD sourceByteCount,
+        unsigned __int64 sourceHash,
+        const void* callerAddress,
+        HRESULT result,
+        PVOID shaderObject,
+        BOOL fallbackUsed)
+    {
+        if (!g_telemetryEnabled || sequence <= 0 || sequence > 512)
+            return;
+
+        Log(
+            "D3D9_SHADER_CREATE_RESULT seq=%ld stage=%s source_valid=%u "
+            "source_hash=%016llX source_version=0x%08lX source_bytes=%lu "
+            "caller=0x%08lX caller_rva=0x%08lX thread=%lu "
+            "hr=0x%08lX object=%p fallback_used=%u",
+            sequence,
+            stage ? stage : "unknown",
+            sourceValid ? 1U : 0U,
+            sourceHash,
+            static_cast<unsigned long>(sourceVersion),
+            static_cast<unsigned long>(sourceByteCount),
+            static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(callerAddress)),
+            static_cast<unsigned long>(GetMainExecutableRva(callerAddress)),
+            static_cast<unsigned long>(GetCurrentThreadId()),
+            static_cast<unsigned long>(result),
+            shaderObject,
+            fallbackUsed ? 1U : 0U);
     }
 
     HRESULT WINAPI HookD3D9GetDeviceCaps(
@@ -4654,7 +4689,10 @@ namespace
         IDirect3DVertexShader9** shader)
     {
         const void* callerAddress = _ReturnAddress();
+        const LONG shaderCreateSequence =
+            InterlockedIncrement(&g_shaderCreateTelemetrySequence);
         HRESULT hr = D3DERR_INVALIDCALL;
+        BOOL fallbackUsed = FALSE;
         BYTE* fallbackBytes = NULL;
         DWORD fallbackByteCount = 0;
         DWORD sourceVersion = 0;
@@ -4690,6 +4728,7 @@ namespace
                 shader);
             if (SUCCEEDED(hr))
             {
+                fallbackUsed = TRUE;
                 InterlockedIncrement(&g_shaderFallbackAppliedCount);
 
                 DWORD fallbackVersion = 0;
@@ -4748,6 +4787,10 @@ namespace
         LogShaderProfile("VS", function, hr);
         if (SUCCEEDED(hr) && shader && *shader && !fallbackObjectLogged)
             LogShaderObject("VS", FALSE, function, hr, *shader);
+        LogShaderCreateResult(
+            shaderCreateSequence, "VS", validSource ? TRUE : FALSE,
+            sourceVersion, sourceByteCount, sourceHash, callerAddress, hr,
+            shader && *shader ? *shader : NULL, fallbackUsed);
         CaptureShaderBytecode(L"VS", FALSE, function);
         TraceD3D9ApiFailure("HookDeviceCreateVertexShader", callerAddress, hr);
         return hr;
@@ -4965,7 +5008,10 @@ namespace
         IDirect3DPixelShader9** shader)
     {
         const void* callerAddress = _ReturnAddress();
+        const LONG shaderCreateSequence =
+            InterlockedIncrement(&g_shaderCreateTelemetrySequence);
         HRESULT hr = D3DERR_INVALIDCALL;
+        BOOL fallbackUsed = FALSE;
         BYTE* fallbackBytes = NULL;
         DWORD fallbackByteCount = 0;
         DWORD sourceVersion = 0;
@@ -5001,6 +5047,7 @@ namespace
                 shader);
             if (SUCCEEDED(hr))
             {
+                fallbackUsed = TRUE;
                 InterlockedIncrement(&g_shaderFallbackAppliedCount);
 
                 DWORD fallbackVersion = 0;
@@ -5062,6 +5109,10 @@ namespace
         LogShaderProfile("PS", function, hr);
         if (SUCCEEDED(hr) && shader && *shader && !fallbackObjectLogged)
             LogShaderObject("PS", TRUE, function, hr, *shader);
+        LogShaderCreateResult(
+            shaderCreateSequence, "PS", validSource ? TRUE : FALSE,
+            sourceVersion, sourceByteCount, sourceHash, callerAddress, hr,
+            shader && *shader ? *shader : NULL, fallbackUsed);
         CaptureShaderBytecode(L"PS", TRUE, function);
         TraceD3D9ApiFailure("HookDeviceCreatePixelShader", callerAddress, hr);
         return hr;
