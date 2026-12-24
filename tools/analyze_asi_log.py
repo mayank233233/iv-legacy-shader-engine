@@ -292,10 +292,26 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "max_simultaneous_textures": int_field(fields, "MaxSimTextures", -1),
                 "max_texture_stages": int_field(fields, "MaxTextureStages", -1),
                 "max_simultaneous_render_targets": int_field(fields, "MaxRTs", -1),
-                "max_vertex_shader_constants": int_field(fields, "MaxVSConst", -1),
-                "vs20_temps": int_field(fields, "VS20Temps", -1),
-                "vs20_dynamic_flow_depth": int_field(fields, "VS20DynamicFlow", -1),
-                "vs20_static_flow_depth": int_field(fields, "VS20StaticFlow", -1),
+                "max_vertex_shader_constants": int_field(
+                    fields, f"{capability_prefix}max_vs_const",
+                    int_field(fields, "MaxVSConst", -1)
+                ),
+                "vs20_caps": int_field(
+                    fields, f"{capability_prefix}vs20_caps",
+                    int_field(fields, "VS20Caps", -1)
+                ),
+                "vs20_temps": int_field(
+                    fields, f"{capability_prefix}vs20_temps",
+                    int_field(fields, "VS20Temps", -1)
+                ),
+                "vs20_dynamic_flow_depth": int_field(
+                    fields, f"{capability_prefix}vs20_dynamic",
+                    int_field(fields, "VS20DynamicFlow", -1)
+                ),
+                "vs20_static_flow_depth": int_field(
+                    fields, f"{capability_prefix}vs20_static",
+                    int_field(fields, "VS20StaticFlow", -1)
+                ),
                 "ps20_caps": int_field(fields, f"{capability_prefix}ps20_caps", int_field(fields, "PS20Caps", -1)),
                 "ps20_temps": int_field(fields, f"{capability_prefix}ps20_temps", int_field(fields, "PS20Temps", -1)),
                 "ps20_instruction_slots": int_field(fields, f"{capability_prefix}ps20_slots", int_field(fields, "PS20Slots", -1)),
