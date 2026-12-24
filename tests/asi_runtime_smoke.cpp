@@ -1719,10 +1719,10 @@ int main()
         return Fail("IDirect3DDevice9 did not retain the virtual SM3 capability profile");
     if (!HasText("DEVICE_GET_DEVICE_CAPS_NATIVE hr=0x00000000") ||
         !HasText("native_vs=0xFFFE0200 native_ps=0xFFFF0200") ||
-        !HasText("native_max_vs_const=96 native_vs20_caps=0x00000000 native_vs20_temps=0") ||
+        !HasText("native_max_vs_const=96 native_vs20_caps=0x00000000 native_vs20_temps=12 native_vs20_dynamic=0 native_vs20_static=1") ||
         !HasText("DEVICE_GET_DEVICE_CAPS_RETURNED hr=0x00000000") ||
         !HasText("returned_vs=0xFFFE0300 returned_ps=0xFFFF0300") ||
-        !HasText("returned_max_vs_const=96 returned_vs20_caps=0x00000000 returned_vs20_temps=0") ||
+        !HasText("returned_max_vs_const=96 returned_vs20_caps=0x00000000 returned_vs20_temps=12 returned_vs20_dynamic=0 returned_vs20_static=1") ||
         !HasText("caller_rva=0x") ||
         HasText("caller_rva=0xFFFFFFFF"))
         return Fail("Device GetDeviceCaps did not record native caps, caller RVA and virtual return caps separately");
