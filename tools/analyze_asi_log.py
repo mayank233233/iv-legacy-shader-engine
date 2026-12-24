@@ -156,6 +156,36 @@ def hresult_succeeded(raw: str | None) -> bool | None:
         return None
 
 
+def decode_vertex_processing_mode(flags: int) -> str:
+    mode_bits = flags & 0xE0
+    if mode_bits == 0x20:
+        return "software"
+    if mode_bits == 0x40:
+        return "hardware"
+    if mode_bits == 0x80:
+        return "mixed"
+    if mode_bits == 0:
+        return "unspecified"
+    return f"ambiguous_0x{mode_bits:02X}"
+
+
+def select_successful_device_creation(events: list[dict[str, Any]]) -> dict[str, Any] | None:
+    pending: dict[str, Any] | None = None
+    selected: dict[str, Any] | None = None
+    for event in events:
+        if event.get("event") == "request":
+            pending = event
+        elif event.get("event") == "result":
+            if pending is not None and event.get("succeeded") is True:
+                selected = {
+                    **pending,
+                    "create_hr": event.get("hr"),
+                    "result_log_line": event.get("log_line"),
+                }
+            pending = None
+    return selected
+
+
 def analyze_log(path: Path) -> dict[str, Any]:
     adapters_by_index: dict[int, dict[str, Any]] = {}
     adapter_display_modes: list[dict[str, Any]] = []
@@ -357,6 +387,12 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "adapter": int_field(fields, "adapter", -1),
                 "device_type": int_field(fields, "type", -1),
                 "behavior_flags": int_field(fields, "flags", 0),
+                "vertex_processing_mode": decode_vertex_processing_mode(int_field(fields, "flags", 0)),
+                "requests_hardware_vertex_processing": bool(int_field(fields, "flags", 0) & 0x40),
+                "requests_software_vertex_processing": bool(int_field(fields, "flags", 0) & 0x20),
+                "requests_mixed_vertex_processing": bool(int_field(fields, "flags", 0) & 0x80),
+                "pure_device": bool(int_field(fields, "flags", 0) & 0x10),
+                "multithreaded": bool(int_field(fields, "flags", 0) & 0x4),
                 "width": int_field(fields, "width"),
                 "height": int_field(fields, "height"),
                 "backbuffer_format": int_field(fields, "backbuffer_format", -1),
@@ -1121,6 +1157,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
     # from the atomic failure-index assignment. The index, not file order or
     # QPC timestamp, defines the failure sequence.
     api_failures.sort(key=lambda item: item["failure_index"])
+    successful_device_creation = select_successful_device_creation(device_create_events)
 
     return {
         "schema_version": 1,
@@ -1165,6 +1202,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
             "checks": depth_format_checks,
         },
         "device_create_events": device_create_events,
+        "successful_device_creation": successful_device_creation,
         "render_target_create_requests": render_target_create_requests,
         "depth_stencil_create_requests": depth_stencil_create_requests,
         "render_target_bind_events": render_target_bind_events,
