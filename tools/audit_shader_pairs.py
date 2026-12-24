@@ -837,6 +837,11 @@ def audit_log(
         "capture_files_indexed": sum(len(items) for items in captures.values()),
         "device_caps_selection": caps_selection,
         "device_caps_used_for_vs2_limits": caps,
+        "successful_device_creation": draw_report.get("successful_device_creation"),
+        "vertex_processing_mode": (
+            draw_report.get("successful_device_creation", {}).get("vertex_processing_mode")
+            if draw_report.get("successful_device_creation") else "unknown"
+        ),
         "shader_create_event_count": draw_report.get("shader_create_event_count", 0),
         "shader_create_failure_count": draw_report.get("shader_create_failure_count", 0),
         "failed_shader_creations": [
@@ -1096,6 +1101,10 @@ def _self_test() -> None:
     selected_caps, selected_source = select_caps_snapshot(cap_snapshots[:1])
     assert selected_caps is None
     assert selected_source == "device_caps_unavailable"
+    assert decode_vertex_processing_mode(0x24) == "software"
+    assert decode_vertex_processing_mode(0x44) == "hardware"
+    assert decode_vertex_processing_mode(0x84) == "mixed"
+    assert decode_vertex_processing_mode(0x14) == "unspecified"
 
     print("PASS: paired VS3/PS3 interface, layout, device-cap and draw-level audit self-tests")
 
