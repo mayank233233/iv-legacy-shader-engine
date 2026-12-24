@@ -19,7 +19,7 @@ map, all nine PS2 bytecode headers/END tokens and SHA-256 hashes. It backs up
 the old ASI, INI, commandline, log, map, replaced PSOs, shader-bytecode
 captures and shader-constant sidecars. It installs an 800x600 windowed
 diagnostic profile, hash-matched PS2 fallback files and bounded shader-constant
-capture (2,048 setter calls), clears the old log and starts fresh capture
+capture (up to 2,048 setter calls per stage), clears the old log and starts fresh capture
 directories. Original game assets and GTAIV.exe are not modified.
 
 ONE LAUNCH
