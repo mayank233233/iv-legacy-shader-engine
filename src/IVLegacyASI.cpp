@@ -2662,6 +2662,8 @@ namespace
                 Log(
                     "DEVICE_GET_DEVICE_CAPS_NATIVE hr=0x%08lX caller=0x%08lX "
                     "caller_rva=0x%08lX native_vs=0x%08lX native_ps=0x%08lX "
+                    "native_max_vs_const=%u native_vs20_caps=0x%08lX "
+                    "native_vs20_temps=%u native_vs20_dynamic=%u native_vs20_static=%u "
                     "native_devcaps=0x%08lX native_hw_tnl=%u "
                     "native_ps20_caps=0x%08lX native_ps20_temps=%u "
                     "native_ps20_slots=%u",
@@ -2670,6 +2672,11 @@ namespace
                     static_cast<unsigned long>(callerRva),
                     static_cast<unsigned long>(nativeCaps.VertexShaderVersion),
                     static_cast<unsigned long>(nativeCaps.PixelShaderVersion),
+                    nativeCaps.MaxVertexShaderConst,
+                    static_cast<unsigned long>(nativeCaps.VS20Caps.Caps),
+                    nativeCaps.VS20Caps.NumTemps,
+                    nativeCaps.VS20Caps.DynamicFlowControlDepth,
+                    nativeCaps.VS20Caps.StaticFlowControlDepth,
                     static_cast<unsigned long>(nativeCaps.DevCaps),
                     (nativeCaps.DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT) ? 1 : 0,
                     static_cast<unsigned long>(nativeCaps.PS20Caps.Caps),
@@ -2684,6 +2691,8 @@ namespace
                 Log(
                     "DEVICE_GET_DEVICE_CAPS_RETURNED hr=0x%08lX caller=0x%08lX "
                     "caller_rva=0x%08lX returned_vs=0x%08lX returned_ps=0x%08lX "
+                    "returned_max_vs_const=%u returned_vs20_caps=0x%08lX "
+                    "returned_vs20_temps=%u returned_vs20_dynamic=%u returned_vs20_static=%u "
                     "returned_devcaps=0x%08lX returned_hw_tnl=%u "
                     "returned_ps20_caps=0x%08lX returned_ps20_temps=%u "
                     "returned_ps20_slots=%u",
@@ -2692,6 +2701,11 @@ namespace
                     static_cast<unsigned long>(callerRva),
                     static_cast<unsigned long>(caps->VertexShaderVersion),
                     static_cast<unsigned long>(caps->PixelShaderVersion),
+                    caps->MaxVertexShaderConst,
+                    static_cast<unsigned long>(caps->VS20Caps.Caps),
+                    caps->VS20Caps.NumTemps,
+                    caps->VS20Caps.DynamicFlowControlDepth,
+                    caps->VS20Caps.StaticFlowControlDepth,
                     static_cast<unsigned long>(caps->DevCaps),
                     (caps->DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT) ? 1 : 0,
                     static_cast<unsigned long>(caps->PS20Caps.Caps),
