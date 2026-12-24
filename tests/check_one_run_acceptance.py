@@ -102,6 +102,11 @@ def main() -> int:
             "acceptance profile must capture bounded shader constants")
     require("CaptureShaderConstantMaxRecords" in installer,
             "installer must apply the shader-constant record cap")
+    require("g_shaderConstantCaptureStageCounts" in source and
+            "max_records_per_stage=%lu" in source,
+            "ASI must enforce independent VS and PS constant-capture quotas")
+    require("'SHADER_CONSTANT_CAPTURE_LIMIT_REACHED'" in collector,
+            "collector must surface per-stage constant capture saturation")
     require("'IVLegacyConstants'" in collector and "'D3D9_GET_DEVICE_CAPS_NATIVE'" in collector,
             "collector must include fresh constant sidecars and native adapter/device caps")
     require("'D3D9_CREATE_DEVICE_FINAL_RESULT'" in collector and
