@@ -21,7 +21,7 @@ def main() -> None:
 [11:59:59.992] D3D9_CHECK_DEVICE_FORMAT adapter=0 type=1 adapter_format=22 usage=0x00000001 resource_type=3 check_format=21 hr=0x00000000
 [11:59:59.993] D3D9_CHECK_DEVICE_FORMAT adapter=0 type=1 adapter_format=22 usage=0x00000001 resource_type=3 check_format=75 hr=0x8876086A
 [11:59:59.994] D3D9_CHECK_DEPTH_MATCH adapter=0 type=1 adapter_format=22 render_format=21 depth_format=75 hr=0x00000000
-[11:59:59.995] D3D9_CREATE_DEVICE_REQUEST adapter=0 type=1 flags=0x00000040 width=800 height=600 backbuffer_format=22 windowed=1
+[11:59:59.995] D3D9_CREATE_DEVICE_REQUEST adapter=0 type=1 flags=0x00000024 width=800 height=600 backbuffer_format=22 windowed=1
 [11:59:59.996] D3D9_CREATE_DEVICE_RESULT hr=0x00000000
 [11:59:59.997] CREATE_RENDER_TARGET width=800 height=600 format=21 multisample=0 quality=0 lockable=0 hr=0x00000000
 [11:59:59.998] CREATE_DEPTH_STENCIL_SURFACE width=800 height=600 format=75 multisample=0 quality=0 discard=1 hr=0x00000000
@@ -171,7 +171,14 @@ def main() -> None:
     assert report["device_format_checks"]["checks"][1]["check_format"] == 75
     assert report["depth_stencil_format_checks"]["supported_count"] == 1
     assert report["device_create_events"][0]["event"] == "request"
+    assert report["device_create_events"][0]["vertex_processing_mode"] == "software"
+    assert report["device_create_events"][0]["requests_software_vertex_processing"] is True
+    assert report["device_create_events"][0]["requests_hardware_vertex_processing"] is False
     assert report["device_create_events"][1]["succeeded"] is True
+    assert report["successful_device_creation"]["vertex_processing_mode"] == "software"
+    assert report["successful_device_creation"]["behavior_flags"] == 0x24
+    assert report["successful_device_creation"]["pure_device"] is False
+    assert report["successful_device_creation"]["multithreaded"] is True
     assert report["render_target_create_requests"][0]["format"] == 21
     assert report["depth_stencil_create_requests"][0]["format"] == 75
     assert report["render_target_bind_events"][0]["object"] == "8000"
