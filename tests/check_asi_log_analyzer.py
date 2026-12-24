@@ -216,6 +216,7 @@ def main() -> None:
     assert report["render_target_bind_events"][0]["object"] == "8000"
     assert report["depth_stencil_bind_events"][0]["object"] == "a000"
 
+    assert report["draw_calls"][0]["device"] == "3000"
     top = report["shader_pair_usage"][0]
     assert top["draw_calls"] == 2
     assert top["primitive_submissions"] == 16
