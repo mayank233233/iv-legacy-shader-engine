@@ -790,7 +790,7 @@ def analyze_log(path: Path) -> dict[str, Any]:
                 "seq": sequence,
                 "frame": frame,
                 "kind": fields.get("kind", "unknown"),
-                "device": fields.get("device", "unknown").lower(),
+                "device": normalize_pointer(fields.get("device")) or "unknown",
                 "primitive_type": primitive_type,
                 "primitive_name": PRIMITIVE_NAMES.get(
                     primitive_type, f"UNKNOWN_{primitive_type}"
