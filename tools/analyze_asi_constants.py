@@ -141,7 +141,7 @@ def parse_shader_log(path: Path | None) -> dict[tuple[str, str], dict[str, Any]]
     if path is None:
         return {}
     records: dict[tuple[str, str], dict[str, Any]] = {}
-    fallback_map: dict[str, dict[str, str]] = {}
+    fallback_map: dict[tuple[str, str], dict[str, str]] = {}
     token = re.compile(r"([A-Za-z][A-Za-z0-9_]*)=([^\s]+)")
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         fields = {key: value.strip(",;") for key, value in token.findall(line)}
@@ -155,22 +155,75 @@ def parse_shader_log(path: Path | None) -> dict[tuple[str, str], dict[str, Any]]
                     "bytecode_hash": bytecode_hash,
                     "byte_count": int(fields.get("bytes", "0"), 0),
                 }
-                if stage == "PS":
-                    fallback_map.pop(address, None)
-        elif "SHADER_FALLBACK_OBJECT_MAP " in line:
+                fallback_map.pop((stage, address), None)
+        elif ("SHADER_FALLBACK_OBJECT_MAP " in line or
+              "VERTEX_SHADER_FALLBACK_OBJECT_MAP " in line):
+            stage = "VS" if "VERTEX_SHADER_FALLBACK_OBJECT_MAP " in line else "PS"
             address = fields.get("object", "").lower().removeprefix("0x").lstrip("0") or "0"
             source_hash = fields.get("source_hash", "").lower()
             target_hash = fields.get("target_hash", "").lower()
             if address and source_hash and target_hash:
-                fallback_map[address] = {
+                fallback_map[(stage, address)] = {
                     "source_hash": source_hash,
                     "target_hash": target_hash,
                 }
-    for address, mapping in fallback_map.items():
-        ps_record = records.get(("PS", address))
-        if ps_record and ps_record["bytecode_hash"] == mapping["target_hash"]:
-            ps_record["source_shader_hash"] = mapping["source_hash"]
+    for (stage, address), mapping in fallback_map.items():
+        shader_record = records.get((stage, address))
+        if shader_record and shader_record["bytecode_hash"] == mapping["target_hash"]:
+            shader_record["source_shader_hash"] = mapping["source_hash"]
     return records
+
+
+def summarize_high_vertex_constants(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Group captured VS float constants c208-c211 by frame and shader object."""
+    grouped: dict[tuple[int, str | None, str | None, str | None], dict[str, Any]] = {}
+    for record in records:
+        if record.get("stage") != "VS" or record.get("data_kind") != "float":
+            continue
+        target_registers = [
+            item for item in record.get("registers", [])
+            if 208 <= int(item["register"]) <= 211
+        ]
+        if not target_registers:
+            continue
+        key = (
+            int(record["frame_index"]),
+            record.get("shader_object"),
+            record.get("shader_bytecode_hash"),
+            record.get("source_shader_hash"),
+        )
+        window = grouped.setdefault(key, {
+            "frame_index": key[0],
+            "shader_object": key[1],
+            "shader_bytecode_hash": key[2],
+            "source_shader_hash": key[3],
+            "register_values": {},
+            "capture_sequences": [],
+        })
+        for item in target_registers:
+            window["register_values"][str(item["register"])] = item["xyzw"]
+        window["capture_sequences"].append(int(record["sequence"]))
+
+    output = []
+    for window in grouped.values():
+        captured = sorted(int(register) for register in window["register_values"])
+        output.append({
+            **window,
+            "register_values": {
+                key: window["register_values"][key]
+                for key in sorted(window["register_values"], key=int)
+            },
+            "registers_captured": captured,
+            "missing_registers": [register for register in range(208, 212) if register not in captured],
+            "complete_c208_c211_window": captured == [208, 209, 210, 211],
+            "capture_sequences": sorted(set(window["capture_sequences"])),
+        })
+    output.sort(key=lambda item: (
+        item["frame_index"],
+        item["shader_object"] or "",
+        item["shader_bytecode_hash"] or "",
+    ))
+    return output
 
 
 def analyze_directory(directory: Path, log_path: Path | None = None) -> dict[str, Any]:
@@ -203,6 +256,7 @@ def analyze_directory(directory: Path, log_path: Path | None = None) -> dict[str
         stage: sum(1 for record in records if record["stage"] == stage)
         for stage in ("VS", "PS")
     }
+    high_vertex_constant_windows = summarize_high_vertex_constants(records)
     return {
         "schema_version": 1,
         "input_directory": str(directory),
@@ -214,6 +268,11 @@ def analyze_directory(directory: Path, log_path: Path | None = None) -> dict[str
         "invalid_record_count": len(errors),
         "stage_counts": stage_counts,
         "frame_indices": sorted({record["frame_index"] for record in records}),
+        "high_vertex_constant_windows": high_vertex_constant_windows,
+        "complete_c208_c211_windows": sum(
+            1 for item in high_vertex_constant_windows
+            if item["complete_c208_c211_window"]
+        ),
         "records": records,
         "errors": errors,
         "scope_note": (
@@ -266,6 +325,10 @@ def main() -> int:
     print(
         f"Shader-object hashes resolved: {report['shader_objects_resolved']}/"
         f"{report['record_count']}"
+    )
+    print(
+        f"VS c208-c211 windows: {report['complete_c208_c211_windows']} complete "
+        f"of {len(report['high_vertex_constant_windows'])} observed"
     )
     for record in report["records"]:
         print(
