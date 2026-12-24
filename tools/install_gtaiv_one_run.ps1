@@ -35,6 +35,7 @@ $asiTarget = Join-Path $GameDir 'IVLegacyASI.asi'
 $commandlineTarget = Join-Path $GameDir 'commandline.txt'
 $logPath = Join-Path $GameDir 'IVLegacy.log'
 $captureDir = Join-Path $GameDir 'IVLegacyCaptures'
+$constantDir = Join-Path $GameDir 'IVLegacyConstants'
 $runMarker = Join-Path $GameDir 'IVLegacy-OneRun-started.txt'
 
 function Get-Sha256([string]$Path) {
@@ -180,6 +181,9 @@ foreach ($hash in $expectedShaders) {
 if (Test-Path -LiteralPath $captureDir -PathType Container) {
     Copy-Item -LiteralPath $captureDir -Destination (Join-Path $backupRoot 'IVLegacyCaptures') -Recurse -Force
 }
+if (Test-Path -LiteralPath $constantDir -PathType Container) {
+    Copy-Item -LiteralPath $constantDir -Destination (Join-Path $backupRoot 'IVLegacyConstants') -Recurse -Force
+}
 foreach ($item in $backupItems) {
     if (Test-Path -LiteralPath $item.Source -PathType Leaf) {
         $destination = Join-Path $backupRoot $item.Relative
@@ -226,6 +230,11 @@ try {
         Remove-Item -LiteralPath $captureDir -Recurse -Force
     }
     New-Item -ItemType Directory -Path $captureDir -Force | Out-Null
+    if (Test-Path -LiteralPath $constantDir -PathType Container) {
+        Remove-Item -LiteralPath $constantDir -Recurse -Force
+    }
+    # The ASI creates IVLegacyConstants after loading. Leave it absent here so
+    # every sidecar in the next run belongs to this one-run timestamp.
     [IO.File]::WriteAllText($runMarker, (Get-Date -Format 'o'), [Text.Encoding]::ASCII)
     [IO.File]::WriteAllText($logPath, '', [Text.Encoding]::ASCII)
 } catch {
@@ -248,6 +257,13 @@ try {
     $savedCaptures = Join-Path $backupRoot 'IVLegacyCaptures'
     if (Test-Path -LiteralPath $savedCaptures -PathType Container) {
         Copy-Item -LiteralPath $savedCaptures -Destination $captureDir -Recurse -Force
+    }
+    if (Test-Path -LiteralPath $constantDir -PathType Container) {
+        Remove-Item -LiteralPath $constantDir -Recurse -Force
+    }
+    $savedConstants = Join-Path $backupRoot 'IVLegacyConstants'
+    if (Test-Path -LiteralPath $savedConstants -PathType Container) {
+        Copy-Item -LiteralPath $savedConstants -Destination $constantDir -Recurse -Force
     }
     throw
 }
