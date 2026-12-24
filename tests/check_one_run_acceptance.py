@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Static guardrails for the single-run GTA IV GMA 3100 acceptance package."""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+PROFILE = ROOT / "profiles" / "gtaiv-1040-gma3100-one-run-acceptance.ini"
+COMMANDLINE = ROOT / "profiles" / "gma3100-lowest.commandline.txt"
+INSTALLER = ROOT / "tools" / "install_gtaiv_one_run.ps1"
+COLLECTOR = ROOT / "tools" / "collect_gtaiv_one_run_evidence.ps1"
+SOURCE = ROOT / "src" / "IVLegacyASI.cpp"
+SMOKE = ROOT / "tests" / "asi_runtime_smoke.cpp"
+
+EXPECTED = {
+    "StrictGTAIV1040": "1",
+    "EnableD3D9Telemetry": "1",
+    "EnableSM2CompatibilityMode": "1",
+    "EnablePS30CapabilityProbe": "0",
+    "EnableShaderFallbacks": "1",
+    "ForceWindowedCreateDevice": "1",
+    "ForceWindowedCreateDeviceWidth": "800",
+    "ForceWindowedCreateDeviceHeight": "600",
+    "PreserveWindowedDeviceOnStartupReset": "1",
+    "CaptureShaderBytecode": "1",
+    "CaptureDrawTelemetry": "1",
+    "CaptureDrawMaxCalls": "128",
+    "CaptureMaterialStateMaxRecords": "256",
+    "BypassSpecularEnableOnce": "1",
+    "CaptureShaderConstants": "0",
+    "EnableFrameProfiler": "0",
+    "EnableRedundantStateCache": "0",
+    "EnableBindingCache": "0",
+    "EnableShaderConstantCache": "0",
+}
+SHADERS = {
+    "067296A09097C74C", "256F90B33236BB2C", "37DC75BF4A24ACB2",
+    "41E651FF2F5D948A", "55C45FB9808B7829", "5DFF8BA3BC106E6E",
+    "ADBA2772BB07E492", "E5B061EC6BC2B3AC", "FAB61286135CA8B0",
+}
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit("FAIL: " + message)
+
+def read_general(path: Path) -> dict[str, str]:
+    result: dict[str, str] = {}
+    section = ""
+    for raw in path.read_text(encoding="ascii").splitlines():
+        line = raw.strip()
+        if not line or line.startswith((";", "#")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip()
+        elif section.lower() == "general" and "=" in line:
+            key, value = line.split("=", 1)
+            result[key.strip()] = value.strip()
+    return result
+
+def main() -> int:
+    values = read_general(PROFILE)
+    for key, value in EXPECTED.items():
+        require(values.get(key) == value, f"profile key {key} must equal {value}")
+    cmd = COMMANDLINE.read_text(encoding="ascii").lower()
+    for flag in ("-width 640", "-height 480", "-renderquality 0",
+                 "-texturequality 0", "-shadowdensity 0", "-shadowquality 0",
+                 "-viewdistance 1", "-detailquality 1", "-novblank"):
+        require(flag in cmd, f"low baseline commandline missing {flag}")
+    for forbidden in ("-availablevidmem", "-nomemrestrict", "-norestrictions"):
+        require(forbidden not in cmd, f"unsafe/unverified memory switch present: {forbidden}")
+    installer = INSTALLER.read_text(encoding="utf-8")
+    collector = COLLECTOR.read_text(encoding="utf-8")
+    source = SOURCE.read_text(encoding="utf-8")
+    smoke = SMOKE.read_text(encoding="utf-8")
+    require("9b97e454eb445e6467a70c1867c532e4de328d1dc35b2261ff35f669eb409873" in installer,
+            "installer must enforce the known GTA IV 1.0.4.0 executable hash")
+    require("D3D9_AVAILABLE_TEXTURE_MEMORY" in source and "HookDeviceGetAvailableTextureMem" in source,
+            "passive GetAvailableTextureMem telemetry missing")
+    require("TEXTURE_CREATE_FAILED type=3D" in source and "TEXTURE_CREATE_FAILED type=CUBE" in source,
+            "volume/cube texture allocation failure descriptors missing")
+    require("D3D9_AVAILABLE_TEXTURE_MEMORY seq=1 available_bytes=50331648" in smoke,
+            "synthetic test for GetAvailableTextureMem pass-through missing")
+    for shader in SHADERS:
+        require(shader in installer, f"installer preflight missing PS2 shader {shader}")
+    require("D3D9_API_FIRST_FAILURE" in collector and "DEVICE_RESET_RESULT" in collector,
+            "collector omits first HRESULT failure or Reset result")
+    require("SHADER_FALLBACK" in collector and "D3D9_AVAILABLE_TEXTURE_MEMORY" in collector,
+            "collector omits shader/memory telemetry")
+    print("PASS: one-run profile, low-risk launch switches, installer preflight and evidence collector")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

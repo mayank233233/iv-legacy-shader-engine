@@ -88,6 +88,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests\check_asi_sources.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests\check_one_run_acceptance.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests\check_ps30_capability_probe.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests\check_asi_log_analyzer.py
