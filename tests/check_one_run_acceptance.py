@@ -85,6 +85,10 @@ def main() -> int:
         require(shader in installer, f"installer preflight missing PS2 shader {shader}")
     require("D3D9_API_FIRST_FAILURE" in collector and "DEVICE_RESET_RESULT" in collector,
             "collector omits first HRESULT failure or Reset result")
+    require("IVLegacy-OneRun-started.txt" in installer and "IVLegacyCaptures" in installer,
+            "installer must isolate this run's shader captures and write a timestamp marker")
+    require("$_.LastWriteTime -ge $runStarted" in collector and "500MB" in collector,
+            "collector must select only this run's crash dump and retain useful large dumps")
     require("SHADER_FALLBACK" in collector and "D3D9_AVAILABLE_TEXTURE_MEMORY" in collector,
             "collector omits shader/memory telemetry")
     require("$mapSource = Join-Path $packageDir 'IVLegacyShaderFallbacks.ini'" in installer and
