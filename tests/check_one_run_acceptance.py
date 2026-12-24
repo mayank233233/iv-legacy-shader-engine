@@ -104,6 +104,9 @@ def main() -> int:
             "installer must apply the shader-constant record cap")
     require("'IVLegacyConstants'" in collector and "'D3D9_GET_DEVICE_CAPS_NATIVE'" in collector,
             "collector must include fresh constant sidecars and native adapter/device caps")
+    require("'D3D9_CREATE_DEVICE_FINAL_RESULT'" in collector and
+            "D3D9_CREATE_DEVICE_FINAL_RESULT" in SOURCE.read_text(encoding="utf-8"),
+            "collector/source must record actual CreateDevice flags and device pointer")
     require("'DRAW_CALL '" in collector and "'D3D9_DRAW_CALL'" not in collector,
             "collector must match the actual DRAW_CALL log marker")
     require("'D3D9_SHADER_CREATE_RESULT'" in collector and
