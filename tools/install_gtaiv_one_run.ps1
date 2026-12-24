@@ -34,6 +34,8 @@ $iniPath = Join-Path $GameDir 'IVLegacy.ini'
 $asiTarget = Join-Path $GameDir 'IVLegacyASI.asi'
 $commandlineTarget = Join-Path $GameDir 'commandline.txt'
 $logPath = Join-Path $GameDir 'IVLegacy.log'
+$captureDir = Join-Path $GameDir 'IVLegacyCaptures'
+$runMarker = Join-Path $GameDir 'IVLegacy-OneRun-started.txt'
 
 function Get-Sha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -171,8 +173,12 @@ Add-BackupItem $backupItems $commandlineTarget 'commandline.txt'
 Add-BackupItem $backupItems $logPath 'IVLegacy.log'
 Add-BackupItem $backupItems $mapTarget 'IVLegacyShaderFallbacks.ini'
 Add-BackupItem $backupItems $reportTarget 'IVLegacyFallbackBuild.json'
+Add-BackupItem $backupItems $runMarker 'IVLegacy-OneRun-started.txt'
 foreach ($hash in $expectedShaders) {
     Add-BackupItem $backupItems (Join-Path $fallbackTargetDir "PS2_$hash.pso") "IVLegacyFallbacks\PS2_$hash.pso"
+}
+if (Test-Path -LiteralPath $captureDir -PathType Container) {
+    Copy-Item -LiteralPath $captureDir -Destination (Join-Path $backupRoot 'IVLegacyCaptures') -Recurse -Force
 }
 foreach ($item in $backupItems) {
     if (Test-Path -LiteralPath $item.Source -PathType Leaf) {
@@ -187,7 +193,7 @@ foreach ($item in $backupItems) {
 
 $changed = New-Object 'System.Collections.ArrayList'
 try {
-    foreach ($path in @($asiTarget, $mapTarget, $reportTarget, $iniPath, $commandlineTarget, $logPath)) {
+    foreach ($path in @($asiTarget, $mapTarget, $reportTarget, $iniPath, $commandlineTarget, $logPath, $runMarker)) {
         [void]$changed.Add($path)
     }
     foreach ($hash in $expectedShaders) {
@@ -216,6 +222,11 @@ try {
     }
     [IO.File]::WriteAllLines($iniPath, $iniLines, [Text.Encoding]::ASCII)
     Copy-Item -LiteralPath $commandlineSource -Destination $commandlineTarget -Force
+    if (Test-Path -LiteralPath $captureDir -PathType Container) {
+        Remove-Item -LiteralPath $captureDir -Recurse -Force
+    }
+    New-Item -ItemType Directory -Path $captureDir -Force | Out-Null
+    [IO.File]::WriteAllText($runMarker, (Get-Date -Format 'o'), [Text.Encoding]::ASCII)
     [IO.File]::WriteAllText($logPath, '', [Text.Encoding]::ASCII)
 } catch {
     foreach ($path in $changed) {
@@ -230,6 +241,13 @@ try {
         } elseif (Test-Path -LiteralPath $path -PathType Leaf) {
             Remove-Item -LiteralPath $path -Force
         }
+    }
+    if (Test-Path -LiteralPath $captureDir -PathType Container) {
+        Remove-Item -LiteralPath $captureDir -Recurse -Force
+    }
+    $savedCaptures = Join-Path $backupRoot 'IVLegacyCaptures'
+    if (Test-Path -LiteralPath $savedCaptures -PathType Container) {
+        Copy-Item -LiteralPath $savedCaptures -Destination $captureDir -Recurse -Force
     }
     throw
 }
