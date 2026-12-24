@@ -180,13 +180,19 @@ def main() -> None:
     vertex_fallback = report["vertex_shader_fallback_usage"][0]
     assert vertex_fallback["source_shader_hash"] == "vvv111"
     assert vertex_fallback["replacement_shader_hash"] == "aaa111"
-    assert vertex_fallback["draw_calls"] == 2
-    assert vertex_fallback["primitive_submissions"] == 16
+    assert vertex_fallback["draw_calls"] == 4
+    assert vertex_fallback["successful_draw_calls"] == 3
+    assert vertex_fallback["failed_draw_calls"] == 1
+    assert vertex_fallback["primitive_submissions"] == 19
+    assert vertex_fallback["successful_primitive_submissions"] == 17
     fallback = report["shader_fallback_usage"][0]
     assert fallback["source_shader_hash"] == "ccc333"
     assert fallback["replacement_shader_hash"] == "bbb222"
     assert fallback["draw_calls"] == 2
+    assert fallback["successful_draw_calls"] == 2
+    assert fallback["failed_draw_calls"] == 0
     assert fallback["primitive_submissions"] == 16
+    assert fallback["successful_primitive_submissions"] == 16
     assert report["texture_objects_observed"] == 1
     texture = report["texture_object_usage"][0]
     assert texture["object"] == "4000"
