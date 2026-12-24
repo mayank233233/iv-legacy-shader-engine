@@ -271,7 +271,11 @@ namespace
     DWORD g_drawTelemetryMaxCalls = 4096;
     BOOL g_captureShaderConstants = FALSE;
     DWORD g_captureShaderConstantMaxRecords = 2048;
-    volatile LONG g_shaderConstantCaptureCount = 0;
+    // The limit is per shader stage so pixel constant traffic cannot consume
+    // the entire evidence budget before high-register vertex constants arrive.
+    volatile LONG g_shaderConstantCaptureCount = 0; // unique sidecar sequence
+    volatile LONG g_shaderConstantCaptureStageCounts[2] = {0, 0};
+    volatile LONG g_shaderConstantCaptureLimitLogged[2] = {0, 0};
     unsigned __int64 g_shaderConstantCaptureSession = 0;
     wchar_t g_shaderConstantCaptureDirectory[MAX_PATH] = {};
     volatile LONG g_renderTargetLogCount = 0;
@@ -5261,6 +5265,34 @@ namespace
     };
 #pragma pack(pop)
 
+    LONG ReserveShaderConstantCaptureRecord(BOOL pixelStage)
+    {
+        const LONG stageIndex = pixelStage ? 1 : 0;
+        const LONG stageCount = InterlockedIncrement(
+            &g_shaderConstantCaptureStageCounts[stageIndex]);
+        if (stageCount > static_cast<LONG>(g_captureShaderConstantMaxRecords))
+        {
+            InterlockedDecrement(&g_shaderConstantCaptureStageCounts[stageIndex]);
+            if (InterlockedCompareExchange(
+                    &g_shaderConstantCaptureLimitLogged[stageIndex], 1, 0) == 0)
+            {
+                Log(
+                    "SHADER_CONSTANT_CAPTURE_LIMIT_REACHED stage=%s "
+                    "max_records_per_stage=%lu",
+                    pixelStage ? "PS" : "VS",
+                    static_cast<unsigned long>(g_captureShaderConstantMaxRecords));
+            }
+            return 0;
+        }
+        return InterlockedIncrement(&g_shaderConstantCaptureCount);
+    }
+
+    void ReleaseShaderConstantCaptureRecord(BOOL pixelStage)
+    {
+        const LONG stageIndex = pixelStage ? 1 : 0;
+        InterlockedDecrement(&g_shaderConstantCaptureStageCounts[stageIndex]);
+    }
+
     void CaptureShaderConstantRange(
         BOOL pixelStage,
         UINT startRegister,
@@ -5281,12 +5313,9 @@ namespace
             return;
         }
 
-        const LONG sequence = InterlockedIncrement(&g_shaderConstantCaptureCount);
-        if (sequence > static_cast<LONG>(g_captureShaderConstantMaxRecords))
-        {
-            InterlockedDecrement(&g_shaderConstantCaptureCount);
+        const LONG sequence = ReserveShaderConstantCaptureRecord(pixelStage);
+        if (sequence <= 0)
             return;
-        }
 
         const DWORD dataByteCount = vectorCount * 4 * sizeof(float);
         ShaderConstantCaptureHeader header = {};
@@ -5326,7 +5355,7 @@ namespace
             NULL);
         if (file == INVALID_HANDLE_VALUE)
         {
-            InterlockedDecrement(&g_shaderConstantCaptureCount);
+            ReleaseShaderConstantCaptureRecord(pixelStage);
             Log(
                 "SHADER_CONSTANT_CAPTURE_FAILED stage=%s kind=F sequence=%ld reason=create_file error=%lu",
                 pixelStage ? "PS" : "VS",
@@ -5357,7 +5386,7 @@ namespace
         if (!writeSucceeded)
         {
             DeleteFileW(filePath);
-            InterlockedDecrement(&g_shaderConstantCaptureCount);
+            ReleaseShaderConstantCaptureRecord(pixelStage);
             Log(
                 "SHADER_CONSTANT_CAPTURE_FAILED stage=%s kind=F sequence=%ld reason=write",
                 pixelStage ? "PS" : "VS", sequence);
@@ -6156,12 +6185,9 @@ namespace
                 pixelStage ? "PS" : "VS", startRegister, vectorCount);
             return;
         }
-        const LONG sequence = InterlockedIncrement(&g_shaderConstantCaptureCount);
-        if (sequence > static_cast<LONG>(g_captureShaderConstantMaxRecords))
-        {
-            InterlockedDecrement(&g_shaderConstantCaptureCount);
+        const LONG sequence = ReserveShaderConstantCaptureRecord(pixelStage);
+        if (sequence <= 0)
             return;
-        }
 
         const DWORD byteCount = vectorCount * 4 * sizeof(int);
         ShaderConstantCaptureHeader header = {};
@@ -6188,7 +6214,7 @@ namespace
             CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
         if (file == INVALID_HANDLE_VALUE)
         {
-            InterlockedDecrement(&g_shaderConstantCaptureCount);
+            ReleaseShaderConstantCaptureRecord(pixelStage);
             Log("SHADER_CONSTANT_CAPTURE_FAILED stage=%s kind=I sequence=%ld error=%lu",
                 pixelStage ? "PS" : "VS", sequence,
                 static_cast<unsigned long>(GetLastError()));
@@ -6207,7 +6233,7 @@ namespace
         if (!success)
         {
             DeleteFileW(path);
-            InterlockedDecrement(&g_shaderConstantCaptureCount);
+            ReleaseShaderConstantCaptureRecord(pixelStage);
             Log("SHADER_CONSTANT_CAPTURE_FAILED stage=%s kind=I sequence=%ld reason=write",
                 pixelStage ? "PS" : "VS", sequence);
             return;
@@ -6230,12 +6256,9 @@ namespace
                 pixelStage ? "PS" : "VS", startRegister, boolCount);
             return;
         }
-        const LONG sequence = InterlockedIncrement(&g_shaderConstantCaptureCount);
-        if (sequence > static_cast<LONG>(g_captureShaderConstantMaxRecords))
-        {
-            InterlockedDecrement(&g_shaderConstantCaptureCount);
+        const LONG sequence = ReserveShaderConstantCaptureRecord(pixelStage);
+        if (sequence <= 0)
             return;
-        }
 
         const DWORD byteCount = boolCount * sizeof(BOOL);
         ShaderConstantCaptureHeader header = {};
@@ -6262,7 +6285,7 @@ namespace
             CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
         if (file == INVALID_HANDLE_VALUE)
         {
-            InterlockedDecrement(&g_shaderConstantCaptureCount);
+            ReleaseShaderConstantCaptureRecord(pixelStage);
             Log("SHADER_CONSTANT_CAPTURE_FAILED stage=%s kind=B sequence=%ld error=%lu",
                 pixelStage ? "PS" : "VS", sequence,
                 static_cast<unsigned long>(GetLastError()));
@@ -6281,7 +6304,7 @@ namespace
         if (!success)
         {
             DeleteFileW(path);
-            InterlockedDecrement(&g_shaderConstantCaptureCount);
+            ReleaseShaderConstantCaptureRecord(pixelStage);
             Log("SHADER_CONSTANT_CAPTURE_FAILED stage=%s kind=B sequence=%ld reason=write",
                 pixelStage ? "PS" : "VS", sequence);
             return;
@@ -7748,7 +7771,7 @@ namespace
                 GetLastError() == ERROR_ALREADY_EXISTS)
             {
                 Log(
-                    "SHADER_CONSTANT_CAPTURE_ENABLED directory=IVLegacyConstants max_records=%lu",
+                    "SHADER_CONSTANT_CAPTURE_ENABLED directory=IVLegacyConstants max_records_per_stage=%lu",
                     static_cast<unsigned long>(g_captureShaderConstantMaxRecords));
             }
             else
