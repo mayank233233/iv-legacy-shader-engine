@@ -88,6 +88,10 @@ def main() -> int:
             "collector omits first HRESULT failure or Reset result")
     require("IVLegacy-OneRun-started.txt" in installer and "IVLegacyCaptures" in installer,
             "installer must isolate this run's shader captures and write a timestamp marker")
+    require("Join-Path $backupRoot 'IVLegacyConstants'" in installer and
+            "Remove-Item -LiteralPath $constantDir -Recurse -Force" in installer and
+            "Copy-Item -LiteralPath $savedConstants -Destination $constantDir -Recurse -Force" in installer,
+            "installer must back up, clear and restore shader constant sidecars")
     require("$_.LastWriteTime -ge $runStarted" in collector and "500MB" in collector,
             "collector must select only this run's crash dump and retain useful large dumps")
     require("SHADER_FALLBACK" in collector and "D3D9_AVAILABLE_TEXTURE_MEMORY" in collector,
