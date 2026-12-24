@@ -2719,8 +2719,11 @@ int main()
             ++constantFiles;
     } while (FindNextFileW(constantFind, &constantFindData));
     FindClose(constantFind);
-    if (constantFiles != 6)
-        return Fail("Expected six bounded float/integer/boolean shader constant sidecar records");
+    if (constantFiles != 12)
+        return Fail("Expected six bounded VS and six bounded PS float/integer/boolean shader constant sidecar records");
+    if (!HasText("SHADER_CONSTANT_CAPTURE_LIMIT_REACHED stage=VS max_records_per_stage=6") ||
+        !HasText("SHADER_CONSTANT_CAPTURE_LIMIT_REACHED stage=PS max_records_per_stage=6"))
+        return Fail("Independent VS/PS shader constant capture quotas did not saturate independently");
 
     // Exercise failure propagation through every scene and surface-transfer
     // wrapper, not merely successful forwarding. The earlier smoke sequence
