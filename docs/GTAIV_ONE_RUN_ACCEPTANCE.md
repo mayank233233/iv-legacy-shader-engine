@@ -40,6 +40,16 @@ guarantee that the GMA 3100 can execute the game's complete graphics workload.
   memory" popup must be diagnosed from its own HRESULT/API failure, not
   inferred from a device-lost code.
 
+## Device and capability correlation
+
+The analyzer keeps the initial CreateDevice request, any failed request, and the
+optional software-VP retry separate. The final result records the actual
+behavior flags and returned device pointer. The native
+`IDirect3DDevice9::GetDeviceCaps` and caller-visible caps records carry that
+same device pointer. The paired audit selects the native caps for the exact
+created device; it refuses to use an adapter-only record or a caps snapshot
+belonging to a different device.
+
 ## What the package changes
 
 The installer checks the exact game executable hash, checks the nine expected
