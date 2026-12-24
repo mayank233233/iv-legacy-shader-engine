@@ -105,8 +105,9 @@ memory. Texture, buffer and surface creation HRESULTs are logged separately.
 
 ## Explicit limitations
 
-- The current PS2 fallback set contains two replacements rejected in the
-  historical target trace. This package does not silently claim they are fixed.
+- Two PS2 fallback candidates were rejected in the historical target trace.
+  The replacements in this package are improved approximations, not proven
+  fixes; the single target run must confirm the Intel driver accepts them.
 - Three captured VS3 shaders previously failed creation. Their replacements
   must be paired with the PS fallback and validated before runtime mapping;
   the one-run telemetry is intended to capture those relationships.
