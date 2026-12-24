@@ -118,6 +118,25 @@ jobs:
           python tools\inspect_gtaiv_executable.py --self-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Validate one-run PowerShell syntax
+        shell: pwsh
+        run: |
+          $scriptFiles = @(
+            'tools\install_gtaiv_one_run.ps1',
+            'tools\collect_gtaiv_one_run_evidence.ps1'
+          )
+          foreach ($file in $scriptFiles) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $file).Path, [ref]$tokens, [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | Format-List | Out-String | Write-Host
+              throw "PowerShell parse failed: $file"
+            }
+          }
+
       - name: Compile Shader Model 2.0 shaders
         shell: pwsh
         run: |
