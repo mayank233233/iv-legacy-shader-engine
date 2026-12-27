@@ -3,89 +3,88 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
-
-namespace voxelcraft {
-namespace {
-
-std::int64_t floorDiv(std::int64_t value, std::int64_t divisor) noexcept {
-    const std::int64_t q = value / divisor;
-    return q - ((value % divisor) < 0 ? 1 : 0);
+namespace voxelcraft { namespace {
+std::int64_t floorDiv(std::int64_t v,std::int64_t d)noexcept{const auto q=v/d;return q-((v%d)<0?1:0);}
+std::uint32_t hash2(std::int64_t x,std::int64_t z,std::uint32_t seed)noexcept{
+ std::uint32_t h=seed;h^=static_cast<std::uint32_t>(x)*0x9E3779B9U;h^=static_cast<std::uint32_t>(z)*0x85EBCA6BU;
+ h^=h>>16U;h*=0x7FEB352DU;h^=h>>15U;h*=0x846CA68BU;h^=h>>16U;return h;
 }
-
-std::uint32_t latticeHash(std::int64_t x, std::int64_t z, std::uint32_t seed) noexcept {
-    std::uint32_t h = seed;
-    h ^= static_cast<std::uint32_t>(x) * 0x9E3779B9U;
-    h ^= static_cast<std::uint32_t>(z) * 0x85EBCA6BU;
-    h ^= h >> 16U;
-    h *= 0x7FEB352DU;
-    h ^= h >> 15U;
-    h *= 0x846CA68BU;
-    h ^= h >> 16U;
-    return h;
+std::uint32_t hash3(std::int64_t x,std::int64_t y,std::int64_t z,std::uint32_t seed)noexcept{
+ std::uint32_t h=hash2(x,z,seed);h^=static_cast<std::uint32_t>(y)*0xC2B2AE35U;
+ h^=h>>16U;h*=0x7FEB352DU;h^=h>>15U;h*=0x846CA68BU;h^=h>>16U;return h;
 }
-
-double smooth(double value) noexcept {
-    return value * value * (3.0 - 2.0 * value);
+double smooth(double v)noexcept{return v*v*(3.0-2.0*v);}
+double lerp(double a,double b,double t)noexcept{return a+(b-a)*t;}
+double lv2(std::int64_t x,std::int64_t z,std::uint32_t s)noexcept{return static_cast<double>(hash2(x,z,s)&0xffffffU)/8388607.5-1.0;}
+double lv3(std::int64_t x,std::int64_t y,std::int64_t z,std::uint32_t s)noexcept{return static_cast<double>(hash3(x,y,z,s)&0xffffffU)/8388607.5-1.0;}
+double noise2(std::int32_t x,std::int32_t z,std::int64_t scale,std::uint32_t seed)noexcept{
+ const auto gx=floorDiv(x,scale),gz=floorDiv(z,scale);
+ const double fx=smooth(static_cast<double>(x-gx*scale)/scale),fz=smooth(static_cast<double>(z-gz*scale)/scale);
+ return lerp(lerp(lv2(gx,gz,seed),lv2(gx+1,gz,seed),fx),
+             lerp(lv2(gx,gz+1,seed),lv2(gx+1,gz+1,seed),fx),fz);
 }
-
-double lerp(double a, double b, double t) noexcept {
-    return a + (b - a) * t;
+double noise3(std::int32_t x,int y,std::int32_t z,int scaleX,int scaleY,std::uint32_t seed)noexcept{
+ const auto gx=floorDiv(x,scaleX),gy=floorDiv(y,scaleY),gz=floorDiv(z,scaleX);
+ const double fx=smooth(static_cast<double>(x-gx*scaleX)/scaleX);
+ const double fy=smooth(static_cast<double>(y-gy*scaleY)/scaleY);
+ const double fz=smooth(static_cast<double>(z-gz*scaleX)/scaleX);
+ double planes[2]{};
+ for(int yy=0;yy<2;++yy){
+  const double a=lerp(lv3(gx,gy+yy,gz,seed),lv3(gx+1,gy+yy,gz,seed),fx);
+  const double b=lerp(lv3(gx,gy+yy,gz+1,seed),lv3(gx+1,gy+yy,gz+1,seed),fx);
+  planes[yy]=lerp(a,b,fz);
+ }
+ return lerp(planes[0],planes[1],fy);
 }
-
-double latticeValue(std::int64_t x, std::int64_t z, std::uint32_t seed) noexcept {
-    const std::uint32_t value = latticeHash(x, z, seed);
-    return (static_cast<double>(value & 0x00FFFFFFU) / 8388607.5) - 1.0;
 }
-
-double valueNoise(std::int32_t x, std::int32_t z, std::int64_t scale,
-                  std::uint32_t seed) noexcept {
-    const std::int64_t gx = floorDiv(x, scale);
-    const std::int64_t gz = floorDiv(z, scale);
-    const double fx = smooth(static_cast<double>(static_cast<std::int64_t>(x) - gx * scale) /
-                             static_cast<double>(scale));
-    const double fz = smooth(static_cast<double>(static_cast<std::int64_t>(z) - gz * scale) /
-                             static_cast<double>(scale));
-    const double a = latticeValue(gx, gz, seed);
-    const double b = latticeValue(gx + 1, gz, seed);
-    const double c = latticeValue(gx, gz + 1, seed);
-    const double d = latticeValue(gx + 1, gz + 1, seed);
-    return lerp(lerp(a, b, fx), lerp(c, d, fx), fz);
+int TerrainGenerator::surfaceHeight(std::int32_t x,std::int32_t z,std::uint32_t seed)noexcept{
+ const double broad=noise2(x,z,64,seed)*6.0,medium=noise2(x,z,24,seed^0xA511E9B3U)*3.0;
+ const double detail=noise2(x,z,9,seed^0x63D83595U)*1.5;
+ return std::max(4,std::min(40,13+static_cast<int>(std::floor(broad+medium+detail+0.5))));
 }
-
-} // namespace
-
-int TerrainGenerator::surfaceHeight(std::int32_t worldX, std::int32_t worldZ,
-                                    std::uint32_t seed) noexcept {
-    const double broad = valueNoise(worldX, worldZ, 64, seed) * 6.0;
-    const double medium = valueNoise(worldX, worldZ, 24, seed ^ 0xA511E9B3U) * 3.0;
-    const double detail = valueNoise(worldX, worldZ, 9, seed ^ 0x63D83595U) * 1.5;
-    const int height = 13 + static_cast<int>(std::floor(broad + medium + detail + 0.5));
-    return std::max(4, std::min(40, height));
+void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
+ const std::int64_t ox=static_cast<std::int64_t>(chunk.position().x)*16,oz=static_cast<std::int64_t>(chunk.position().z)*16;
+ const int maxY=chunk.height()-1;const std::int64_t minWorld=std::numeric_limits<std::int32_t>::min(),maxWorld=std::numeric_limits<std::int32_t>::max();
+ auto inChunk=[&](std::int64_t x,std::int64_t z){return x>=ox&&x<ox+16&&z>=oz&&z<oz+16&&x>=minWorld&&x<=maxWorld&&z>=minWorld&&z<=maxWorld;};
+ auto put=[&](std::int64_t x,int y,std::int64_t z,BlockId id){if(inChunk(x,z)&&y>=0&&y<=maxY)chunk.setLocal(static_cast<int>(x-ox),y,static_cast<int>(z-oz),id);};
+ for(int z=0;z<16;++z)for(int x=0;x<16;++x){
+  const std::int64_t wx=ox+x,wz=oz+z;if(wx<minWorld||wx>maxWorld||wz<minWorld||wz>maxWorld)continue;
+  const int top=std::min(maxY,surfaceHeight(static_cast<std::int32_t>(wx),static_cast<std::int32_t>(wz),seed));
+  const bool beach=top<=11;
+  for(int y=0;y<=top;++y){
+   bool cave=false;
+   if(y>=5&&y<top-4){
+    const double c=noise3(static_cast<std::int32_t>(wx),y,static_cast<std::int32_t>(wz),17,9,seed^0xC0A7E123U);
+    const double detail=noise3(static_cast<std::int32_t>(wx),y,static_cast<std::int32_t>(wz),9,6,seed^0xE17A4C31U);
+    cave=(c+detail*0.25)>0.62;
+   }
+   if(cave)continue;
+   BlockId id=kStone;
+   if(y==top)id=beach?kSand:kGrass;
+   else if(y>=top-3)id=beach?kSand:kDirt;
+   else if(y<top-5&&y>4&&(hash3(wx,y,wz,seed^0x0A11CE55U)%127U)==0U)id=kCoalOre;
+   chunk.setLocal(x,y,z,id);
+  }
+  if(beach)for(int y=top+1;y<=std::min(10,maxY);++y)chunk.setLocal(x,y,z,kWater);
+ }
+ // Candidate tree sites are chosen on a global 9-block grid. Generating a
+ // one-chunk margin means canopies crossing chunk borders are reproducible.
+ const auto minGX=floorDiv(ox-3,9),maxGX=floorDiv(ox+18,9);
+ const auto minGZ=floorDiv(oz-3,9),maxGZ=floorDiv(oz+18,9);
+ for(std::int64_t gz=minGZ;gz<=maxGZ;++gz)for(std::int64_t gx=minGX;gx<=maxGX;++gx){
+  const auto h=hash2(gx,gz,seed^0x7AEE5EEDU);if((h&3U)!=0U)continue;
+  const std::int64_t tx=gx*9+static_cast<int>((h>>8U)%9U),tz=gz*9+static_cast<int>((h>>16U)%9U);
+  if(tx<minWorld||tx>maxWorld||tz<minWorld||tz>maxWorld)continue;
+  const int ground=surfaceHeight(static_cast<std::int32_t>(tx),static_cast<std::int32_t>(tz),seed);
+  if(ground<=11||ground+7>maxY)continue;
+  const int trunk=4+static_cast<int>((h>>24U)%2U);
+  for(int y=1;y<=trunk;++y)put(tx,ground+y,tz,kOakLog);
+  const int crown=ground+trunk;
+  for(int dy=-2;dy<=2;++dy)for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx){
+   if(std::abs(dx)+std::abs(dz)+(std::abs(dy)>1?1:0)>4)continue;
+   if(dx==0&&dz==0&&dy<=0)continue;
+   put(tx+dx,crown+dy,tz+dz,kOakLeaves);
+  }
+ }
 }
-
-void TerrainGenerator::populate(Chunk& chunk, std::uint32_t seed) {
-    const std::int64_t originX = static_cast<std::int64_t>(chunk.position().x) * kChunkWidth;
-    const std::int64_t originZ = static_cast<std::int64_t>(chunk.position().z) * kChunkWidth;
-    const int maxY = chunk.height() - 1;
-
-    for (int z = 0; z < kChunkWidth; ++z) {
-        for (int x = 0; x < kChunkWidth; ++x) {
-            const std::int64_t wx = originX + x;
-            const std::int64_t wz = originZ + z;
-            if (wx < std::numeric_limits<std::int32_t>::min() ||
-                wx > std::numeric_limits<std::int32_t>::max() ||
-                wz < std::numeric_limits<std::int32_t>::min() ||
-                wz > std::numeric_limits<std::int32_t>::max()) {
-                continue;
-            }
-            const int top = std::min(maxY, surfaceHeight(static_cast<std::int32_t>(wx),
-                                                         static_cast<std::int32_t>(wz), seed));
-            for (int y = 0; y <= top; ++y) {
-                const BlockId id = y == top ? kGrass : (y >= top - 3 ? kDirt : kStone);
-                chunk.setLocal(x, y, z, id);
-            }
-        }
-    }
-}
-
 } // namespace voxelcraft
