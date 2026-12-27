@@ -11,7 +11,8 @@ void SurvivalSystem::update(SurvivalState& s,float dt,bool moving)noexcept{
  else if(s.hunger==0&&s.health>0&&s.healthTimer>=4.0f){s.healthTimer=0.0f;--s.health;}
 }
 void SurvivalSystem::damage(SurvivalState& s,int amount)noexcept{
- if(s.creative||amount<=0||!s.alive())return;s.health=std::max(0,s.health-amount);
+ if(s.creative||amount<=0||!s.alive())return;
+ s.health=std::max(0,s.health-amount);
 }
 bool SurvivalSystem::eatApple(SurvivalState& s,Inventory& inv)noexcept{
  if(s.creative||s.hunger>=20||!inv.remove(kAppleItem,1))return false;

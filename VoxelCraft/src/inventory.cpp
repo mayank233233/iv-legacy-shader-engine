@@ -24,7 +24,8 @@ std::uint32_t Inventory::countOf(BlockId id)const noexcept{
  std::uint32_t n=0;for(const auto& s:slots_)if(s.block==id)n+=s.count;return n;
 }
 bool Inventory::remove(BlockId id,std::uint16_t count)noexcept{
- if(count==0)return true;if(id==kAir||countOf(id)<count)return false;
+ if(count==0)return true;
+ if(id==kAir||countOf(id)<count)return false;
  std::uint16_t left=count;
  for(auto& s:slots_)if(s.block==id){
   const auto moved=std::min(s.count,left);s.count=static_cast<std::uint16_t>(s.count-moved);

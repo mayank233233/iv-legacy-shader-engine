@@ -10,6 +10,9 @@
 #include "voxelcraft/texture_atlas.hpp"
 #include "voxelcraft/lighting.hpp"
 #include "voxelcraft/inventory.hpp"
+#include "voxelcraft/crafting.hpp"
+#include "voxelcraft/survival.hpp"
+#include "voxelcraft/player_store.hpp"
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -293,6 +296,66 @@ void testInventoryAndHotbar(){
 
 }
 
+
+void testWorldGenerationFeaturesAndDeterminism(){
+ using namespace voxelcraft;
+ constexpr std::uint32_t seed=0xC0FFEEU;
+ std::size_t logs=0,water=0,ore=0,caveAir=0;
+ for(int cz=-2;cz<=2;++cz)for(int cx=-2;cx<=2;++cx){
+  Chunk a({cx,cz},4),b({cx,cz},4);TerrainGenerator::populate(a,seed);TerrainGenerator::populate(b,seed);
+  for(int z=0;z<16;++z)for(int x=0;x<16;++x)for(int y=0;y<64;++y){
+   const BlockId id=a.getLocal(x,y,z);CHECK(id==b.getLocal(x,y,z));
+   if(id==kOakLog)++logs;
+   if(id==kWater)++water;
+   if(id==kCoalOre)++ore;
+   const int wx=cx*16+x,wz=cz*16+z;
+   const int top=TerrainGenerator::surfaceHeight(wx,wz,seed);
+   if(y>=5&&y<top-4&&id==kAir)++caveAir;
+  }
+ }
+ CHECK(logs>0);CHECK(water>0);CHECK(ore>0);CHECK(caveAir>0);
+}
+void testCraftingRecipes(){
+ using namespace voxelcraft;
+ Inventory inv;CHECK(inv.add(kOakLog,3));
+ CHECK(CraftingSystem::craft(inv,CraftRecipe::OakPlanks));
+ CHECK(inv.countOf(kOakLog)==2);CHECK(inv.countOf(kOakPlanks)==4);
+ CHECK(CraftingSystem::craft(inv,CraftRecipe::Sticks));
+ CHECK(inv.countOf(kOakPlanks)==2);CHECK(inv.countOf(kStickItem)==4);
+ CHECK(!CraftingSystem::craft(inv,CraftRecipe::Sticks));
+}
+void testSurvivalHealthHungerAndFood(){
+ using namespace voxelcraft;
+ Inventory inv;SurvivalState state;
+ CHECK(inv.add(kAppleItem,2));state.hunger=15;
+ CHECK(SurvivalSystem::eatApple(state,inv));CHECK(state.hunger==19);CHECK(inv.countOf(kAppleItem)==1);
+ SurvivalSystem::update(state,28.0f,true);CHECK(state.hunger==18);
+ state.health=18;SurvivalSystem::update(state,8.0f,false);CHECK(state.health==19);
+ SurvivalSystem::damage(state,7);CHECK(state.health==12);
+ state.hunger=0;SurvivalSystem::update(state,4.0f,false);CHECK(state.health==11);
+ state.health=1;SurvivalSystem::damage(state,5);CHECK(!state.alive());
+ SurvivalSystem::respawn(state);CHECK(state.alive()&&state.health==20&&state.hunger==20);
+ state.creative=true;SurvivalSystem::damage(state,100);CHECK(state.health==20);
+}
+void testPlayerStoreRoundTripAndCorruption(){
+ using namespace voxelcraft;
+ const auto path=std::filesystem::temp_directory_path()/"voxelcraft-player-store.vxp";
+ std::error_code ignored;std::filesystem::remove(path,ignored);
+ PlayerState player;player.x=-12.5f;player.y=19.25f;player.z=44.75f;
+ Inventory inv;CHECK(inv.add(kOakPlanks,37));CHECK(inv.add(kAppleItem,3));CHECK(inv.selectHotbar(4));
+ SurvivalState state;state.health=13;state.hunger=7;state.creative=true;
+ std::string error;CHECK(PlayerStore::save(path,player,inv,state,&error));CHECK(error.empty());
+ PlayerState loaded;Inventory loadedInv;SurvivalState loadedState;
+ CHECK(PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
+ CHECK(loaded.x==player.x&&loaded.y==player.y&&loaded.z==player.z);
+ CHECK(loadedInv.countOf(kOakPlanks)==37&&loadedInv.countOf(kAppleItem)==3);
+ CHECK(loadedInv.selectedSlot()==4);CHECK(loadedState.health==13&&loadedState.hunger==7&&loadedState.creative);
+ {std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);f.seekp(20);char v=0;f.write(&v,1);}
+ CHECK(!PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
+ CHECK(loadedInv.countOf(kOakPlanks)==37);
+ std::filesystem::remove(path,ignored);
+}
+
 void testTextureAtlasPackingAndUvMapping(){
     using namespace voxelcraft;
     RgbaImage red;red.width=red.height=16;red.pixels.resize(16U*16U*4U);
@@ -357,7 +420,7 @@ int main(){
     testNibbleStorage();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }

@@ -16,6 +16,7 @@
 
 ## 0.3 — deterministic terrain, bounded streaming and texture import (implemented in part)
 - [x] Deterministic seeded terrain height field and chunk population.
+- [x] Original caves, coal ore, lowland beaches/water and chunk-edge-consistent oak trees.
 - [x] Incremental nearest-first chunk streaming with a per-update generation budget.
 - [x] Render-distance settings (1–4 chunks) and render culling.
 - [x] Safe eviction of unedited generated chunks; player-edited chunks stay pinned.
@@ -33,8 +34,12 @@
 - [x] 36-slot block inventory data model and stack handling.
 - [x] Nine-slot hotbar with number-key and mouse-wheel selection.
 - [x] Mining adds blocks to inventory; placement consumes selected stacks.
-- [ ] Inventory-screen management and crafting.
-- [ ] Survival and creative mode.
+- [x] Two functional recipes: logs → planks → sticks.
+- [x] Atomic item counting/removal and item-stack validation.
+- [ ] Inventory-screen management and larger recipe set.
+- [x] Health/hunger simulation, food item use, regeneration and starvation.
+- [x] Creative-mode rules and checksummed player state save/load.
+- [ ] Full damage sources, respawn flow, equipment, armor and complete survival progression.
 - [ ] Entities and basic AI.
 - [ ] Fluids, block updates and weather foundations.
 

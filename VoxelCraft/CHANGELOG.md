@@ -52,3 +52,14 @@
 - Added number-key and mouse-wheel selection, block pickup on mining, stack-consuming placement, and a visible hotbar.
 - Added regression tests for bounded execution, light occlusion/removal, glowstone propagation/removal, cross-chunk propagation and inventory stacks.
 - Full inventory UI, crafting, survival progression, entities and multiplayer remain incomplete.
+
+
+## 0.5.0 — expanded terrain, crafting and survival core
+
+- Expanded the block catalogue with oak logs/leaves/planks, sand, water and coal ore.
+- Terrain generator now carves deterministic 3D cave pockets, places coal ore, builds lowland beaches/water and scatters oak trees with a global-grid method that preserves features across chunk borders.
+- Added atomic item removal/counting and two crafting recipes (log to planks; planks to sticks).
+- Added health/hunger simulation, food consumption, regeneration, starvation, creative-mode rules and respawn-state reset.
+- Added a versioned CRC-protected player save file for position, inventory, hotbar selection, item stacks and survival state.
+- Added game controls: C craft planks, V craft sticks, F eat apple, G toggle creative, R respawn, Shift sprint.
+- Added tests for deterministic terrain features, crafting, survival and transactional player saves.

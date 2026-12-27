@@ -19,7 +19,9 @@ const BlockDefinition kFallback{kAir,"unknown",false,false,RenderLayer::Transluc
 }
 const BlockDefinition& BlockRegistry::get(BlockId id)const noexcept{return id<kBlocks.size()?kBlocks[id]:kFallback;}
 bool BlockRegistry::shouldRenderFace(BlockId own,BlockId neighbour)const noexcept{
- if(own==kAir)return false;if(neighbour==kAir)return true;if(own==neighbour)return false;
+ if(own==kAir)return false;
+ if(neighbour==kAir)return true;
+ if(own==neighbour)return false;
  return !get(neighbour).occludes;
 }
 const BlockRegistry& BlockRegistry::defaults()noexcept{static const BlockRegistry r;return r;}

@@ -1,5 +1,7 @@
 #include "voxelcraft/player_store.hpp"
 #include <array>
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -39,7 +41,8 @@ bool PlayerStore::save(const std::filesystem::path& path,const PlayerState& p,co
 #else
   std::error_code ec;std::filesystem::rename(temp,path,ec);if(ec){std::filesystem::remove(temp,ec);fail(error,"Atomic player-save replacement failed.");return false;}
 #endif
-  if(error)error->clear();return true;
+  if(error)error->clear();
+  return true;
  }catch(...){fail(error,"Unexpected player-save failure.");return false;}
 }
 bool PlayerStore::load(const std::filesystem::path& path,PlayerState& p,Inventory& inv,SurvivalState& s,std::string* error){
