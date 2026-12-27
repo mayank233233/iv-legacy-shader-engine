@@ -5,7 +5,7 @@
 - Added incremental edited-chunk autosave and safe eviction/reload after persistence.
 - Added chunk edit-state tracking, so generated terrain is re-generatable while player edits survive streaming.
 - Added dirty-neighbor invalidation when chunks are loaded as well as unloaded.
-- Added fixed-function OpenGL texture-coordinate rendering and a CPU texture-atlas packer.
+- Added fixed-function OpenGL texture-coordinate rendering and a CPU texture-atlas packer with a 16×16 repeated-tile region, preserving block texture repetition across greedy-merged quads.
 - Added Windows Imaging Component PNG loading, with 16×16 normalization and placeholder fallback.
 - Added optional CurseForge 26.4.1 texture-pack import instructions; original assets are not redistributed.
 - Added tests for persistence round-trip, CRC corruption, edit recovery, atlas UV mapping and transactional load behavior.

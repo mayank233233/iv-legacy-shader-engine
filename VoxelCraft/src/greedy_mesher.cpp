@@ -79,16 +79,23 @@ Mesh GreedyMesher::build(const BlockSampler& sample, const BlockRegistry& regist
                         p0[v]=j0; p1[v]=j0; p2[v]=j1; p3[v]=j1;
                         const auto& def = registry.get(key.block);
                         const TextureUv uv = uvSampler ? uvSampler(key.texture) : TextureUv{};
+                        // The atlas stores a 16x16 repetition of each block tile. Scale
+                        // UVs by the merged rectangle dimensions so greedy faces tile,
+                        // rather than stretching a single source texel image across a face.
+                        const float du = (uv.u1 - uv.u0) / 16.0f;
+                        const float dv = (uv.v1 - uv.v0) / 16.0f;
+                        const float u1 = uv.u0 + du * static_cast<float>(width);
+                        const float v1 = uv.v0 + dv * static_cast<float>(height);
                         if (direction > 0) {
                             emitVertex(mesh,p0,normal,def,key.texture,uv.u0,uv.v0);
-                            emitVertex(mesh,p1,normal,def,key.texture,uv.u1,uv.v0);
-                            emitVertex(mesh,p2,normal,def,key.texture,uv.u1,uv.v1);
-                            emitVertex(mesh,p3,normal,def,key.texture,uv.u0,uv.v1);
+                            emitVertex(mesh,p1,normal,def,key.texture,u1,uv.v0);
+                            emitVertex(mesh,p2,normal,def,key.texture,u1,v1);
+                            emitVertex(mesh,p3,normal,def,key.texture,uv.u0,v1);
                         } else {
                             emitVertex(mesh,p0,normal,def,key.texture,uv.u0,uv.v0);
-                            emitVertex(mesh,p3,normal,def,key.texture,uv.u0,uv.v1);
-                            emitVertex(mesh,p2,normal,def,key.texture,uv.u1,uv.v1);
-                            emitVertex(mesh,p1,normal,def,key.texture,uv.u1,uv.v0);
+                            emitVertex(mesh,p3,normal,def,key.texture,uv.u0,v1);
+                            emitVertex(mesh,p2,normal,def,key.texture,u1,v1);
+                            emitVertex(mesh,p1,normal,def,key.texture,u1,uv.v0);
                         }
                         ++mesh.quadCount;
                         i += width;

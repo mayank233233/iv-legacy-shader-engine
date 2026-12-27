@@ -42,6 +42,7 @@ constexpr std::uint32_t kWorldSeed = 0xC0FFEEU;
 ChunkStreamUpdate gStreamStatus{};
 TextureAtlas gTextureAtlas;
 GLuint gAtlasTexture = 0;
+bool gPackTexturesLoaded = false;
 
 void rebuildDirtyMeshes() {
     const std::vector<ChunkPos> dirty = gWorld.takeDirtyChunks();
@@ -87,6 +88,12 @@ RgbaImage normalizeTile(const RgbaImage& source) {
     return output;
 }
 
+bool setWorkingDirectoryToExecutable() {
+    wchar_t executablePath[MAX_PATH]{};
+    const DWORD length = GetModuleFileNameW(nullptr, executablePath, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) return false;
+    return SetCurrentDirectoryW(std::filesystem::path(executablePath).parent_path().c_str()) != FALSE;
+}
 void loadTextureAtlas() {
     const std::filesystem::path textureRoot =
         std::filesystem::current_path() / "resourcepacks" / "default-26.4.1" /
@@ -96,13 +103,19 @@ void loadTextureAtlas() {
         {4, "grass_block_side.png"}, {5, "glass.png"}, {6, "glowstone.png"}
     }};
     std::map<std::uint16_t, RgbaImage> images;
+    std::size_t loadedCount = 0;
     for (const auto& entry : textureFiles) {
         RgbaImage image;
-        if (loadPngRgba(textureRoot / entry.second, image)) images.emplace(entry.first, normalizeTile(image));
-        else images.emplace(entry.first, makeWhiteFallbackTile());
+        if (loadPngRgba(textureRoot / entry.second, image)) {
+            images.emplace(entry.first, normalizeTile(image));
+            ++loadedCount;
+        } else {
+            images.emplace(entry.first, makeWhiteFallbackTile());
+        }
     }
+    gPackTexturesLoaded = loadedCount > 0;
     std::string error;
-    if (!gTextureAtlas.build(images, 512, 1, &error)) return;
+    if (!gTextureAtlas.build(images, 1024, 1, &error)) return;
 
     glGenTextures(1, &gAtlasTexture);
     if (gAtlasTexture == 0) return;
@@ -182,7 +195,7 @@ void updatePlayer(float dt) {
 }
 void setTitle(double fps,SIZE_T memoryBytes) {
     std::ostringstream s;
-    s<<"VoxelCraft 0.3.1 | FPS "<<static_cast<int>(fps)<<" | TX "<<(gAtlasTexture?"ON":"OFF")<<" | RD "<<gStreamer.renderDistance()
+    s<<"VoxelCraft 0.3.1 | FPS "<<static_cast<int>(fps)<<" | TX "<<(gPackTexturesLoaded?"PACK":"FALLBACK")<<" | RD "<<gStreamer.renderDistance()
      <<" | Chunks "<<gWorld.loadedChunkCount()<<" | Pending "<<gStreamStatus.pending
      <<" | Save "<<(gStreamStatus.persistenceFailed?"ERROR":"OK")
      <<" | Quads "<<totalMeshQuads()
@@ -292,6 +305,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         MessageBoxA(gWindow,"VoxelCraft requires an OpenGL 1.4 compatible driver.","Unsupported OpenGL",MB_ICONERROR);
         wglMakeCurrent(nullptr,nullptr);wglDeleteContext(gContext);ReleaseDC(gWindow,gDevice);return 3;
     }
+    setWorkingDirectoryToExecutable();
     loadTextureAtlas();initializeWorld();ShowWindow(gWindow,showCommand);UpdateWindow(gWindow);
     LARGE_INTEGER frequency{},last{},now{};QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&last);
     double frames=0.0;MSG message{};bool running=true;

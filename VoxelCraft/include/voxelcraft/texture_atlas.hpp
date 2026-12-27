@@ -28,7 +28,7 @@ struct TextureUv {
 class TextureAtlas {
 public:
     bool build(const std::map<std::uint16_t, RgbaImage>& images,
-               std::uint32_t maxDimension = 512,
+               std::uint32_t maxDimension = 1024,
                std::uint32_t padding = 1,
                std::string* error = nullptr);
     void clear() noexcept;

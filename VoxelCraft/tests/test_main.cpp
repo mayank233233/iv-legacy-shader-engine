@@ -265,11 +265,11 @@ void testTextureAtlasPackingAndUvMapping(){
     }
     TextureAtlas atlas;
     std::string error;
-    CHECK(atlas.build({{1,red},{2,blue}},128,1,&error));
+    CHECK(atlas.build({{1,red},{2,blue}},1024,1,&error));
     CHECK(error.empty());
     CHECK(atlas.valid());
     CHECK(atlas.width()==atlas.height());
-    CHECK(atlas.width()<=128);
+    CHECK(atlas.width()<=1024);
     CHECK(atlas.byteSize()==static_cast<std::size_t>(atlas.width())*atlas.height()*4U);
     const TextureUv a=atlas.uvRect(1),b=atlas.uvRect(2);
     CHECK(a.u0<a.u1&&a.v0<a.v1);
@@ -282,6 +282,13 @@ void testTextureAtlasPackingAndUvMapping(){
     CHECK(mesh.quadCount==6);
     for(const auto& vertex:mesh.vertices)
         CHECK(vertex.u>=a.u0&&vertex.u<=a.u1&&vertex.v>=a.v0&&vertex.v<=a.v1);
+
+    const auto pair=[](int x,int y,int z){return (x==0||x==1)&&y==0&&z==0?kStone:kAir;};
+    const Mesh merged=GreedyMesher::build(pair,BlockRegistry::defaults(),sampler);
+    float minU=1.0f,maxU=0.0f;
+    for(const auto& vertex:merged.vertices){minU=std::min(minU,vertex.u);maxU=std::max(maxU,vertex.u);}
+    const float oneBlockSpan=(a.u1-a.u0)/16.0f;
+    CHECK(maxU-minU>oneBlockSpan*1.5f); // a two-block greedy face repeats the tile twice
 }
 void testWorldSaveLoadAndCorruption(){
     using namespace voxelcraft;

@@ -38,7 +38,10 @@ bool TextureAtlas::build(const std::map<std::uint16_t, RgbaImage>& images,
         }
     }
 
-    const std::uint64_t pitch64 = static_cast<std::uint64_t>(tile) + 2ULL * padding;
+    constexpr std::uint32_t kRepeat = 16;
+    const std::uint64_t patch64 = static_cast<std::uint64_t>(tile) * kRepeat;
+    const std::uint64_t pitch64 = patch64 + 2ULL * padding;
+    const std::uint32_t patch = static_cast<std::uint32_t>(patch64);
     const std::uint32_t pitch = static_cast<std::uint32_t>(pitch64);
     const std::uint32_t columns = static_cast<std::uint32_t>(
         std::ceil(std::sqrt(static_cast<double>(images.size()))));
@@ -71,13 +74,13 @@ bool TextureAtlas::build(const std::map<std::uint16_t, RgbaImage>& images,
 
         // Duplicate border texels into padding to reduce atlas edge bleeding.
         for (std::int64_t y = -static_cast<std::int64_t>(padding);
-             y < static_cast<std::int64_t>(tile + padding); ++y) {
+             y < static_cast<std::int64_t>(patch + padding); ++y) {
             for (std::int64_t x = -static_cast<std::int64_t>(padding);
-                 x < static_cast<std::int64_t>(tile + padding); ++x) {
-                const std::uint32_t sx = static_cast<std::uint32_t>(
-                    std::max<std::int64_t>(0, std::min<std::int64_t>(tile - 1, x)));
-                const std::uint32_t sy = static_cast<std::uint32_t>(
-                    std::max<std::int64_t>(0, std::min<std::int64_t>(tile - 1, y)));
+                 x < static_cast<std::int64_t>(patch + padding); ++x) {
+                const std::int64_t cx = std::max<std::int64_t>(0, std::min<std::int64_t>(patch - 1, x));
+                const std::int64_t cy = std::max<std::int64_t>(0, std::min<std::int64_t>(patch - 1, y));
+                const std::uint32_t sx = static_cast<std::uint32_t>(cx % tile);
+                const std::uint32_t sy = static_cast<std::uint32_t>(cy % tile);
                 const std::uint32_t dx = static_cast<std::uint32_t>(
                     static_cast<std::int64_t>(originX) + x);
                 const std::uint32_t dy = static_cast<std::uint32_t>(
@@ -90,10 +93,10 @@ bool TextureAtlas::build(const std::map<std::uint16_t, RgbaImage>& images,
         }
         const float inv = 1.0f / static_cast<float>(dimension);
         TextureUv rect;
-        rect.u0 = (static_cast<float>(originX) + 0.5f) * inv;
-        rect.v0 = (static_cast<float>(originY) + 0.5f) * inv;
-        rect.u1 = (static_cast<float>(originX + tile) - 0.5f) * inv;
-        rect.v1 = (static_cast<float>(originY + tile) - 0.5f) * inv;
+        rect.u0 = static_cast<float>(originX) * inv;
+        rect.v0 = static_cast<float>(originY) * inv;
+        rect.u1 = static_cast<float>(originX + patch) * inv;
+        rect.v1 = static_cast<float>(originY + patch) * inv;
         uv.emplace(entry.first, rect);
         ++index;
     }
