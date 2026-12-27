@@ -69,4 +69,13 @@ Physical Windows 8.1 / Pentium E5200 / GMA 3100 runtime and performance remain u
 
 ## 0.3.2 verification
 
-A fresh CI run for the 0.3.2 commit is required before marking these new tests passed. WIC decoding and OpenGL texture upload are covered by Windows compilation; they still need an actual target-driver runtime test. The CurseForge archive itself is not included in CI or the release.
+CI run [52123540823](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/52123540823) completed successfully on commit `0c40603493e83f7b222425fce34b434b70f780a3`:
+- Windows 2022 / MSVC Win32 configure and Release build: passed.
+- Windows core tests: passed.
+- Windows x86 executable and source ZIP packaging: passed.
+- Linux / GCC core build: passed.
+- Linux core tests: passed.
+- Headless terrain/meshing smoke test: passed.
+- Extracted source ZIP rebuilt locally with GCC 14.2; CTest passed and the headless executable completed.
+
+WIC PNG decoding and OpenGL texture upload are compile-verified, not yet runtime-verified on GMA 3100 hardware. The external CurseForge archive is not included in CI or the release.
