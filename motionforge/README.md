@@ -4,21 +4,22 @@ MotionForge is a native Android client for character animation using a reference
 
 ## Build
 
-- JDK 17, Android SDK 35 and Gradle 8.9.
-- Run gradle with tasks :app:testDebugUnitTest and :app:assembleDebug in the motionforge project.
-- APK: motionforge/app/build/outputs/apk/debug/app-debug.apk.
+- JDK 17, Android SDK 36 and Gradle 8.13.
+- CI runs `:app:testDebugUnitTest`, `:app:assembleDebug` and `:app:bundleRelease`.
+- Debug APK: `motionforge/app/build/outputs/apk/debug/app-debug.apk`.
+- Release AAB: `motionforge/app/build/outputs/bundle/release/app-release.aab` (unsigned validation output until a publisher upload key is configured).
 
 ## Current features
 
 - Native image/video import into app-private project storage.
 - Wan2.2 Animate Move (animate the still image) and Mix (replace the person in the reference video) modes.
 - Standard and Pro provider quality choices.
-- Input validation against the provider's published size, duration, format and dimension limits.
+- Input validation against the provider's published size, duration, format, dimension and aspect-ratio limits; media imports are bounded before copying to app storage.
 - Gradio upload, queue event-stream, result URL and MP4 download handling.
 - Saved project history and a local "My Motion Clips" library.
 - Project-associated Instagram post/Reel URL field. It opens the URL in the official app/browser; it does not scrape Instagram or fetch private/login-gated content. A reference video still has to be imported as a file.
-- Local output preview, stream-copy trim/export using Android MediaExtractor/MediaMuxer, and MP4 sharing.
-- Configurable HTTPS base URL for a compatible Gradio Space.
+- Media3 Studio with source-video preview, trimming, image/text overlay tracks, interpolated keyframes, camera pan/zoom/rotation, H.264 MP4 export and visible AI-generated label.
+- Configurable HTTPS base URL for a compatible Gradio Space; downloaded results require HTTPS, and MP4 output size is capped while streaming.
 - Interrupted generation requests are marked as interrupted on next launch; they can be retried manually.
 
 ## Free inference and privacy
@@ -29,9 +30,9 @@ Selected media is uploaded to the configured third-party provider. Do not upload
 
 ## Honest capability boundaries
 
-This is not a local on-device video-generation model. Wan2.2-Animate-14B is too large for ordinary Android-phone inference, so the app delegates generation to a remote provider.
+This is not a local on-device video-generation model. Wan2.2-Animate-14B is too large for ordinary Android-phone inference, so the app delegates generation to a remote provider. The editor's timeline and overlays are post-processing controls; they do not add features to the remote generation model.
 
-The current provider API exposes only the reference image, driving video, Move/Mix mode and Standard/Pro quality. MotionForge does not pretend to offer controls the provider cannot receive. Built-in template-video packs, multi-character composition, background replacement, camera control, face sliders, layer compositing and keyframe animation are not implemented in this alpha. The personal clip library is made from videos imported by the user; it is not a bundled choreography catalogue.
+The current provider API exposes only the reference image, driving video, Move/Mix mode and Standard/Pro quality. MotionForge does not pretend to offer controls the provider cannot receive. Built-in template-video packs, automatic Instagram video importing, multi-character AI composition, background replacement, face sliders and a live composite preview are not implemented. Overlay/camera keyframes are available in the post-processing Studio. The personal clip library is made from videos imported by the user; it is not a bundled choreography catalogue.
 
 Generation remains dependent on the live Space/API contract and a real service-side inference result. CI can verify compilation and unit tests, but cannot prove service-side video generation or Android hardware compatibility.
 

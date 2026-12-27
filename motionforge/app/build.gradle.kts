@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "ai.motionforge.app"
     compileSdk = 36
-    defaultConfig { applicationId = "ai.motionforge.app"; minSdk = 26; targetSdk = 36; versionCode = 23; versionName = "1.3.0-alpha" }
+    defaultConfig { applicationId = "ai.motionforge.app"; minSdk = 26; targetSdk = 36; versionCode = 24; versionName = "1.3.1-alpha" }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
