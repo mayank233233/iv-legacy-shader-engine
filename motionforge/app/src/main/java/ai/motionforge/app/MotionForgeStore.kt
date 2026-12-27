@@ -49,13 +49,38 @@ class MotionForgeStore(context: Context) {
             "image/webp" -> "webp"
             "image/bmp" -> "bmp"
             "video/quicktime" -> "mov"
-            else -> if (prefix == "image") "jpg" else "mp4"
+            else -> if (prefix == "character" || prefix == "overlay") "jpg" else "mp4"
+        }
+        val maxBytes = if (prefix == "character" || prefix == "overlay") {
+            5L * 1024L * 1024L
+        } else {
+            200L * 1024L * 1024L
+        }
+        val limitMessage = if (prefix == "character" || prefix == "overlay") {
+            "Image files must be smaller than 5 MB."
+        } else {
+            "Reference videos must be smaller than 200 MB."
         }
         val target = File(imports, UUID.randomUUID().toString() + "-" + prefix + "." + ext)
         val input = app.contentResolver.openInputStream(uri)
             ?: throw IOException("Android could not open the selected file")
-        input.use { source ->
-            target.outputStream().use { sink -> source.copyTo(sink) }
+        try {
+            input.use { source ->
+                target.outputStream().use { sink ->
+                    val buffer = ByteArray(64 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        if (copied + count >= maxBytes) throw IOException(limitMessage)
+                        sink.write(buffer, 0, count)
+                        copied += count
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            target.delete()
+            throw e
         }
         if (target.length() == 0L) {
             target.delete()
