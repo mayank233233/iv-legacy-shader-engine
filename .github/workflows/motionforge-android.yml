@@ -24,7 +24,12 @@ jobs:
         run: gradle -p motionforge :app:testDebugUnitTest
       - name: Assemble debug APK
         run: gradle -p motionforge :app:assembleDebug
+      - name: Build release Android App Bundle (unsigned validation)
+        run: gradle -p motionforge :app:bundleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: motionforge-debug-apk
-          path: motionforge/app/build/outputs/apk/debug/app-debug.apk
+          name: motionforge-validation-builds
+          path: |
+            motionforge/app/build/outputs/apk/debug/app-debug.apk
+            motionforge/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30

@@ -59,7 +59,8 @@ private val Ink = Color(0xFF0B0D12)
 private val Panel = Color(0xFF171B24)
 private val Accent = Color(0xFF9B8CFF)
 private val Muted = Color(0xFFB7BBC7)
-private const val MOTIONFORGE_REPORT_URL = "https://github.com/mayank233233/iv-legacy-shader-engine/issues/new?template=ai-content-report.yml"
+private const val MOTIONFORGE_REPORT_URL = "https://github.com/mayank233233/iv-legacy-shader-engine/issues/new"
+private const val MOTIONFORGE_PRIVACY_URL = "https://github.com/mayank233233/iv-legacy-shader-engine/blob/dev/motionforge-app/docs/motionforge-privacy-policy.md"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -470,7 +471,7 @@ private fun MotionForgeApp() {
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text("Report harmful or misleading output") }
+                            ) { Text("Open GitHub reporting page") }
                             Text(status, color = Muted, fontSize = 11.sp)
                         }
                     }
@@ -503,13 +504,21 @@ private fun MotionForgeApp() {
                         Text("Only the provider's published controls are exposed: character image, motion video, Move/Mix mode and Standard/Pro quality. Camera controls, background editing, multi-character scenes and face sliders are not falsely shown because this endpoint does not expose them.", color = Muted, fontSize = 12.sp)
                         Text("Safety: only animate people who have given permission. Do not create deceptive impersonations, harassment, scams or abusive content. Studio exports retain a visible AI-generated label. Report harmful output with the in-app report form.", color = Muted, fontSize = 12.sp)
                         Text("Privacy: the image and video files are uploaded to the configured third-party Space, which may forward them to its underlying provider. Do not upload sensitive media. See the project privacy policy before use.", color = Muted, fontSize = 12.sp)
+                        Text("The report page opens GitHub in your browser and may require sign-in. Do not attach private images or personal information.", color = Muted, fontSize = 11.sp)
+                        OutlinedButton(
+                            onClick = {
+                                try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MOTIONFORGE_PRIVACY_URL))) }
+                                catch (e: Exception) { status = "Could not open privacy policy: " + (e.message ?: "unknown error") }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Read privacy policy") }
                         OutlinedButton(
                             onClick = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MOTIONFORGE_REPORT_URL))) }
                                 catch (e: Exception) { status = "Could not open report form: " + (e.message ?: "unknown error") }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Report harmful AI output") }
+                        ) { Text("Open GitHub reporting page") }
                         OutlinedButton(
                             onClick = {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(endpoint)))

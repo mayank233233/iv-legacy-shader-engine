@@ -34,3 +34,24 @@ This is not a local on-device video-generation model. Wan2.2-Animate-14B is too 
 The current provider API exposes only the reference image, driving video, Move/Mix mode and Standard/Pro quality. MotionForge does not pretend to offer controls the provider cannot receive. Built-in template-video packs, multi-character composition, background replacement, camera control, face sliders, layer compositing and keyframe animation are not implemented in this alpha. The personal clip library is made from videos imported by the user; it is not a bundled choreography catalogue.
 
 Generation remains dependent on the live Space/API contract and a real service-side inference result. CI can verify compilation and unit tests, but cannot prove service-side video generation or Android hardware compatibility.
+
+
+## Release engineering status (1.3.1-alpha)
+
+The app now has a Media3 editing studio with trim controls, image/text overlay tracks, interpolation between keyframes, camera pan/zoom/rotation and H.264 MP4 export. Studio exports include a visible AI-generated label. Input copies are size-bounded before being saved to app-private storage. The provider adapter uses MIME types matching the imported file, accepts HTTPS result URLs only and validates the returned MP4 container.
+
+### What this project does not provide
+
+- AI inference is remote. The default Gradio Space is operated by a third party and forwards media to an operator-configured service. The operator controls credentials, quotas, data retention, cost and availability. MotionForge does not guarantee free or unlimited generation.
+- Instagram URLs are opened in the browser/app only. There is no Instagram scraping, login bypass or automatic video import.
+- Studio overlays are applied on export; the preview currently shows the source video rather than a live composite preview.
+- The public report action opens GitHub in an external browser. It is not a native in-app moderation/report submission endpoint.
+- There is no first-party inference backend, content-moderation service, login/account system, cloud project sync or resumable server queue.
+
+### CI and release
+
+CI runs unit tests, assembles a debug APK and builds a release Android App Bundle (AAB). The AAB generated without the publisher's upload key is an **unsigned validation artifact**, not a Play-ready upload. The publisher must sign with a private upload key and configure Play App Signing.
+
+Before a public release, the publisher must complete real-provider end-to-end testing; test on multiple physical Android devices; obtain a stable provider agreement or operate a controlled inference backend; implement in-app harmful-content reporting and moderation; publish and verify a privacy policy; complete Play Console Data safety/content-rating declarations; supply store graphics and support contact details; and test signed release installation and upgrade paths.
+
+Do not describe this alpha as a complete Viggle replacement or promise that its generation service is free, unlimited or always available.

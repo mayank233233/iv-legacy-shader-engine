@@ -27,4 +27,19 @@ class MotionForgeRulesTest {
         assertNull(MotionForgeRules.normalizeHttpsBaseUrl("https://user:pass@example.hf.space"))
         assertNull(MotionForgeRules.normalizeHttpsBaseUrl("https://example.hf.space/path"))
     }
+    @Test
+    fun rejectsNonHttpsInstagramAndInvalidRouteShapes() {
+        assertFalse(MotionForgeRules.isInstagramVideoUrl("http://instagram.com/reel/AbCdEf123/"))
+        assertFalse(MotionForgeRules.isInstagramVideoUrl("https://user@instagram.com/reel/AbCdEf123/"))
+        assertFalse(MotionForgeRules.isInstagramVideoUrl("https://instagram.com:444/reel/AbCdEf123/"))
+        assertFalse(MotionForgeRules.isInstagramVideoUrl("https://www.instagram.com/reel/AbCdEf123/extra"))
+    }
+
+    @Test
+    fun rejectsProviderUrlsWithAlternatePortsOrPathComponents() {
+        assertNull(MotionForgeRules.normalizeHttpsBaseUrl("https://example.hf.space:8443"))
+        assertNull(MotionForgeRules.normalizeHttpsBaseUrl("https://example.hf.space/api"))
+        assertNull(MotionForgeRules.normalizeHttpsBaseUrl("https://example.hf.space/?token=secret"))
+    }
+
 }
