@@ -4,7 +4,8 @@
 
 namespace voxelcraft {
 
-Mesh ChunkMesher::build(const ChunkManager& world, ChunkPos position) {
+Mesh ChunkMesher::build(const ChunkManager& world, ChunkPos position,
+                        const TextureUvSampler& uvSampler) {
     Mesh combined;
     const Chunk* chunk = world.findChunk(position);
     if (!chunk) return combined;
@@ -28,7 +29,7 @@ Mesh ChunkMesher::build(const ChunkManager& world, ChunkPos position) {
                                   static_cast<std::int32_t>(worldZ));
         };
 
-        Mesh sectionMesh = GreedyMesher::build(sample);
+        Mesh sectionMesh = GreedyMesher::build(sample, BlockRegistry::defaults(), uvSampler);
         for (MeshVertex& vertex : sectionMesh.vertices) {
             vertex.y += static_cast<float>(baseY);
         }

@@ -1,4 +1,4 @@
-# Performance baseline
+# Performance baseline — 0.3.2
 
 ## Instrumentation currently present
 
@@ -34,6 +34,8 @@ Do not compare performance across runs unless the same world seed, camera positi
 ## Streaming guardrails
 
 - The app's resident chunk manager is capped at 81 chunks.
+- Chunk block IDs and nibble lights occupy approximately 48 KiB per chunk with four 16-block sections, before object/mesh overhead.
+- Edited chunks are autosaved at a one-chunk-per-frame maximum in the current app and may then be evicted.
 - The default render distance is 2 chunks (a 5×5 square); the range is 1–4 chunks.
 - At most one new chunk is generated per frame in the current Win32 app loop.
 - Generated chunks outside the active radius may be unloaded. Chunks modified through the player edit API are pinned to prevent data loss. They can consume resident capacity until per-chunk persistence is implemented.

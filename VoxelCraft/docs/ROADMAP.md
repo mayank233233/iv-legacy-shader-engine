@@ -14,14 +14,16 @@
 - [ ] Target Windows 8.1 / GMA 3100 validation.
 - [ ] Expose save/load through the UI.
 
-## 0.3 — deterministic terrain and bounded streaming (implemented in part)
+## 0.3 — deterministic terrain, bounded streaming and texture import (implemented in part)
 - [x] Deterministic seeded terrain height field and chunk population.
 - [x] Incremental nearest-first chunk streaming with a per-update generation budget.
 - [x] Render-distance settings (1–4 chunks) and render culling.
 - [x] Safe eviction of unedited generated chunks; player-edited chunks stay pinned.
-- [ ] Per-chunk persistence so edited chunks can be safely evicted and reloaded.
+- [x] Per-chunk persistence so edited chunks can be safely evicted and reloaded.
 - [ ] Persist world seed and generator version in world metadata.
-- [ ] Texture atlas loading, PNG decoding and per-face texture mapping.
+- [x] CPU texture atlas, UV mapping and Windows PNG decode.
+- [x] Optional import path for the version-matched CurseForge pack.
+- [ ] Animated block textures, texture metadata and resource reload UI.
 - [ ] Separate opaque, cutout and translucent mesh queues.
 - [ ] Incremental CPU sky/block light propagation.
 

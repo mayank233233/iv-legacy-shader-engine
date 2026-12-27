@@ -1,4 +1,5 @@
 #include "voxelcraft/greedy_mesher.hpp"
+#include "voxelcraft/texture_atlas.hpp"
 #include <algorithm>
 #include <array>
 
@@ -14,12 +15,13 @@ struct FaceKey {
 };
 int faceIndex(int axis, int direction) noexcept { return axis * 2 + (direction > 0 ? 1 : 0); }
 void emitVertex(Mesh& mesh, const std::array<float,3>& p, const std::array<float,3>& n,
-                const BlockDefinition& def, std::uint16_t texture) {
+                const BlockDefinition& def, std::uint16_t texture, float u, float v) {
     mesh.vertices.push_back({p[0],p[1],p[2],n[0],n[1],n[2],
-        def.color[0],def.color[1],def.color[2],def.color[3],texture});
+        def.color[0],def.color[1],def.color[2],def.color[3],texture,u,v});
 }
 }
-Mesh GreedyMesher::build(const BlockSampler& sample, const BlockRegistry& registry) {
+Mesh GreedyMesher::build(const BlockSampler& sample, const BlockRegistry& registry,
+                         const TextureUvSampler& uvSampler) {
     Mesh mesh;
     if (!sample) return mesh;
     std::array<FaceKey, 256> mask{};
@@ -76,12 +78,17 @@ Mesh GreedyMesher::build(const BlockSampler& sample, const BlockRegistry& regist
                         p0[u]=i0; p1[u]=i1; p2[u]=i1; p3[u]=i0;
                         p0[v]=j0; p1[v]=j0; p2[v]=j1; p3[v]=j1;
                         const auto& def = registry.get(key.block);
+                        const TextureUv uv = uvSampler ? uvSampler(key.texture) : TextureUv{};
                         if (direction > 0) {
-                            emitVertex(mesh,p0,normal,def,key.texture); emitVertex(mesh,p1,normal,def,key.texture);
-                            emitVertex(mesh,p2,normal,def,key.texture); emitVertex(mesh,p3,normal,def,key.texture);
+                            emitVertex(mesh,p0,normal,def,key.texture,uv.u0,uv.v0);
+                            emitVertex(mesh,p1,normal,def,key.texture,uv.u1,uv.v0);
+                            emitVertex(mesh,p2,normal,def,key.texture,uv.u1,uv.v1);
+                            emitVertex(mesh,p3,normal,def,key.texture,uv.u0,uv.v1);
                         } else {
-                            emitVertex(mesh,p0,normal,def,key.texture); emitVertex(mesh,p3,normal,def,key.texture);
-                            emitVertex(mesh,p2,normal,def,key.texture); emitVertex(mesh,p1,normal,def,key.texture);
+                            emitVertex(mesh,p0,normal,def,key.texture,uv.u0,uv.v0);
+                            emitVertex(mesh,p3,normal,def,key.texture,uv.u0,uv.v1);
+                            emitVertex(mesh,p2,normal,def,key.texture,uv.u1,uv.v1);
+                            emitVertex(mesh,p1,normal,def,key.texture,uv.u1,uv.v0);
                         }
                         ++mesh.quadCount;
                         i += width;

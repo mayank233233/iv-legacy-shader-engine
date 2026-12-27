@@ -8,6 +8,8 @@
 #include "voxelcraft/chunk_mesher.hpp"
 #include "voxelcraft/chunk_streamer.hpp"
 #include "voxelcraft/terrain_generator.hpp"
+#include "voxelcraft/texture_atlas.hpp"
+#include "voxelcraft/png_loader_win32.hpp"
 #include "voxelcraft/player.hpp"
 #include "voxelcraft/world.hpp"
 #include <algorithm>
@@ -19,6 +21,9 @@
 #include <string>
 #include <cstdint>
 #include <vector>
+#include <filesystem>
+#include <array>
+#include <map>
 
 namespace {
 using namespace voxelcraft;
@@ -32,9 +37,11 @@ int gMouseX=0,gMouseY=0;
 PlayerState gPlayer;
 std::map<ChunkPos, Mesh> gMeshes;
 ChunkManager gWorld(81,4);
-ChunkStreamer gStreamer(2);
+ChunkStreamer gStreamer(2, std::filesystem::path("worlds") / "default" / "chunks");
 constexpr std::uint32_t kWorldSeed = 0xC0FFEEU;
 ChunkStreamUpdate gStreamStatus{};
+TextureAtlas gTextureAtlas;
+GLuint gAtlasTexture = 0;
 
 void rebuildDirtyMeshes() {
     const std::vector<ChunkPos> dirty = gWorld.takeDirtyChunks();
@@ -43,7 +50,8 @@ void rebuildDirtyMeshes() {
             gMeshes.erase(position);
             continue;
         }
-        Mesh mesh = ChunkMesher::build(gWorld, position);
+        const TextureUvSampler uvSampler = [](std::uint16_t id) { return gTextureAtlas.uvRect(id); };
+        Mesh mesh = ChunkMesher::build(gWorld, position, uvSampler);
         if (mesh.quadCount == 0) gMeshes.erase(position);
         else gMeshes[position] = std::move(mesh);
     }
@@ -53,6 +61,62 @@ std::size_t totalMeshQuads() {
     std::size_t total = 0;
     for (const auto& entry : gMeshes) total += entry.second.quadCount;
     return total;
+}
+RgbaImage makeWhiteFallbackTile() {
+    RgbaImage image;
+    image.width = image.height = 16;
+    image.pixels.resize(16U * 16U * 4U, 255);
+    return image;
+}
+
+RgbaImage normalizeTile(const RgbaImage& source) {
+    if (source.width == 16 && source.height == 16) return source;
+    RgbaImage output;
+    output.width = output.height = 16;
+    output.pixels.resize(16U * 16U * 4U);
+    for (std::uint32_t y = 0; y < 16; ++y) {
+        for (std::uint32_t x = 0; x < 16; ++x) {
+            const std::uint32_t sx = std::min(source.width - 1U, x * source.width / 16U);
+            const std::uint32_t sy = std::min(source.height - 1U, y * source.height / 16U);
+            const std::size_t from = (static_cast<std::size_t>(sy) * source.width + sx) * 4U;
+            const std::size_t to = (static_cast<std::size_t>(y) * 16U + x) * 4U;
+            std::copy_n(source.pixels.begin() + static_cast<std::ptrdiff_t>(from), 4,
+                        output.pixels.begin() + static_cast<std::ptrdiff_t>(to));
+        }
+    }
+    return output;
+}
+
+void loadTextureAtlas() {
+    const std::filesystem::path textureRoot =
+        std::filesystem::current_path() / "resourcepacks" / "default-26.4.1" /
+        "assets" / "minecraft" / "textures" / "block";
+    const std::array<std::pair<std::uint16_t, const char*>, 6> textureFiles{{
+        {1, "stone.png"}, {2, "dirt.png"}, {3, "grass_block_top.png"},
+        {4, "grass_block_side.png"}, {5, "glass.png"}, {6, "glowstone.png"}
+    }};
+    std::map<std::uint16_t, RgbaImage> images;
+    for (const auto& entry : textureFiles) {
+        RgbaImage image;
+        if (loadPngRgba(textureRoot / entry.second, image)) images.emplace(entry.first, normalizeTile(image));
+        else images.emplace(entry.first, makeWhiteFallbackTile());
+    }
+    std::string error;
+    if (!gTextureAtlas.build(images, 512, 1, &error)) return;
+
+    glGenTextures(1, &gAtlasTexture);
+    if (gAtlasTexture == 0) return;
+    glBindTexture(GL_TEXTURE_2D, gAtlasTexture);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA,
+        static_cast<GLsizei>(gTextureAtlas.width()),
+        static_cast<GLsizei>(gTextureAtlas.height()), 0,
+        GL_RGBA, GL_UNSIGNED_BYTE, gTextureAtlas.pixels().data());
+    glBindTexture(GL_TEXTURE_2D, 0);
 }
 void initializeWorld() {
     gPlayer.x=8.5f;
@@ -118,8 +182,9 @@ void updatePlayer(float dt) {
 }
 void setTitle(double fps,SIZE_T memoryBytes) {
     std::ostringstream s;
-    s<<"VoxelCraft 0.3.0 | FPS "<<static_cast<int>(fps)<<" | RD "<<gStreamer.renderDistance()
+    s<<"VoxelCraft 0.3.1 | FPS "<<static_cast<int>(fps)<<" | TX "<<(gAtlasTexture?"ON":"OFF")<<" | RD "<<gStreamer.renderDistance()
      <<" | Chunks "<<gWorld.loadedChunkCount()<<" | Pending "<<gStreamStatus.pending
+     <<" | Save "<<(gStreamStatus.persistenceFailed?"ERROR":"OK")
      <<" | Quads "<<totalMeshQuads()
      <<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
     const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
@@ -154,7 +219,19 @@ void renderFrame(int width,int height) {
         glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_COLOR_ARRAY);
         glVertexPointer(3,GL_FLOAT,sizeof(MeshVertex),&mesh.vertices[0].x);
         glColorPointer(4,GL_UNSIGNED_BYTE,sizeof(MeshVertex),&mesh.vertices[0].r);
+        if (gAtlasTexture != 0) {
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D,gAtlasTexture);
+            glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+            glTexCoordPointer(2,GL_FLOAT,sizeof(MeshVertex),&mesh.vertices[0].u);
+            glTexEnvf(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
+        }
         glDrawArrays(GL_QUADS,0,static_cast<GLsizei>(mesh.vertices.size()));
+        if (gAtlasTexture != 0) {
+            glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+            glBindTexture(GL_TEXTURE_2D,0);
+            glDisable(GL_TEXTURE_2D);
+        }
         glDisableClientState(GL_COLOR_ARRAY);glDisableClientState(GL_VERTEX_ARRAY);
         glPopMatrix();
     }
@@ -205,7 +282,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
     wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=kWindowClass;
     if(!RegisterClassA(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 1;
     RECT rect{0,0,960,540};AdjustWindowRect(&rect,WS_OVERLAPPEDWINDOW,FALSE);
-    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.3.0",WS_OVERLAPPEDWINDOW,
+    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.3.1",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,rect.right-rect.left,rect.bottom-rect.top,
         nullptr,nullptr,instance,nullptr);
     if(!gWindow||!createContext(gWindow)){
@@ -215,7 +292,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         MessageBoxA(gWindow,"VoxelCraft requires an OpenGL 1.4 compatible driver.","Unsupported OpenGL",MB_ICONERROR);
         wglMakeCurrent(nullptr,nullptr);wglDeleteContext(gContext);ReleaseDC(gWindow,gDevice);return 3;
     }
-    initializeWorld();ShowWindow(gWindow,showCommand);UpdateWindow(gWindow);
+    loadTextureAtlas();initializeWorld();ShowWindow(gWindow,showCommand);UpdateWindow(gWindow);
     LARGE_INTEGER frequency{},last{},now{};QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&last);
     double frames=0.0;MSG message{};bool running=true;
     while(running){
@@ -227,7 +304,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         QueryPerformanceCounter(&now);
         const float dt=static_cast<float>(static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart));
         last=now;updatePlayer(dt);
-        gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1);
+        gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1,1);
         rebuildDirtyMeshes();
         RECT client{};GetClientRect(gWindow,&client);renderFrame(client.right-client.left,client.bottom-client.top);
         ++frames;
@@ -241,6 +318,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
             setTitle(frames/titleElapsed,memory);frames=0.0;titleStart=now;
         }
     }
+    if(gAtlasTexture)glDeleteTextures(1,&gAtlasTexture);
     wglMakeCurrent(nullptr,nullptr);if(gContext)wglDeleteContext(gContext);
     if(gDevice)ReleaseDC(gWindow,gDevice);
     return 0;

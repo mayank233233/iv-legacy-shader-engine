@@ -64,10 +64,14 @@ public:
     bool setLocal(int x, int y, int z, BlockId id) noexcept;
     std::size_t memoryBytes() const noexcept;
     bool hasPlayerEdits() const noexcept { return playerEdited_; }
-    void markPlayerModified() noexcept { playerEdited_ = true; }
+    bool persistenceDirty() const noexcept { return persistenceDirty_; }
+    void markPlayerModified() noexcept { playerEdited_ = true; persistenceDirty_ = true; }
+    void markPersisted() noexcept { persistenceDirty_ = false; }
+    void restoreEditState(bool edited) noexcept { playerEdited_ = edited; persistenceDirty_ = false; }
 private:
     ChunkPos position_;
     std::vector<ChunkSection> sections_;
     bool playerEdited_ = false;
+    bool persistenceDirty_ = false;
 };
 } // namespace voxelcraft

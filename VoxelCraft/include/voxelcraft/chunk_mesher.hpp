@@ -1,6 +1,7 @@
 #pragma once
 #include "voxelcraft/greedy_mesher.hpp"
 #include "voxelcraft/world.hpp"
+#include "voxelcraft/greedy_mesher.hpp"
 
 namespace voxelcraft {
 
@@ -9,7 +10,8 @@ namespace voxelcraft {
 // internal faces correctly. Vertex coordinates remain chunk-local.
 class ChunkMesher {
 public:
-    static Mesh build(const ChunkManager& world, ChunkPos position);
+    static Mesh build(const ChunkManager& world, ChunkPos position,
+                      const TextureUvSampler& uvSampler = {});
 };
 
 } // namespace voxelcraft

@@ -24,12 +24,25 @@ Chunk* ChunkManager::createChunk(ChunkPos position) {
         std::forward_as_tuple(position), std::forward_as_tuple(position, sectionCount_));
     if (!inserted.second) return nullptr;
     markDirty(position);
+    // Loading a neighbor changes whether boundary faces are visible.
+    if (position.x > std::numeric_limits<std::int32_t>::min()) {
+        const ChunkPos p{position.x - 1, position.z}; if (findChunk(p)) markDirty(p);
+    }
+    if (position.x < std::numeric_limits<std::int32_t>::max()) {
+        const ChunkPos p{position.x + 1, position.z}; if (findChunk(p)) markDirty(p);
+    }
+    if (position.z > std::numeric_limits<std::int32_t>::min()) {
+        const ChunkPos p{position.x, position.z - 1}; if (findChunk(p)) markDirty(p);
+    }
+    if (position.z < std::numeric_limits<std::int32_t>::max()) {
+        const ChunkPos p{position.x, position.z + 1}; if (findChunk(p)) markDirty(p);
+    }
     return &inserted.first->second;
 }
 bool ChunkManager::unloadChunk(ChunkPos position, bool discardPlayerEdits) {
     auto found = chunks_.find(position);
     if (found == chunks_.end()) return false;
-    if (found->second.hasPlayerEdits() && !discardPlayerEdits) return false;
+    if (found->second.hasPlayerEdits() && found->second.persistenceDirty() && !discardPlayerEdits) return false;
 
     chunks_.erase(found);
     dirty_.erase(position);

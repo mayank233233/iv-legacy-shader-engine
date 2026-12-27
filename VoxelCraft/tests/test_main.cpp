@@ -1,11 +1,13 @@
 #include "voxelcraft/chunk.hpp"
 #include "voxelcraft/chunk_mesher.hpp"
 #include "voxelcraft/chunk_streamer.hpp"
+#include "voxelcraft/chunk_store.hpp"
 #include "voxelcraft/terrain_generator.hpp"
 #include "voxelcraft/greedy_mesher.hpp"
 #include "voxelcraft/player.hpp"
 #include "voxelcraft/world.hpp"
 #include "voxelcraft/world_store.hpp"
+#include "voxelcraft/texture_atlas.hpp"
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -190,6 +192,97 @@ void testTerrainGenerationAndStreaming(){
     CHECK(limitedUpdate.capacityBlocked);
     CHECK(limited.loadedChunkCount()==2);
 }
+void testChunkStoreRoundTripAndCorruption(){
+    using namespace voxelcraft;
+    const auto root=std::filesystem::temp_directory_path()/"voxelcraft-chunkstore-test";
+    const auto path=ChunkStore::pathFor(root,{-2,3});
+    std::error_code ignored;
+    std::filesystem::remove_all(root,ignored);
+
+    Chunk source({-2,3},4);
+    source.setLocal(1,7,2,kGlowstone);
+    source.section(0)->setSkyLight(1,7,2,11);
+    source.section(0)->setBlockLight(1,7,2,13);
+    source.markPlayerModified();
+    std::string error;
+    CHECK(ChunkStore::save(source,path,&error));
+    CHECK(error.empty());
+    CHECK(ChunkStore::exists(root,{-2,3}));
+
+    Chunk loaded({-2,3},4);
+    CHECK(ChunkStore::load(loaded,path,&error));
+    CHECK(loaded.getLocal(1,7,2)==kGlowstone);
+    CHECK(loaded.section(0)->skyLight(1,7,2)==11);
+    CHECK(loaded.section(0)->blockLight(1,7,2)==13);
+    CHECK(loaded.hasPlayerEdits());
+    CHECK(!loaded.persistenceDirty());
+
+    {
+        std::fstream file(path,std::ios::binary|std::ios::in|std::ios::out);
+        file.seekg(28);char value=0;file.read(&value,1);
+        value=static_cast<char>(value^0x40);
+        file.seekp(28);file.write(&value,1);
+    }
+    loaded.setLocal(1,7,2,kDirt);
+    CHECK(!ChunkStore::load(loaded,path,&error));
+    CHECK(loaded.getLocal(1,7,2)==kDirt); // failed load must be transactional
+    CHECK(!error.empty());
+    std::filesystem::remove_all(root,ignored);
+}
+void testStreamingPersistsEditsAcrossEviction(){
+    using namespace voxelcraft;
+    const auto root=std::filesystem::temp_directory_path()/"voxelcraft-stream-persistence";
+    std::error_code ignored;
+    std::filesystem::remove_all(root,ignored);
+
+    ChunkManager world(32,4);
+    ChunkStreamer streamer(1,root);
+    for(int i=0;i<4;++i) streamer.update(world,0.5f,0.5f,0x13572468U,3,3);
+    CHECK(world.loadedChunkCount()==9);
+    CHECK(world.setBlock(2,60,2,kGlowstone));
+    CHECK(world.findChunk({0,0})->persistenceDirty());
+
+    const ChunkStreamUpdate moved=streamer.update(world,160.5f,0.5f,0x13572468U,16,16);
+    CHECK(moved.unloaded>=9);
+    CHECK(ChunkStore::exists(root,{0,0}));
+    CHECK(world.findChunk({0,0})==nullptr);
+    CHECK(!moved.persistenceFailed);
+
+    for(int i=0;i<4;++i) streamer.update(world,0.5f,0.5f,0x13572468U,16,16);
+    CHECK(world.findChunk({0,0})!=nullptr);
+    CHECK(world.getBlock(2,60,2)==kGlowstone);
+    CHECK(world.findChunk({0,0})->hasPlayerEdits());
+    CHECK(!world.findChunk({0,0})->persistenceDirty());
+    std::filesystem::remove_all(root,ignored);
+}
+void testTextureAtlasPackingAndUvMapping(){
+    using namespace voxelcraft;
+    RgbaImage red;red.width=red.height=16;red.pixels.resize(16U*16U*4U);
+    RgbaImage blue=red;
+    for(std::size_t i=0;i<red.pixels.size();i+=4){
+        red.pixels[i]=255;red.pixels[i+1]=0;red.pixels[i+2]=0;red.pixels[i+3]=255;
+        blue.pixels[i]=0;blue.pixels[i+1]=0;blue.pixels[i+2]=255;blue.pixels[i+3]=255;
+    }
+    TextureAtlas atlas;
+    std::string error;
+    CHECK(atlas.build({{1,red},{2,blue}},128,1,&error));
+    CHECK(error.empty());
+    CHECK(atlas.valid());
+    CHECK(atlas.width()==atlas.height());
+    CHECK(atlas.width()<=128);
+    CHECK(atlas.byteSize()==static_cast<std::size_t>(atlas.width())*atlas.height()*4U);
+    const TextureUv a=atlas.uvRect(1),b=atlas.uvRect(2);
+    CHECK(a.u0<a.u1&&a.v0<a.v1);
+    CHECK(b.u0<b.u1&&b.v0<b.v1);
+    CHECK(a.u0!=b.u0||a.v0!=b.v0);
+    CHECK(a.u0>=0.0f&&a.u1<=1.0f&&b.u0>=0.0f&&b.u1<=1.0f);
+    const auto single=[](int x,int y,int z){return x==0&&y==0&&z==0?kStone:kAir;};
+    const TextureUvSampler sampler=[&atlas](std::uint16_t id){return atlas.uvRect(id);};
+    const Mesh mesh=GreedyMesher::build(single,BlockRegistry::defaults(),sampler);
+    CHECK(mesh.quadCount==6);
+    for(const auto& vertex:mesh.vertices)
+        CHECK(vertex.u>=a.u0&&vertex.u<=a.u1&&vertex.v>=a.v0&&vertex.v<=a.v1);
+}
 void testWorldSaveLoadAndCorruption(){
     using namespace voxelcraft;
     const auto path=std::filesystem::temp_directory_path()/"voxelcraft-worldstore-test.vxw";
@@ -219,7 +312,7 @@ int main(){
     testNibbleStorage();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include "voxelcraft/block.hpp"
+#include "voxelcraft/texture_atlas.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -11,6 +12,7 @@ struct MeshVertex {
     float nx, ny, nz;
     std::uint8_t r, g, b, a;
     std::uint16_t texture;
+    float u, v;
 };
 
 struct Mesh {
@@ -20,10 +22,12 @@ struct Mesh {
 };
 
 using BlockSampler = std::function<BlockId(int, int, int)>;
+using TextureUvSampler = std::function<TextureUv(std::uint16_t)>;
 
 class GreedyMesher {
 public:
-    static Mesh build(const BlockSampler& sample, const BlockRegistry& registry = BlockRegistry::defaults());
+    static Mesh build(const BlockSampler& sample, const BlockRegistry& registry = BlockRegistry::defaults(),
+                      const TextureUvSampler& uvSampler = {});
     static std::size_t countVisibleUnitFaces(const BlockSampler& sample,
         const BlockRegistry& registry = BlockRegistry::defaults());
 };

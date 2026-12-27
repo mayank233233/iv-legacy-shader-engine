@@ -1,4 +1,4 @@
-# Testing — 0.3.0
+# Testing — 0.3.2
 
 ## Automated coverage
 
@@ -23,6 +23,11 @@
 - Render-distance streaming fills a 3×3 chunk region over bounded update budgets.
 - Streaming preserves edited chunks when the player moves away.
 - Streamer reports capacity backpressure without exceeding the resident chunk limit.
+- Per-chunk file round-trip preserves blocks, sky light, block light and player-edited flag.
+- Per-chunk CRC corruption is rejected without mutating the destination chunk.
+- Streaming writes edited chunks, unloads them, and reloads edits when the player returns.
+- Texture atlas packs equal-size RGBA tiles into a bounded power-of-two texture.
+- Texture IDs map to distinct UV rectangles; greedy mesh vertices use those UV rectangles.
 - World save/load round trip, light preservation, CRC corruption rejection and transactional load behavior.
 
 ## Verification levels
@@ -61,3 +66,7 @@ CI run [52120596996](https://github.com/mayank233233/iv-legacy-shader-engine/act
 - Headless terrain/meshing smoke test: passed.
 
 Physical Windows 8.1 / Pentium E5200 / GMA 3100 runtime and performance remain unverified.
+
+## 0.3.2 verification
+
+A fresh CI run for the 0.3.2 commit is required before marking these new tests passed. WIC decoding and OpenGL texture upload are covered by Windows compilation; they still need an actual target-driver runtime test. The CurseForge archive itself is not included in CI or the release.

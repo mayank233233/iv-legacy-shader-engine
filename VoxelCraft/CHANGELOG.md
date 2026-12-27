@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.2 — chunk persistence and resource-pack texture pipeline
+- Added independently checksummed per-chunk files with atomic replacement and transactional loading.
+- Added incremental edited-chunk autosave and safe eviction/reload after persistence.
+- Added chunk edit-state tracking, so generated terrain is re-generatable while player edits survive streaming.
+- Added dirty-neighbor invalidation when chunks are loaded as well as unloaded.
+- Added fixed-function OpenGL texture-coordinate rendering and a CPU texture-atlas packer.
+- Added Windows Imaging Component PNG loading, with 16×16 normalization and placeholder fallback.
+- Added optional CurseForge 26.4.1 texture-pack import instructions; original assets are not redistributed.
+- Added tests for persistence round-trip, CRC corruption, edit recovery, atlas UV mapping and transactional load behavior.
+
+# Changelog
+
 ## 0.3.0 — deterministic terrain and bounded chunk streaming
 - Added seeded multi-scale value-noise terrain generation for new chunks.
 - Added nearest-first chunk streaming with a bounded per-update generation budget.

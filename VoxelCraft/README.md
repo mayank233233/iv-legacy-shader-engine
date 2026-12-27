@@ -1,4 +1,4 @@
-# VoxelCraft 0.3.0 — deterministic terrain and chunk streaming
+# VoxelCraft 0.3.2 — persisted streaming and texture-pack support
 
 VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It is not a Minecraft mod, launcher, embedded client, or a reimplementation based on copied Minecraft source.
 
@@ -10,6 +10,10 @@ VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It
 - Packed 4-bit sky-light and block-light storage foundations.
 - Bounded chunk manager, negative-coordinate mapping, neighbor dirty tracking and safe eviction of unedited generated chunks.
 - Deterministic seeded terrain height generation with smooth multi-scale value noise.
+- Per-chunk binary persistence with CRC validation, atomic replacement and transactional loading.
+- Dirty edited chunks autosave incrementally and can be evicted/reloaded without losing player edits.
+- CPU texture atlas with UV mapping and a built-in Windows Imaging Component PNG loader.
+- Optional 26.4.1 CurseForge texture import; six current block textures are loaded when found.
 - Incremental chunk streaming, nearest-first generation budget and configurable render distance (1–4 chunks).
 - CPU greedy mesher with per-face texture IDs and neighbor-aware transparent-block boundaries.
 - Section-aware chunk mesher that samples loaded neighbor chunks and adjacent vertical sections.
@@ -20,7 +24,7 @@ VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It
 - FPS, process working-set, loaded mesh count and total mesh-quad telemetry in the Windows title bar.
 - Automated core tests, Windows x86 and Linux headless CI jobs.
 
-This is an early engine prototype, not complete Minecraft gameplay. The visual application now streams original deterministic terrain around the player and culls meshes outside the selected square render distance. Generated chunks outside the active area can be evicted; chunks containing player edits are deliberately pinned in memory so they cannot silently disappear. Until per-chunk save/restore is implemented, enough edits can fill the resident-chunk cap and pause further streaming. Placeholder block colors remain in use. Texture-atlas/PNG loading, full lighting propagation, inventory, entities and multiplayer are still unimplemented. The world-save and physics modules are tested; the application does not yet expose save/load menus.
+This is an early engine prototype, not complete Minecraft gameplay. The visual application now streams original deterministic terrain around the player and culls meshes outside the selected square render distance. Generated chunks outside the active area can be evicted; chunks containing player edits are deliberately pinned in memory so they cannot silently disappear. Edited chunks are saved to `worlds/default/chunks` and may be evicted after a successful save. A save failure keeps the edited chunk resident and reports an error rather than discarding it. Placeholder block colors remain the fallback when optional PNG files are absent. The CurseForge pack is not bundled; see `docs/CURSEFORGE_TEXTURE_PACK.md` for the licensed import procedure. Full lighting propagation, inventory, entities and multiplayer are still unimplemented. The world-save and physics modules are tested; the application does not yet expose save/load menus.
 
 ## Build on Windows
 
