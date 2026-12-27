@@ -468,7 +468,7 @@ private fun MotionForgeApp() {
                                 onValueChange = { value ->
                                     trimEndMs = value.toLong().coerceIn((trimStartMs + 1000L).coerceAtMost(durationMs), durationMs)
                                 },
-                                valueRange = 1000f..durationMs.coerceAtLeast(1000L).toFloat(),
+                                valueRange = 1000f.rangeTo(durationMs.coerceAtLeast(1000L).toFloat()),
                                 enabled = durationMs >= 2000L && !trimming
                             )
                             Text(
