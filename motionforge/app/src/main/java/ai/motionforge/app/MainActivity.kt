@@ -446,7 +446,7 @@ private fun MotionForgeApp() {
                                     if (view.tag != currentOutput.absolutePath) {
                                         view.tag = currentOutput.absolutePath
                                         view.setVideoPath(currentOutput.absolutePath)
-                                        view.setOnPreparedListener { player -> player.isLooping = true; start() }
+                                        view.setOnPreparedListener { player -> player.isLooping = true; view.start() }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth().height(220.dp)
