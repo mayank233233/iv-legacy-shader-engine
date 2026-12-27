@@ -43,7 +43,7 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.File
 import java.io.IOException
-import java.net.URL
+import java.net.URI
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -592,6 +592,7 @@ private fun validateProviderInputs(image: File, video: File): String? {
 private class WanSpaceClient(baseUrl: String) {
     private val host = baseUrl.trimEnd('/')
     private val client = OkHttpClient.Builder()
+        .followSslRedirects(false)
         .connectTimeout(60, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.MINUTES)
         .callTimeout(30, TimeUnit.MINUTES)
@@ -669,9 +670,26 @@ private class WanSpaceClient(baseUrl: String) {
         try {
             download.use { res ->
                 val body = res.body ?: throw IOException("Empty video download")
-                if (body.contentLength() > 512L * 1024L * 1024L) throw IOException("Output exceeds the 512 MB safety limit")
+                val maxOutputBytes = 512L * 1024L * 1024L
+                if (body.contentLength() > maxOutputBytes) {
+                    throw IOException("Output exceeds the 512 MB safety limit")
+                }
                 target.parentFile?.mkdirs()
-                body.byteStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                body.byteStream().use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var totalBytes = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            totalBytes += count
+                            if (totalBytes > maxOutputBytes) {
+                                throw IOException("Output exceeds the 512 MB safety limit")
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
             }
         } catch (e: Exception) {
             target.delete()
@@ -712,13 +730,22 @@ private class WanSpaceClient(baseUrl: String) {
         .put("path", path)
         .put("meta", JSONObject().put("_type", "gradio.FileData"))
 
+    private fun isSafeHttpsUrl(value: String): Boolean = try {
+        val uri = URI(value)
+        uri.scheme.equals("https", ignoreCase = true) &&
+            !uri.host.isNullOrBlank() &&
+            uri.userInfo == null
+    } catch (_: Exception) {
+        false
+    }
+
     private fun findVideoUrl(value: Any?): String? {
         when (value) {
             is JSONObject -> {
                 val directUrl = value.optString("url")
-                if (directUrl.startsWith("https://")) return directUrl
+                if (isSafeHttpsUrl(directUrl)) return directUrl
                 val path = value.optString("path")
-                if (path.startsWith("https://")) return path
+                if (isSafeHttpsUrl(path)) return path
                 if (path.startsWith("/") && path.contains("gradio_api/file=")) return host + path
                 if (path.startsWith("/") && path.contains("file=")) return host + "/gradio_api" + path
                 val keys = value.keys()
@@ -727,10 +754,7 @@ private class WanSpaceClient(baseUrl: String) {
             is JSONArray -> {
                 for (i in 0 until value.length()) findVideoUrl(value.opt(i))?.let { return it }
             }
-            is String -> if (
-                value.startsWith("https://") &&
-                (value.contains(".mp4") || value.contains("download") || value.contains("gradio_api/file"))
-            ) return value
+            is String -> if (isSafeHttpsUrl(value)) return value
         }
         return null
     }
