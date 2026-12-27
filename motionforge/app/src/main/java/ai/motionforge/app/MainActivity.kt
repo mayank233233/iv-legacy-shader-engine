@@ -426,78 +426,17 @@ private fun MotionForgeApp() {
                             Text("No generated video is selected. Generate a clip or open a completed project from Library.", color = Muted)
                             OutlinedButton(onClick = { tab = "Library" }) { Text("Open project library") }
                         } else {
-                            LaunchedEffect(currentOutput.absolutePath) {
-                                val info = withContext(Dispatchers.IO) {
-                                    try { MotionForgeVideoEditor.info(currentOutput) } catch (_: Exception) { VideoInfo(0, 0, 0) }
-                                }
-                                durationMs = info.durationMs
-                                trimStartMs = 0L
-                                trimEndMs = info.durationMs
-                            }
-                            Text("OUTPUT PREVIEW", color = Accent, fontSize = 12.sp)
-                            AndroidView(
-                                factory = { viewContext ->
-                                    VideoView(viewContext).apply {
-                                        setVideoPath(currentOutput.absolutePath)
-                                        setOnPreparedListener { player -> player.isLooping = true; start() }
-                                    }
+                            MotionForgeStudioScreen(
+                                videoFile = currentOutput,
+                                projectKey = projectId ?: currentOutput.name,
+                                store = store,
+                                onExported = { exported ->
+                                    outputFile = exported
+                                    persistProject("Edited", exported)
+                                    status = "Studio export saved to project"
                                 },
-                                update = { view ->
-                                    if (view.tag != currentOutput.absolutePath) {
-                                        view.tag = currentOutput.absolutePath
-                                        view.setVideoPath(currentOutput.absolutePath)
-                                        view.setOnPreparedListener { player -> player.isLooping = true; view.start() }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth().height(220.dp)
+                                onStatus = { status = it }
                             )
-                            Spacer(Modifier.height(12.dp))
-                            Text("NON-DESTRUCTIVE TRIM RANGE", color = Accent, fontSize = 12.sp)
-                            Text("Start: " + secondsLabel(trimStartMs), color = Muted, fontSize = 12.sp)
-                            Slider(
-                                value = trimStartMs.toFloat(),
-                                onValueChange = { value ->
-                                    trimStartMs = value.toLong().coerceIn(0L, (trimEndMs - 1000L).coerceAtLeast(0L))
-                                },
-                                valueRange = 0f..(durationMs.coerceAtLeast(1000L).toFloat()),
-                                enabled = durationMs >= 2000L && !trimming
-                            )
-                            Text("End: " + secondsLabel(trimEndMs), color = Muted, fontSize = 12.sp)
-                            Slider(
-                                value = trimEndMs.toFloat(),
-                                onValueChange = { value ->
-                                    trimEndMs = value.toLong().coerceIn((trimStartMs + 1000L).coerceAtMost(durationMs), durationMs)
-                                },
-                                valueRange = 1000f.rangeTo(durationMs.coerceAtLeast(1000L).toFloat()),
-                                enabled = durationMs >= 2000L && !trimming
-                            )
-                            Text(
-                                "Smart trim remuxes supported MP4 audio/video tracks without re-encoding. It may start at the nearest earlier video keyframe; codec support depends on the Android device.",
-                                color = Muted, fontSize = 11.sp
-                            )
-                            Button(
-                                enabled = !trimming && durationMs >= 2000L && trimEndMs > trimStartMs,
-                                onClick = {
-                                    trimming = true
-                                    status = "Exporting trimmed MP4…"
-                                    scope.launch {
-                                        try {
-                                            val trimmed = store.newResultFile("trimmed")
-                                            withContext(Dispatchers.IO) {
-                                                MotionForgeVideoEditor.trim(currentOutput, trimmed, trimStartMs, trimEndMs)
-                                            }
-                                            outputFile = trimmed
-                                            persistProject("Edited", trimmed)
-                                            status = "Trimmed MP4 exported and saved to project"
-                                        } catch (e: Exception) {
-                                            status = "Trim/export failed: " + (e.message ?: "unsupported media format")
-                                        } finally {
-                                            trimming = false
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (trimming) "EXPORTING…" else "EXPORT TRIMMED MP4") }
                             OutlinedButton(
                                 onClick = {
                                     try {
@@ -515,11 +454,10 @@ private fun MotionForgeApp() {
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text("Share / save MP4") }
+                            ) { Text("Share / save current MP4") }
                             Text(status, color = Muted, fontSize = 11.sp)
                         }
                     }
-
                     else -> {
                         Text("GENERATION PROVIDER", color = Accent, fontSize = 12.sp)
                         Text("Compatible public Gradio Space base URL", color = Muted, fontSize = 12.sp)

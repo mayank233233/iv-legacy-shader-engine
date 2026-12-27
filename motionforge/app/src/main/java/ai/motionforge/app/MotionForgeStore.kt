@@ -168,4 +168,11 @@ class MotionForgeStore(context: Context) {
     fun saveEndpoint(value: String) {
         prefs.edit().putString("endpoint", value).apply()
     }
+
+    fun loadStudioState(projectId: String): MotionForgeStudioState =
+        decodeStudioState(prefs.getString("studio_" + projectId, null))
+
+    fun saveStudioState(projectId: String, state: MotionForgeStudioState) {
+        prefs.edit().putString("studio_" + projectId, encodeStudioState(state)).apply()
+    }
 }
