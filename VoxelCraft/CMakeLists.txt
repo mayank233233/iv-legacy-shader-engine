@@ -7,7 +7,7 @@ if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 add_library(voxelcraft_core STATIC
-  src/block.cpp src/chunk.cpp src/world.cpp src/greedy_mesher.cpp
+  src/block.cpp src/chunk.cpp src/world.cpp src/greedy_mesher.cpp src/chunk_mesher.cpp
   src/player.cpp src/world_store.cpp
 )
 target_include_directories(voxelcraft_core PUBLIC include)
