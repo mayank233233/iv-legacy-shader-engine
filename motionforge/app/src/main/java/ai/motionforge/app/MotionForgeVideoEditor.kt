@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Effects
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
@@ -116,6 +117,7 @@ object MotionForgeVideoEditor {
  * Adapts unusual source dimensions to the provider's documented media envelope.
  * Originals are never overwritten. Normal-size inputs are passed through unchanged.
  */
+@OptIn(UnstableApi::class)
 object MotionForgeMediaNormalizer {
     private const val MAX_EDGE = 1920
     private const val MIN_EDGE = 256
