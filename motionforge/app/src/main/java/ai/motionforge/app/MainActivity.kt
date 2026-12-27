@@ -568,24 +568,19 @@ private fun validateProviderInputs(image: File, video: File): String? {
 
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(image.absolutePath, options)
-    val imageShort = minOf(options.outWidth, options.outHeight)
-    val imageLong = maxOf(options.outWidth, options.outHeight)
-    if (imageShort <= 200 || imageLong >= 4096) {
-        return "The provider requires the image's shorter side above 200 px and longer side below 4096 px."
+    if (options.outWidth <= 0 || options.outHeight <= 0) {
+        return "Android could not read the image dimensions. Try another image file."
     }
 
     val info = try { MotionForgeVideoEditor.info(video) } catch (_: Exception) {
         return "Android could not read the video metadata. Try a supported MP4, AVI or MOV file."
     }
     if (info.durationMs !in 2000L..30000L) return "The provider accepts reference videos from 2 to 30 seconds."
-    val videoShort = minOf(info.width, info.height)
-    val videoLong = maxOf(info.width, info.height)
-    if (videoShort <= 200 || videoLong >= 2048) {
-        return "The provider requires video dimensions above 200 px on the short side and below 2048 px on the long side."
+    if (info.width <= 0 || info.height <= 0) {
+        return "Android could not read the video dimensions. Try another video file."
     }
-    if (videoShort <= 0 || videoLong.toFloat() / videoShort.toFloat() > 3f) {
-        return "The provider requires a video aspect ratio between 1:3 and 3:1."
-    }
+    // Do not reject media solely because its pixel dimensions are small or large.
+    // The remote inference service remains the final authority on its own limits.
     return null
 }
 
@@ -630,8 +625,9 @@ private class WanSpaceClient(baseUrl: String) {
         ).execute()
         if (!response.isSuccessful) {
             val code = response.code
+            val detail = response.body?.string().orEmpty()
             response.close()
-            throw IOException("Queue request failed (HTTP $code)")
+            throw IOException(MotionForgeRules.providerErrorMessage(code, detail))
         }
         var resultJson: String? = null
         response.use { res ->
@@ -641,15 +637,19 @@ private class WanSpaceClient(baseUrl: String) {
                 val line = reader.readLine() ?: break
                 if (line.startsWith("event:")) {
                     lastEvent = line.substringAfter(':').trim()
-                    if (lastEvent == "error") throw IOException("Provider reported a generation error")
-                    onStatus("Provider: " + lastEvent)
+                    onStatus(if (lastEvent == "error") "Provider reported an error…" else "Provider: " + lastEvent)
                 }
                 if (line.startsWith("data:")) {
                     val data = line.substringAfter(':').trim()
+                    if (lastEvent == "error") {
+                        throw IOException(MotionForgeRules.providerErrorMessage(null, data))
+                    }
                     if (data == "[DONE]") break
                     if (data.startsWith("[") || data.startsWith("{")) {
                         resultJson = data
                         if (lastEvent == "complete") break
+                    } else if (data.startsWith("<")) {
+                        throw IOException(MotionForgeRules.providerErrorMessage(null, data))
                     }
                 }
             }
@@ -664,8 +664,9 @@ private class WanSpaceClient(baseUrl: String) {
         val download = client.newCall(Request.Builder().url(outputUrl).build()).execute()
         if (!download.isSuccessful) {
             val code = download.code
+            val detail = download.body?.string().orEmpty()
             download.close()
-            throw IOException("Generated video download failed (HTTP $code)")
+            throw IOException("Video download failed: " + MotionForgeRules.providerErrorMessage(code, detail))
         }
         try {
             download.use { res ->
@@ -761,11 +762,16 @@ private class WanSpaceClient(baseUrl: String) {
 
     private fun execute(request: Request): String {
         client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                val detail = response.body?.string()?.take(200).orEmpty()
-                throw IOException("Provider HTTP " + response.code + if (detail.isBlank()) "" else ": " + detail)
+                throw IOException(MotionForgeRules.providerErrorMessage(response.code, body))
             }
-            return response.body?.string() ?: throw IOException("Provider returned an empty response")
+            val contentType = response.header("Content-Type").orEmpty()
+            if (contentType.contains("text/html", ignoreCase = true) || body.trimStart().startsWith("<")) {
+                throw IOException(MotionForgeRules.providerErrorMessage(response.code, body))
+            }
+            if (body.isBlank()) throw IOException("The provider returned an empty response.")
+            return body
         }
     }
 }
