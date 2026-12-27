@@ -629,6 +629,13 @@ private class WanSpaceClient(baseUrl: String) {
             response.close()
             throw IOException(MotionForgeRules.providerErrorMessage(code, detail))
         }
+        val queueContentType = response.header("Content-Type").orEmpty()
+        if (queueContentType.contains("text/html", ignoreCase = true)) {
+            val code = response.code
+            val html = response.body?.string().orEmpty()
+            response.close()
+            throw IOException(MotionForgeRules.providerErrorMessage(code, html))
+        }
         var resultJson: String? = null
         response.use { res ->
             val reader = res.body?.charStream()?.buffered() ?: throw IOException("Empty queue response")
@@ -654,7 +661,10 @@ private class WanSpaceClient(baseUrl: String) {
                 }
             }
         }
-        val result = resultJson ?: throw IOException("Queue finished without returning a result")
+        val result = resultJson ?: throw IOException(
+            "The provider closed the generation stream without a result. " +
+                "This can happen when its Space restarts, times out, or returns an incompatible response."
+        )
         val parsedResult = try { JSONTokener(result).nextValue() } catch (e: Exception) {
             throw IOException("Provider returned malformed result JSON", e)
         }
