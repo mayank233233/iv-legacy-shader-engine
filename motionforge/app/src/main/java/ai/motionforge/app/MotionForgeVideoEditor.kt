@@ -11,7 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
-import androidx.media3.effect.Effects
+import androidx.media3.common.Effects
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -124,7 +124,6 @@ object MotionForgeMediaNormalizer {
     fun targetSize(sourceWidth: Int, sourceHeight: Int): Pair<Int, Int> {
         require(sourceWidth > 0 && sourceHeight > 0) { "Media dimensions must be positive" }
         val sourceRatio = sourceWidth.toDouble() / sourceHeight.toDouble()
-        val ratio = sourceRatio.coerceIn(1.0 / MAX_ASPECT, MAX_ASPECT)
         val scale = minOf(
             MAX_EDGE.toDouble() / sourceWidth,
             MAX_EDGE.toDouble() / sourceHeight,
