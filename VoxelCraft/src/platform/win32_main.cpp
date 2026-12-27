@@ -103,8 +103,9 @@ void loadTextureAtlas() {
         std::filesystem::current_path() / "resourcepacks" / "default-26.4.1" /
         "assets" / "minecraft" / "textures" / "block";
     const std::array<std::pair<std::uint16_t, const char*>, 6> textureFiles{{
-        {1, "stone.png"}, {2, "dirt.png"}, {3, "grass_block_top.png"},
-        {4, "grass_block_side.png"}, {5, "glass.png"}, {6, "glowstone.png"}
+        {std::uint16_t{1}, "stone.png"}, {std::uint16_t{2}, "dirt.png"},
+        {std::uint16_t{3}, "grass_block_top.png"}, {std::uint16_t{4}, "grass_block_side.png"},
+        {std::uint16_t{5}, "glass.png"}, {std::uint16_t{6}, "glowstone.png"}
     }};
     std::map<std::uint16_t, RgbaImage> images;
     std::size_t loadedCount = 0;
@@ -171,7 +172,9 @@ void interactWithBlock(bool place) {
     const RaycastHit hit=PlayerPhysics::raycast(gWorld,gPlayer.x,gPlayer.y+1.62f,gPlayer.z,dx,dy,dz,6.0f);
     if(!hit.hit)return;
     if(!place){
-        if(gWorld.setBlock(hit.x,hit.y,hit.z,kAir)){gInventory.add(hit.block,1);rebuildDirtyMeshes();}
+        // Do not destroy a block when all 36 inventory slots are full.
+        if(gInventory.add(hit.block,1)&&gWorld.setBlock(hit.x,hit.y,hit.z,kAir))
+            rebuildDirtyMeshes();
         return;
     }
     const InventorySlot& selected=gInventory.selected();if(selected.empty())return;

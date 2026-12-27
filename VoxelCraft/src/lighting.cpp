@@ -22,7 +22,8 @@ void LightingEngine::beginRebuild(const ChunkManager& world){
 void LightingEngine::propagateOne(ChunkManager& world,const LightNode& node){
     const bool sky=node.channel==0;
     const std::uint8_t level=sky?world.getSkyLight(node.x,node.y,node.z):world.getBlockLight(node.x,node.y,node.z);
-    if(!level)return;const int h=static_cast<int>(world.sectionCount())*16;
+    if(!level)return;
+    const int h=static_cast<int>(world.sectionCount())*16;
     for(const auto& d:dirs){
         const std::int64_t x=static_cast<std::int64_t>(node.x)+d[0],z=static_cast<std::int64_t>(node.z)+d[2];
         const int y=static_cast<int>(node.y)+d[1];
@@ -31,7 +32,9 @@ void LightingEngine::propagateOne(ChunkManager& world,const LightNode& node){
         const auto wx=static_cast<std::int32_t>(x),wz=static_cast<std::int32_t>(z);
         if(!world.findChunk({ChunkManager::chunkCoordinate(wx),ChunkManager::chunkCoordinate(wz)}))continue;
         const auto opacity=BlockRegistry::defaults().get(world.getBlock(wx,y,wz)).lightOpacity;
-        if(opacity>=15)continue;const int candidateInt=static_cast<int>(level)-attenuation(opacity);if(candidateInt<=0)continue;
+        if(opacity>=15)continue;
+        const int candidateInt=static_cast<int>(level)-attenuation(opacity);
+        if(candidateInt<=0)continue;
         const auto candidate=static_cast<std::uint8_t>(candidateInt);
         const auto old=sky?world.getSkyLight(wx,y,wz):world.getBlockLight(wx,y,wz);if(candidate<=old)continue;
         if(sky)world.setSkyLight(wx,y,wz,candidate);else world.setBlockLight(wx,y,wz,candidate);
@@ -39,7 +42,9 @@ void LightingEngine::propagateOne(ChunkManager& world,const LightNode& node){
     }
 }
 std::size_t LightingEngine::step(ChunkManager& world,std::size_t budget){
-    if(!budget)return 0;if(!busy_&&observedRevision_!=world.revision())beginRebuild(world);if(!busy_)return 0;
+    if(!budget)return 0;
+    if(!busy_&&observedRevision_!=world.revision())beginRebuild(world);
+    if(!busy_)return 0;
     std::size_t ops=0;const int h=static_cast<int>(world.sectionCount())*16;
     while(ops<budget&&busy_){
         if(phase_==Phase::Clear){

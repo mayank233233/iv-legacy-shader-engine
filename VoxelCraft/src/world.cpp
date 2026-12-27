@@ -13,7 +13,9 @@ int ChunkManager::localCoordinate(std::int32_t v) noexcept { const int r=v%16;re
 Chunk* ChunkManager::createChunk(ChunkPos p) {
     auto it=chunks_.find(p);if(it!=chunks_.end())return &it->second;if(chunks_.size()>=maxChunks_)return nullptr;
     auto inserted=chunks_.emplace(std::piecewise_construct,std::forward_as_tuple(p),std::forward_as_tuple(p,sectionCount_));
-    if(!inserted.second)return nullptr;++revision_;markDirty(p);
+    if(!inserted.second)return nullptr;
+    ++revision_;
+    markDirty(p);
     if(p.x>std::numeric_limits<std::int32_t>::min()&&findChunk({p.x-1,p.z}))markDirty({p.x-1,p.z});
     if(p.x<std::numeric_limits<std::int32_t>::max()&&findChunk({p.x+1,p.z}))markDirty({p.x+1,p.z});
     if(p.z>std::numeric_limits<std::int32_t>::min()&&findChunk({p.x,p.z-1}))markDirty({p.x,p.z-1});
@@ -54,14 +56,18 @@ bool ChunkManager::setSkyLight(std::int32_t x,int y,std::int32_t z,std::uint8_t 
     auto* c=findChunk({chunkCoordinate(x),chunkCoordinate(z)});if(!c)return false;
     auto* s=c->section(static_cast<std::size_t>(y/16));if(!s)return false;
     const int lx=localCoordinate(x),lz=localCoordinate(z),ly=y&15;
-    if(s->skyLight(lx,ly,lz)==(v&15U))return false;s->setSkyLight(lx,ly,lz,v);return true;
+    if(s->skyLight(lx,ly,lz)==(v&15U))return false;
+    s->setSkyLight(lx,ly,lz,v);
+    return true;
 }
 bool ChunkManager::setBlockLight(std::int32_t x,int y,std::int32_t z,std::uint8_t v) noexcept {
     if(y<0||y>=static_cast<int>(sectionCount_)*16)return false;
     auto* c=findChunk({chunkCoordinate(x),chunkCoordinate(z)});if(!c)return false;
     auto* s=c->section(static_cast<std::size_t>(y/16));if(!s)return false;
     const int lx=localCoordinate(x),lz=localCoordinate(z),ly=y&15;
-    if(s->blockLight(lx,ly,lz)==(v&15U))return false;s->setBlockLight(lx,ly,lz,v);return true;
+    if(s->blockLight(lx,ly,lz)==(v&15U))return false;
+    s->setBlockLight(lx,ly,lz,v);
+    return true;
 }
 bool ChunkManager::setBlock(std::int32_t x,int y,std::int32_t z,BlockId id) {
     if(y<0||y>=static_cast<int>(sectionCount_)*16)return false;

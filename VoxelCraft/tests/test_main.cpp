@@ -286,6 +286,11 @@ void testInventoryAndHotbar(){
  CHECK(inv.selected().block==kGrass&&inv.selected().count==64);CHECK(inv.add(kGlass,65));
  CHECK(inv.slot(5).block==kGlass&&inv.slot(5).count==64);CHECK(inv.slot(6).block==kGlass&&inv.slot(6).count==1);
  CHECK(!inv.selectHotbar(9));inv.cycleHotbar(1);CHECK(inv.selectedSlot()==3);
+    Inventory full;
+    for(std::size_t i=0;i<kInventorySlots;++i)CHECK(full.add(static_cast<BlockId>(100+i),64));
+    CHECK(!full.add(static_cast<BlockId>(200),65));
+    CHECK(full.slot(35).count==64);
+
 }
 
 void testTextureAtlasPackingAndUvMapping(){
