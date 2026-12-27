@@ -613,9 +613,9 @@ private class WanSpaceClient(baseUrl: String, private val appContext: Context) {
             videoInfo.width, videoInfo.height
         )
         onStatus("Uploading character image…")
-        val imagePath = upload(preparedImage, "image/jpeg")
+        val imagePath = try { upload(preparedImage, mimeTypeFor(preparedImage)) } finally { if (preparedImage != image) preparedImage.delete() }
         onStatus("Uploading motion video…")
-        val videoPath = upload(preparedVideo, "video/mp4")
+        val videoPath = try { upload(preparedVideo, mimeTypeFor(preparedVideo)) } finally { if (preparedVideo != video) preparedVideo.delete() }
         onStatus("Submitting to the provider queue…")
         val payload = JSONObject()
             .put("data", JSONArray()
