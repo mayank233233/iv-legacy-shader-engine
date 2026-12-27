@@ -1,0 +1,71 @@
+name: VoxelCraft Windows GUI Playtest
+
+on:
+  push:
+    branches:
+      - voxelcraft/rebuild-0.2
+    paths:
+      - ".github/workflows/voxelcraft-playtest.yml"
+  workflow_dispatch:
+
+jobs:
+  launch-and-capture:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Checkout isolated VoxelCraft branch
+        uses: actions/checkout@v4
+        with:
+          ref: voxelcraft/rebuild-0.2
+
+      - name: Build actual Win32 game
+        shell: pwsh
+        run: |
+          cmake -S VoxelCraft -B build-voxelcraft -A Win32 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-voxelcraft --config Release --parallel 2
+
+      - name: Launch game and capture desktop
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path captures | Out-Null
+          $exe = (Resolve-Path "build-voxelcraft/Release/VoxelCraft.exe").Path
+          $proc = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 12
+          $proc.Refresh()
+          "PID=$($proc.Id) HasExited=$($proc.HasExited) ExitCode=$($proc.ExitCode)" | Tee-Object -FilePath captures/run-status.txt
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public class DesktopCapture {
+            [DllImport("user32.dll")] public static extern IntPtr GetDesktopWindow();
+            [DllImport("user32.dll")] public static extern IntPtr GetWindowDC(IntPtr hWnd);
+            [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+          }
+          '@
+          $hwnd = [DesktopCapture]::GetDesktopWindow()
+          $rect = New-Object DesktopCapture+RECT
+          [void][DesktopCapture]::GetWindowRect($hwnd, [ref]$rect)
+          $width = [Math]::Max(1, $rect.Right - $rect.Left)
+          $height = [Math]::Max(1, $rect.Bottom - $rect.Top)
+          $bmp = New-Object System.Drawing.Bitmap($width, $height)
+          $graphics = [System.Drawing.Graphics]::FromImage($bmp)
+          $hdc = $graphics.GetHdc()
+          [void][DesktopCapture]::PrintWindow($hwnd, $hdc, 0)
+          $graphics.ReleaseHdc($hdc)
+          $bmp.Save((Join-Path $PWD "captures/voxelcraft-desktop.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+          $graphics.Dispose()
+          $bmp.Dispose()
+          if ($proc.HasExited) { throw "VoxelCraft exited before screenshot capture. See run-status.txt." }
+
+      - name: Upload real Windows screenshot and run status
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxelCraft-Windows-GUI-Screenshot
+          path: captures/
+          if-no-files-found: warn
+          retention-days: 7
