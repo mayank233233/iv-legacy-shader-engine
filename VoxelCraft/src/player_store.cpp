@@ -47,10 +47,10 @@ bool PlayerStore::save(const std::filesystem::path& path,const PlayerState& p,co
 }
 bool PlayerStore::load(const std::filesystem::path& path,PlayerState& p,Inventory& inv,SurvivalState& s,std::string* error){
  try{
-  std::error_code ec;const auto size=std::filesystem::file_size(path,ec);
+  std::error_code ec;const std::uint64_t fileSize=std::filesystem::file_size(path,ec);
   constexpr std::size_t expected=8+4+12+8+36*4+4;
-  if(ec||size!=expected){fail(error,"Player save is missing or has an invalid length.");return false;}
-  std::vector<std::uint8_t> b(size);std::ifstream in(path,std::ios::binary);if(!in){fail(error,"Could not open player save.");return false;}
+  if(ec||fileSize!=expected){fail(error,"Player save is missing or has an invalid length.");return false;}
+  std::vector<std::uint8_t> b(expected);std::ifstream in(path,std::ios::binary);if(!in){fail(error,"Could not open player save.");return false;}
   in.read(reinterpret_cast<char*>(b.data()),static_cast<std::streamsize>(b.size()));
   if(!in||!std::equal(magic.begin(),magic.end(),b.begin())||r32(b,8)!=1||r32(b,b.size()-4)!=crc(b.data(),b.size()-4)){fail(error,"Player save signature, version or checksum failed.");return false;}
   PlayerState cp=p;Inventory ci;ci.clear();SurvivalState cs=s;

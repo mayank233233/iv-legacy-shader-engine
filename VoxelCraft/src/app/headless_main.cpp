@@ -15,7 +15,7 @@ int main() {
     const auto sampler=[&world](int x,int y,int z){ return world.getBlock(x,y,z); };
     const Mesh mesh=GreedyMesher::build(sampler);
     const std::size_t naive=GreedyMesher::countVisibleUnitFaces(sampler);
-    std::cout << "VoxelCraft 0.4.0 core smoke test\n"
+    std::cout << "VoxelCraft 0.5.0 core smoke test\n"
               << "Loaded chunks: " << world.loadedChunkCount() << "\n"
               << "Greedy quads: " << mesh.quadCount << "\n"
               << "Naive visible faces: " << naive << "\n"

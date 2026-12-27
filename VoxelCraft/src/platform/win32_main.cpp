@@ -127,6 +127,7 @@ void loadTextureAtlas() {
             images.emplace(entry.first, makeWhiteFallbackTile());
         }
     }
+    for(std::uint16_t id=7;id<=13;++id)images.emplace(id,makeWhiteFallbackTile());
     gPackTexturesLoaded = loadedCount > 0;
     std::string error;
     if (!gTextureAtlas.build(images, 1024, 1, &error)) return;
@@ -247,18 +248,6 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Mobs "<<gEntities.size()<<" | Pending "<<gStreamStatus.pending
      <<" | Save "<<(gPlayerSaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.block)<<" x"<<hand.count
-     <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
-    const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
-}
-void setTitle(double fps,SIZE_T memoryBytes) {
-    const InventorySlot& hand=gInventory.selected();
-    std::ostringstream s;
-    s<<"VoxelCraft 0.4.0 | FPS "<<static_cast<int>(fps)
-     <<" | Light "<<(gLighting.busy()?"BUILD":"READY")
-     <<" | TX "<<(gPackTexturesLoaded?"PACK":"FALLBACK")
-     <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
-     <<" | Pending "<<gStreamStatus.pending<<" | Save "<<(gStreamStatus.persistenceFailed?"ERROR":"OK")
-     <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<BlockRegistry::defaults().get(hand.block).name<<" x"<<hand.count
      <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
     const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
 }
