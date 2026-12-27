@@ -25,7 +25,7 @@ jobs:
           cmake -S VoxelCraft -B build-voxelcraft -A Win32 -DCMAKE_BUILD_TYPE=Release
           cmake --build build-voxelcraft --config Release --parallel 2
 
-      - name: Launch game and capture its window
+      - name: Launch game and capture its process window
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path captures | Out-Null
@@ -33,36 +33,52 @@ jobs:
           $proc = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 12
           $proc.Refresh()
-          $hwnd = [IntPtr]$proc.MainWindowHandle
-          "PID=$($proc.Id) HasExited=$($proc.HasExited) ExitCode=$($proc.ExitCode) HWND=$hwnd Title=$($proc.MainWindowTitle)" | Tee-Object -FilePath captures/run-status.txt
+          "PID=$($proc.Id) HasExited=$($proc.HasExited) ExitCode=$($proc.ExitCode) MainHWND=$($proc.MainWindowHandle) Title=$($proc.MainWindowTitle)" | Tee-Object -FilePath captures/run-status.txt
           Add-Type -AssemblyName System.Drawing
           Add-Type @'
           using System;
+          using System.Collections.Generic;
           using System.Runtime.InteropServices;
+          using System.Text;
           public class WindowCapture {
-            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+            public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
             [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
-            [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
             [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+            public static List<IntPtr> Find(uint pid) {
+              var found = new List<IntPtr>();
+              EnumWindows((h, p) => { uint owner; GetWindowThreadProcessId(h, out owner); if(owner==pid && IsWindowVisible(h)) found.Add(h); return true; }, IntPtr.Zero);
+              return found;
+            }
+            public static string Title(IntPtr h) { var b=new StringBuilder(512); GetWindowText(h,b,b.Capacity); return b.ToString(); }
           }
           '@
-          if ($hwnd -eq [IntPtr]::Zero -or -not [WindowCapture]::IsWindow($hwnd)) {
-            throw "VoxelCraft did not expose a capturable main window. " + (Get-Content captures/run-status.txt -Raw)
+          $windows = [WindowCapture]::Find([uint32]$proc.Id)
+          "MatchingWindows=$($windows.Count)" | Add-Content captures/run-status.txt
+          if ($windows.Count -eq 0) { throw "No visible Win32 window belongs to VoxelCraft process." }
+          $index = 0
+          foreach ($hwnd in $windows) {
+            $rect = New-Object WindowCapture+RECT
+            if (-not [WindowCapture]::GetWindowRect($hwnd, [ref]$rect)) { continue }
+            $width = [Math]::Max(1, $rect.Right - $rect.Left)
+            $height = [Math]::Max(1, $rect.Bottom - $rect.Top)
+            $bmp = New-Object System.Drawing.Bitmap($width, $height)
+            $graphics = [System.Drawing.Graphics]::FromImage($bmp)
+            $hdc = $graphics.GetHdc()
+            $captured = [WindowCapture]::PrintWindow($hwnd, $hdc, 2)
+            $graphics.ReleaseHdc($hdc)
+            $name = "captures/window-$index.png"
+            $bmp.Save((Join-Path $PWD $name), [System.Drawing.Imaging.ImageFormat]::Png)
+            "Window=$hwnd Title=$([WindowCapture]::Title($hwnd)) PrintWindow=$captured Size=$($width)x$($height)" | Add-Content captures/run-status.txt
+            $graphics.Dispose()
+            $bmp.Dispose()
+            $index++
           }
-          $rect = New-Object WindowCapture+RECT
-          if (-not [WindowCapture]::GetWindowRect($hwnd, [ref]$rect)) { throw "GetWindowRect failed." }
-          $width = [Math]::Max(1, $rect.Right - $rect.Left)
-          $height = [Math]::Max(1, $rect.Bottom - $rect.Top)
-          $bmp = New-Object System.Drawing.Bitmap($width, $height)
-          $graphics = [System.Drawing.Graphics]::FromImage($bmp)
-          $hdc = $graphics.GetHdc()
-          $captured = [WindowCapture]::PrintWindow($hwnd, $hdc, 2)
-          $graphics.ReleaseHdc($hdc)
-          $bmp.Save((Join-Path $PWD "captures/voxelcraft-window.png"), [System.Drawing.Imaging.ImageFormat]::Png)
-          $graphics.Dispose()
-          $bmp.Dispose()
-          "PrintWindow=$captured Width=$width Height=$height" | Add-Content captures/run-status.txt
-          if ($proc.HasExited) { throw "VoxelCraft exited before screenshot capture. See run-status.txt." }
+          if ($proc.HasExited) { throw "VoxelCraft exited before screenshot capture." }
 
       - name: Upload real Windows screenshot and run status
         if: always()
