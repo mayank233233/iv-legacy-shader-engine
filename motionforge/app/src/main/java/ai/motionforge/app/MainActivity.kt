@@ -40,6 +40,7 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
 import java.io.IOException
 import java.net.URL
@@ -58,6 +59,7 @@ private val Ink = Color(0xFF0B0D12)
 private val Panel = Color(0xFF171B24)
 private val Accent = Color(0xFF9B8CFF)
 private val Muted = Color(0xFFB7BBC7)
+private const val MOTIONFORGE_REPORT_URL = "https://github.com/mayank233233/iv-legacy-shader-engine/issues/new?template=ai-content-report.yml"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -349,7 +351,7 @@ private fun MotionForgeApp() {
                         Row {
                             Checkbox(checked = consent, onCheckedChange = { consent = it })
                             Column(Modifier.padding(top = 8.dp)) {
-                                Text("I have permission to use these images and videos.", color = Color.White, fontSize = 12.sp)
+                                Text("I confirm everyone recognizable has consented, I have usage rights, and this will not be used to impersonate, deceive or harass.", color = Color.White, fontSize = 12.sp)
                                 Text("Selected media is uploaded to the chosen third-party provider.", color = Muted, fontSize = 11.sp)
                             }
                         }
@@ -437,24 +439,38 @@ private fun MotionForgeApp() {
                                 },
                                 onStatus = { status = it }
                             )
+                            if (currentOutput.name.endsWith("-studio.mp4", ignoreCase = true)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        try {
+                                            val uri = FileProvider.getUriForFile(
+                                                context, context.packageName + ".files", currentOutput
+                                            )
+                                            val send = Intent(Intent.ACTION_SEND).apply {
+                                                type = "video/mp4"
+                                                putExtra(Intent.EXTRA_STREAM, uri)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(Intent.createChooser(send, "Share MotionForge video"))
+                                        } catch (e: Exception) {
+                                            status = "Share failed: " + (e.message ?: "unknown error")
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Share final AI-labelled MP4") }
+                            } else {
+                                Text("Export from Studio before sharing. The final render includes a visible AI-generated label.", color = Muted, fontSize = 11.sp)
+                            }
                             OutlinedButton(
                                 onClick = {
                                     try {
-                                        val uri = FileProvider.getUriForFile(
-                                            context, context.packageName + ".files", currentOutput
-                                        )
-                                        val send = Intent(Intent.ACTION_SEND).apply {
-                                            type = "video/mp4"
-                                            putExtra(Intent.EXTRA_STREAM, uri)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        }
-                                        context.startActivity(Intent.createChooser(send, "Share MotionForge video"))
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MOTIONFORGE_REPORT_URL)))
                                     } catch (e: Exception) {
-                                        status = "Share failed: " + (e.message ?: "unknown error")
+                                        status = "Could not open the content-report form: " + (e.message ?: "unknown error")
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text("Share / save current MP4") }
+                            ) { Text("Report harmful or misleading output") }
                             Text(status, color = Muted, fontSize = 11.sp)
                         }
                     }
@@ -485,7 +501,15 @@ private fun MotionForgeApp() {
                         Text("Default provider: IA7Cast Wan2.2 Animate. It is a community-hosted Space, not infrastructure owned by MotionForge. Its current source forwards requests to an operator-managed Alibaba DashScope API key. Queue capacity, continued availability and free access are not guaranteed.", color = Muted, fontSize = 12.sp)
                         Text("No paid fallback or automatic billing is configured. If the public provider is unavailable, generation stops and reports an error.", color = Muted, fontSize = 12.sp)
                         Text("Only the provider's published controls are exposed: character image, motion video, Move/Mix mode and Standard/Pro quality. Camera controls, background editing, multi-character scenes and face sliders are not falsely shown because this endpoint does not expose them.", color = Muted, fontSize = 12.sp)
-                        Text("Privacy: the image and video files are uploaded to the configured third-party Space, which may forward them to its underlying provider. Do not upload sensitive media. Use only material you own or have permission to use.", color = Muted, fontSize = 12.sp)
+                        Text("Safety: only animate people who have given permission. Do not create deceptive impersonations, harassment, scams or abusive content. Studio exports retain a visible AI-generated label. Report harmful output with the in-app report form.", color = Muted, fontSize = 12.sp)
+                        Text("Privacy: the image and video files are uploaded to the configured third-party Space, which may forward them to its underlying provider. Do not upload sensitive media. See the project privacy policy before use.", color = Muted, fontSize = 12.sp)
+                        OutlinedButton(
+                            onClick = {
+                                try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MOTIONFORGE_REPORT_URL))) }
+                                catch (e: Exception) { status = "Could not open report form: " + (e.message ?: "unknown error") }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Report harmful AI output") }
                         OutlinedButton(
                             onClick = {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(endpoint)))
@@ -550,6 +574,9 @@ private fun validateProviderInputs(image: File, video: File): String? {
     if (videoShort <= 200 || videoLong >= 2048) {
         return "The provider requires video dimensions above 200 px on the short side and below 2048 px on the long side."
     }
+    if (videoShort <= 0 || videoLong.toFloat() / videoShort.toFloat() > 3f) {
+        return "The provider requires a video aspect ratio between 1:3 and 3:1."
+    }
     return null
 }
 
@@ -571,9 +598,9 @@ private class WanSpaceClient(baseUrl: String) {
     ): File {
         if (!host.startsWith("https://")) throw IOException("Provider URL must use HTTPS")
         onStatus("Uploading character image…")
-        val imagePath = upload(image, "image/jpeg")
+        val imagePath = upload(image, mimeTypeFor(image))
         onStatus("Uploading motion video…")
-        val videoPath = upload(video, "video/mp4")
+        val videoPath = upload(video, mimeTypeFor(video))
         onStatus("Submitting to the provider queue…")
         val payload = JSONObject()
             .put("data", JSONArray()
@@ -618,8 +645,11 @@ private class WanSpaceClient(baseUrl: String) {
             }
         }
         val result = resultJson ?: throw IOException("Queue finished without returning a result")
-        val outputUrl = findVideoUrl(JSONArray(result))
-            ?: throw IOException("Provider response did not contain a downloadable video URL")
+        val parsedResult = try { JSONTokener(result).nextValue() } catch (e: Exception) {
+            throw IOException("Provider returned malformed result JSON", e)
+        }
+        val outputUrl = findVideoUrl(parsedResult)
+            ?: throw IOException("Provider response did not contain a secure downloadable video URL")
         onStatus("Downloading generated MP4…")
         val download = client.newCall(Request.Builder().url(outputUrl).build()).execute()
         if (!download.isSuccessful) {
@@ -627,11 +657,16 @@ private class WanSpaceClient(baseUrl: String) {
             download.close()
             throw IOException("Generated video download failed (HTTP $code)")
         }
-        download.use { res ->
-            val body = res.body ?: throw IOException("Empty video download")
-            if (body.contentLength() > 512L * 1024L * 1024L) throw IOException("Output exceeds the 512 MB safety limit")
-            target.parentFile?.mkdirs()
-            body.byteStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+        try {
+            download.use { res ->
+                val body = res.body ?: throw IOException("Empty video download")
+                if (body.contentLength() > 512L * 1024L * 1024L) throw IOException("Output exceeds the 512 MB safety limit")
+                target.parentFile?.mkdirs()
+                body.byteStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+            }
+        } catch (e: Exception) {
+            target.delete()
+            throw e
         }
         val header = ByteArray(12)
         val count = target.inputStream().use { it.read(header) }
@@ -640,6 +675,17 @@ private class WanSpaceClient(baseUrl: String) {
             throw IOException("Provider download was not a valid MP4 file")
         }
         return target
+    }
+
+    private fun mimeTypeFor(file: File): String = when (file.extension.lowercase(Locale.ROOT)) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "bmp" -> "image/bmp"
+        "mp4" -> "video/mp4"
+        "mov" -> "video/quicktime"
+        "avi" -> "video/x-msvideo"
+        else -> throw IOException("Unsupported media type: " + file.extension)
     }
 
     private fun upload(file: File, mime: String): String {
@@ -661,9 +707,9 @@ private class WanSpaceClient(baseUrl: String) {
         when (value) {
             is JSONObject -> {
                 val directUrl = value.optString("url")
-                if (directUrl.startsWith("https://") || directUrl.startsWith("http://")) return directUrl
+                if (directUrl.startsWith("https://")) return directUrl
                 val path = value.optString("path")
-                if (path.startsWith("https://") || path.startsWith("http://")) return path
+                if (path.startsWith("https://")) return path
                 if (path.startsWith("/") && path.contains("gradio_api/file=")) return host + path
                 if (path.startsWith("/") && path.contains("file=")) return host + "/gradio_api" + path
                 val keys = value.keys()
@@ -673,7 +719,7 @@ private class WanSpaceClient(baseUrl: String) {
                 for (i in 0 until value.length()) findVideoUrl(value.opt(i))?.let { return it }
             }
             is String -> if (
-                (value.startsWith("https://") || value.startsWith("http://")) &&
+                value.startsWith("https://") &&
                 (value.contains(".mp4") || value.contains("download") || value.contains("gradio_api/file"))
             ) return value
         }
