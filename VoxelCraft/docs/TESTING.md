@@ -52,6 +52,12 @@ Workflow run: https://github.com/mayank233233/iv-legacy-shader-engine/actions/ru
 
 ## 0.3.0 verification
 
-CI verification for this change is pending. The test cases above are committed with the implementation; do not treat them as passing until the new workflow run completes.
+CI run [52120596996](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/52120596996) completed successfully on commit `705497fd31434dcb06853adef17e5a787d3f427a`:
+- Windows 2022 / MSVC Win32 configure and Release compile: passed.
+- Windows core test suite: passed.
+- Windows x86 application and source ZIP packaging: passed.
+- Ubuntu 22.04 / GCC headless build: passed.
+- Linux core tests: passed.
+- Headless terrain/meshing smoke test: passed.
 
 Physical Windows 8.1 / Pentium E5200 / GMA 3100 runtime and performance remain unverified.
