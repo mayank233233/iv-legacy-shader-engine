@@ -1,10 +1,11 @@
 # Changelog
 
-## 0.2.1 — section-aware chunk rendering
+## 0.2.1 — section-aware chunk rendering and verified x86 release
 - Added `ChunkMesher` to combine vertical section meshes while sampling loaded neighboring chunks.
 - Added per-chunk mesh caching in the Win32 renderer; edits rebuild only dirty chunks and loaded boundary neighbors.
 - Replaced the greedy mesher's temporary heap-allocated face mask with a fixed-size stack array.
 - Added automated tests for adjacent chunk suppression and vertical section boundaries.
+- Corrected release archive labels to match version 0.2.1.
 - Added chunk-count and total-quad telemetry to the window title.
 
 ## 0.2.0 — native engine rebuild

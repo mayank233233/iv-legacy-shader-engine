@@ -32,15 +32,15 @@ jobs:
           Copy-Item build-voxelcraft/Release/VoxelCraft.exe package/
           Copy-Item VoxelCraft/README.md package/
           Copy-Item VoxelCraft/CHANGELOG.md package/
-          Compress-Archive -Path package/* -DestinationPath VoxelCraft-0.2.0-Windows-x86.zip -Force
-          Compress-Archive -Path VoxelCraft/* -DestinationPath VoxelCraft-0.2.0-Source.zip -Force
+          Compress-Archive -Path package/* -DestinationPath VoxelCraft-0.2.1-Windows-x86.zip -Force
+          Compress-Archive -Path VoxelCraft/* -DestinationPath VoxelCraft-0.2.1-Source.zip -Force
       - name: Upload Windows x86 and source packages
         uses: actions/upload-artifact@v4
         with:
-          name: VoxelCraft-0.2.0-Release-Package
+          name: VoxelCraft-0.2.1-Release-Package
           path: |
-            VoxelCraft-0.2.0-Windows-x86.zip
-            VoxelCraft-0.2.0-Source.zip
+            VoxelCraft-0.2.1-Windows-x86.zip
+            VoxelCraft-0.2.1-Source.zip
           if-no-files-found: error
           retention-days: 30
 

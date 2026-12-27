@@ -31,3 +31,16 @@
 - Actual target-hardware performance: not measured.
 
 CI success is not target-hardware certification.
+
+## Latest CI verification — 2026-12-27
+
+- Windows 2022 / MSVC Win32 configuration and Release compilation: passed.
+- Windows core test suite: passed.
+- Windows x86 application and source ZIP packaging: passed.
+- Linux / GCC headless core build: passed.
+- Linux core tests: passed.
+- Headless world/meshing smoke test: passed.
+- Downloaded executable inspection: PE32, Intel i386.
+- Physical Windows 8.1 / Pentium E5200 / GMA 3100 runtime and performance: not tested.
+
+Workflow run: https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/52108513658
