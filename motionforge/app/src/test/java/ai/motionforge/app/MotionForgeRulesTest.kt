@@ -62,4 +62,11 @@ class MotionForgeRulesTest {
         assertTrue(MotionForgeRules.providerErrorMessage(null, "").contains("without details"))
     }
 
+    @Test
+    fun explainsCommonProviderHttpFailures() {
+        assertTrue(MotionForgeRules.providerErrorMessage(429, "").contains("queue is full"))
+        assertTrue(MotionForgeRules.providerErrorMessage(503, "<html><title>Unavailable</title></html>").contains("restarting"))
+        assertTrue(MotionForgeRules.providerErrorMessage(504, "gateway timeout").contains("timed out"))
+    }
+
 }
