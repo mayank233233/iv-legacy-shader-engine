@@ -155,7 +155,7 @@ bool ChunkStore::load(Chunk& chunk, const std::filesystem::path& path, std::stri
         const ChunkPos position{readI32(bytes, 12), readI32(bytes, 16)};
         const std::uint16_t sections = readU16(bytes, 20);
         const std::uint16_t flags = readU16(bytes, 22);
-        if (version != kVersion || position != chunk.position() ||
+        if (version != kVersion || !(position == chunk.position()) ||
             sections != chunk.sectionCount() || (flags & ~1U) != 0) {
             fail(error, "Chunk file metadata does not match the requested chunk."); return false;
         }
