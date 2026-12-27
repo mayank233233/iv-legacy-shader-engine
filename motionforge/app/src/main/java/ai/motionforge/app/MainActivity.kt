@@ -180,7 +180,7 @@ private fun MotionForgeApp() {
                 if (issue != null) throw IOException(issue)
                 val target = store.newResultFile()
                 val result = withContext(Dispatchers.IO) {
-                    WanSpaceClient(endpoint).generate(image, video, mode, quality, target) { message ->
+                    WanSpaceClient(endpoint, context.applicationContext).generate(image, video, mode, quality, target) { message ->
                         mainHandler.post { status = message }
                     }
                 }
@@ -584,7 +584,7 @@ private fun validateProviderInputs(image: File, video: File): String? {
     return null
 }
 
-private class WanSpaceClient(baseUrl: String) {
+private class WanSpaceClient(baseUrl: String, private val appContext: Context) {
     private val host = baseUrl.trimEnd('/')
     private val client = OkHttpClient.Builder()
         .followSslRedirects(false)
@@ -602,10 +602,20 @@ private class WanSpaceClient(baseUrl: String) {
         onStatus: (String) -> Unit
     ): File {
         if (!host.startsWith("https://")) throw IOException("Provider URL must use HTTPS")
+        val workDir = target.parentFile ?: throw IOException("Generation output folder is unavailable")
+        val videoInfo = MotionForgeVideoEditor.info(video)
+        onStatus("Adapting media dimensions for Wan 2.2…")
+        val preparedImage = MotionForgeMediaNormalizer.normalizeImage(
+            image, File(workDir, "provider-image-" + target.nameWithoutExtension + ".jpg")
+        )
+        val preparedVideo = MotionForgeMediaNormalizer.normalizeVideo(
+            appContext, video, File(workDir, "provider-video-" + target.nameWithoutExtension + ".mp4"),
+            videoInfo.width, videoInfo.height
+        )
         onStatus("Uploading character image…")
-        val imagePath = upload(image, mimeTypeFor(image))
+        val imagePath = upload(preparedImage, "image/jpeg")
         onStatus("Uploading motion video…")
-        val videoPath = upload(video, mimeTypeFor(video))
+        val videoPath = upload(preparedVideo, "video/mp4")
         onStatus("Submitting to the provider queue…")
         val payload = JSONObject()
             .put("data", JSONArray()
