@@ -557,7 +557,7 @@ private fun secondsLabel(ms: Long): String =
 
 private fun validateProviderInputs(image: File, video: File): String? {
     if (!image.isFile || !video.isFile) return "An imported file is missing. Select it again."
-    if (image.length() >= 5L * 1024L * 1024L) return "The provider accepts images smaller than 5 MB."
+    if (image.length() >= 50L * 1024L * 1024L) return "Choose an image smaller than 50 MB; larger images exceed the app's local processing limit."
     if (video.length() >= 200L * 1024L * 1024L) return "The provider accepts videos smaller than 200 MB."
     val imageExt = image.extension.lowercase(Locale.ROOT)
     if (imageExt !in setOf("jpg", "jpeg", "png", "webp", "bmp")) {
