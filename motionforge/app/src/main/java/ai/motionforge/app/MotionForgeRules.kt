@@ -38,42 +38,57 @@ object MotionForgeRules {
     }
     fun providerErrorMessage(statusCode: Int?, responseBody: String?): String {
         val raw = responseBody.orEmpty().trim()
-        if (raw.isBlank()) {
-            return if (statusCode != null) "Provider request failed (HTTP $statusCode). The service returned no explanation."
-            else "The provider reported a generation error without details."
-        }
-
-        var message = raw
-        if (raw.startsWith("<") || raw.contains("<html", ignoreCase = true) || raw.contains("<!doctype", ignoreCase = true)) {
-            val title = Regex("(?is)<title[^>]*>(.*?)</title>").find(raw)?.groupValues?.get(1)
-            val textOnly = raw
-                .replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
-                .replace(Regex("(?s)<[^>]+>"), " ")
-                .replace("&nbsp;", " ")
-                .replace("&amp;", "&")
-                .replace("&quot;", "\"")
-                .replace("&#39;", "'")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-            message = when {
-                !title.isNullOrBlank() -> title.replace(Regex("<[^>]+>"), "").trim()
-                textOnly.isNotBlank() -> textOnly
-                else -> "The provider or its hosting proxy returned an HTML error page."
+        val detail = if (raw.isBlank()) "" else {
+            var message = raw
+            val isHtml = raw.startsWith("<") ||
+                raw.contains("<html", ignoreCase = true) ||
+                raw.contains("<!doctype", ignoreCase = true)
+            if (isHtml) {
+                val title = Regex("(?is)<title[^>]*>(.*?)</title>").find(raw)?.groupValues?.get(1)
+                val textOnly = raw
+                    .replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
+                    .replace(Regex("(?s)<[^>]+>"), " ")
+                    .replace("&nbsp;", " ")
+                    .replace("&amp;", "&")
+                    .replace("&quot;", "\"")
+                    .replace("&#39;", "'")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                message = when {
+                    !title.isNullOrBlank() -> title.replace(Regex("<[^>]+>"), "").trim()
+                    textOnly.isNotBlank() -> textOnly
+                    else -> "The provider host returned an HTML error page."
+                }
+            } else {
+                val jsonMessage = Regex("(?is)\"(?:detail|message|error|description)\"\\s*:\\s*\"(.*?)\"")
+                    .find(raw)?.groupValues?.get(1)
+                if (!jsonMessage.isNullOrBlank()) message = jsonMessage
             }
-            if (message.length > 220) message = message.take(220).trimEnd() + "…"
-            if (message.isBlank()) message = "The provider or its hosting proxy returned an HTML error page."
-        } else {
-            // Prefer a useful JSON error field over exposing a raw response payload.
-            val jsonMessage = Regex("(?is)\"(?:detail|message|error|description)\"\\s*:\\s*\"(.*?)\"")
-                .find(raw)?.groupValues?.get(1)
-            if (!jsonMessage.isNullOrBlank()) message = jsonMessage
-            if (message.length > 220) message = message.take(220).trimEnd() + "…"
+            if (message.length > 180) message = message.take(180).trimEnd() + "…"
+            message
         }
 
-        val prefix = if (statusCode != null) "Provider HTTP $statusCode: " else "Provider: "
-        return prefix + message + if (raw.startsWith("<") || raw.contains("<html", ignoreCase = true)) {
-            " (The service returned a web page instead of the expected API response.)"
-        } else ""
+        val statusHint = when (statusCode) {
+            400 -> "The provider rejected the request. Check that the selected inputs and generation mode are supported."
+            404 -> "The provider endpoint was not found. Its hosted app may have changed or restarted."
+            413 -> "The provider rejected an upload because it was too large."
+            429 -> "The provider is rate-limiting requests or its queue is full. Wait before trying again."
+            500 -> "The provider encountered an internal generation error."
+            502, 503 -> "The provider host is unavailable or restarting. Wait a little and retry."
+            504 -> "The provider timed out while processing the request. A long generation may still have been running."
+            else -> null
+        }
+        val prefix = if (statusCode != null) "Provider HTTP $statusCode" else "Provider error"
+        return buildString {
+            append(prefix)
+            if (!detail.isNullOrBlank()) append(": ").append(detail)
+            if (statusHint != null) append(if (detail.isNullOrBlank()) ": " else " — ").append(statusHint)
+            if (detail.isNullOrBlank() && statusHint == null) append(": The service returned no explanation.")
+            if (statusCode == null && detail.isNullOrBlank()) append(": The provider reported an error without details.")
+            if (raw.startsWith("<") || raw.contains("<html", ignoreCase = true) || raw.contains("<!doctype", ignoreCase = true)) {
+                append(" (HTML response converted to text.)")
+            }
+        }
     }
 
 }
