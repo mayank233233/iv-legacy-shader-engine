@@ -1,5 +1,26 @@
 package ai.motionforge.app
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.effect.Effects
+import androidx.media3.effect.Presentation
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -87,5 +108,151 @@ object MotionForgeVideoEditor {
             extractor.release()
             if (!output.exists() || output.length() < 1024L) output.delete()
         }
+    }
+}
+
+
+/**
+ * Adapts unusual source dimensions to the provider's documented media envelope.
+ * Originals are never overwritten. Normal-size inputs are passed through unchanged.
+ */
+object MotionForgeMediaNormalizer {
+    private const val MAX_EDGE = 1920
+    private const val MIN_EDGE = 256
+    private const val MAX_ASPECT = 3f
+
+    fun targetSize(sourceWidth: Int, sourceHeight: Int): Pair<Int, Int> {
+        require(sourceWidth > 0 && sourceHeight > 0) { "Media dimensions must be positive" }
+        val sourceRatio = sourceWidth.toDouble() / sourceHeight.toDouble()
+        val ratio = sourceRatio.coerceIn(1.0 / MAX_ASPECT, MAX_ASPECT)
+        val scale = minOf(
+            MAX_EDGE.toDouble() / sourceWidth,
+            MAX_EDGE.toDouble() / sourceHeight,
+            if (minOf(sourceWidth, sourceHeight) < MIN_EDGE) {
+                MIN_EDGE.toDouble() / minOf(sourceWidth, sourceHeight)
+            } else 1.0
+        )
+        var width = (sourceWidth * scale).toInt().coerceAtLeast(2)
+        var height = (sourceHeight * scale).toInt().coerceAtLeast(2)
+        if (sourceRatio > MAX_ASPECT) {
+            width = MAX_EDGE
+            height = (MAX_EDGE / MAX_ASPECT).toInt()
+        } else if (sourceRatio < 1.0 / MAX_ASPECT) {
+            height = MAX_EDGE
+            width = (MAX_EDGE / MAX_ASPECT).toInt()
+        }
+        if (minOf(width, height) < MIN_EDGE) {
+            if (width <= height) width = MIN_EDGE else height = MIN_EDGE
+        }
+        width = (width / 2) * 2
+        height = (height / 2) * 2
+        return width.coerceAtLeast(2) to height.coerceAtLeast(2)
+    }
+
+    fun needsNormalization(width: Int, height: Int): Boolean {
+        if (width <= 0 || height <= 0) return true
+        val short = minOf(width, height)
+        val long = maxOf(width, height)
+        return short < MIN_EDGE || long > MAX_EDGE ||
+            long.toDouble() / short.toDouble() > MAX_ASPECT
+    }
+
+    @Throws(IOException::class)
+    fun normalizeImage(input: File, output: File): File {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(input.absolutePath, bounds)
+        val sourceWidth = bounds.outWidth
+        val sourceHeight = bounds.outHeight
+        if (sourceWidth <= 0 || sourceHeight <= 0) throw IOException("Cannot read image dimensions")
+        if (!needsNormalization(sourceWidth, sourceHeight) && input.length() < 5L * 1024L * 1024L) return input
+
+        val sample = BitmapFactory.Options()
+        var sampleSize = 1
+        while (sourceWidth / (sampleSize * 2) >= 2048 || sourceHeight / (sampleSize * 2) >= 2048) {
+            sampleSize *= 2
+        }
+        sample.inSampleSize = sampleSize
+        val decoded = BitmapFactory.decodeFile(input.absolutePath, sample)
+            ?: throw IOException("Could not decode the selected image")
+        val (targetWidth, targetHeight) = targetSize(sourceWidth, sourceHeight)
+        val canvasBitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(canvasBitmap)
+            canvas.drawColor(Color.BLACK)
+            val scale = minOf(targetWidth.toFloat() / decoded.width, targetHeight.toFloat() / decoded.height)
+            val drawWidth = decoded.width * scale
+            val drawHeight = decoded.height * scale
+            val left = (targetWidth - drawWidth) / 2f
+            val top = (targetHeight - drawHeight) / 2f
+            canvas.drawBitmap(
+                decoded, null,
+                android.graphics.RectF(left, top, left + drawWidth, top + drawHeight),
+                Paint(Paint.FILTER_BITMAP_FLAG)
+            )
+            output.parentFile?.mkdirs()
+            output.outputStream().use { stream ->
+                if (!canvasBitmap.compress(Bitmap.CompressFormat.JPEG, 94, stream)) {
+                    throw IOException("Could not encode normalized image")
+                }
+            }
+        } finally {
+            decoded.recycle()
+            canvasBitmap.recycle()
+        }
+        if (!output.isFile || output.length() == 0L) throw IOException("Image normalization failed")
+        return output
+    }
+
+    @Throws(IOException::class)
+    fun normalizeVideo(context: Context, input: File, output: File, width: Int, height: Int): File {
+        val (targetWidth, targetHeight) = targetSize(width, height)
+        if (!needsNormalization(width, height)) return input
+        output.parentFile?.mkdirs()
+        val latch = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>(null)
+        val transformerRef = AtomicReference<Transformer?>(null)
+        val start = Runnable {
+            try {
+                val effect = Presentation.createForWidthAndHeight(
+                    targetWidth, targetHeight, Presentation.LAYOUT_SCALE_TO_FIT
+                )
+                val edited = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(input)))
+                    .setEffects(Effects(emptyList(), listOf(effect)))
+                    .build()
+                val listener = object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, result: ExportResult) {
+                        latch.countDown()
+                    }
+                    override fun onError(composition: Composition, result: ExportResult, exception: ExportException) {
+                        failure.set(exception)
+                        latch.countDown()
+                    }
+                }
+                val transformer = Transformer.Builder(context)
+                    .setVideoMimeType(MimeTypes.VIDEO_H264)
+                    .addListener(listener)
+                    .build()
+                transformerRef.set(transformer)
+                transformer.start(edited, output.absolutePath)
+            } catch (error: Throwable) {
+                failure.set(error)
+                latch.countDown()
+            }
+        }
+        Handler(Looper.getMainLooper()).post(start)
+        if (!latch.await(10, TimeUnit.MINUTES)) {
+            Handler(Looper.getMainLooper()).post { transformerRef.get()?.cancel() }
+            output.delete()
+            throw IOException("Video dimension conversion timed out")
+        }
+        failure.get()?.let {
+            output.delete()
+            throw IOException("Could not convert video to provider-compatible dimensions: " + (it.message ?: it.javaClass.simpleName), it)
+        }
+        if (!output.isFile || output.length() < 1024L) {
+            output.delete()
+            throw IOException("Video conversion did not produce a valid MP4")
+        }
+        return output
     }
 }
