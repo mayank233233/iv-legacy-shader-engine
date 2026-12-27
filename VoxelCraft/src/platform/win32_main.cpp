@@ -12,6 +12,8 @@
 #include "voxelcraft/png_loader_win32.hpp"
 #include "voxelcraft/player.hpp"
 #include "voxelcraft/world.hpp"
+#include "voxelcraft/lighting.hpp"
+#include "voxelcraft/inventory.hpp"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -37,6 +39,8 @@ int gMouseX=0,gMouseY=0;
 PlayerState gPlayer;
 std::map<ChunkPos, Mesh> gMeshes;
 ChunkManager gWorld(81,4);
+LightingEngine gLighting;
+Inventory gInventory;
 ChunkStreamer gStreamer(2, std::filesystem::path("worlds") / "default" / "chunks");
 constexpr std::uint32_t kWorldSeed = 0xC0FFEEU;
 ChunkStreamUpdate gStreamStatus{};
@@ -135,6 +139,7 @@ void initializeWorld() {
     gPlayer.x=8.5f;
     gPlayer.z=8.5f;
     gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(8,8,kWorldSeed))+1.05f;
+    gInventory.seedSandboxKit();
     gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1);
     rebuildDirtyMeshes();
 }
@@ -162,19 +167,19 @@ bool supportsOpenGL14() {
 }
 void interactWithBlock(bool place) {
     const float yaw=gYaw*kPi/180.0f,pitch=gPitch*kPi/180.0f;
-    const float cp=std::cos(pitch);
-    const float dx=-std::sin(yaw)*cp,dy=std::sin(pitch),dz=-std::cos(yaw)*cp;
-    const RaycastHit hit=PlayerPhysics::raycast(gWorld,gPlayer.x,gPlayer.y+1.62f,gPlayer.z,
-                                                 dx,dy,dz,6.0f);
-    if(!hit.hit) return;
-    if(!place) {
-        if(gWorld.setBlock(hit.x,hit.y,hit.z,kAir)) rebuildDirtyMeshes();
+    const float cp=std::cos(pitch),dx=-std::sin(yaw)*cp,dy=std::sin(pitch),dz=-std::cos(yaw)*cp;
+    const RaycastHit hit=PlayerPhysics::raycast(gWorld,gPlayer.x,gPlayer.y+1.62f,gPlayer.z,dx,dy,dz,6.0f);
+    if(!hit.hit)return;
+    if(!place){
+        if(gWorld.setBlock(hit.x,hit.y,hit.z,kAir)){gInventory.add(hit.block,1);rebuildDirtyMeshes();}
         return;
     }
+    const InventorySlot& selected=gInventory.selected();if(selected.empty())return;
     const int x=hit.previousX,y=hit.previousY,z=hit.previousZ;
-    if(gWorld.getBlock(x,y,z)!=kAir) return;
-    if(gWorld.setBlock(x,y,z,kStone)) {
-        if(PlayerPhysics::intersectsSolid(gPlayer,gWorld)) gWorld.setBlock(x,y,z,kAir);
+    if(gWorld.getBlock(x,y,z)!=kAir)return;
+    if(gWorld.setBlock(x,y,z,selected.block)){
+        if(PlayerPhysics::intersectsSolid(gPlayer,gWorld))gWorld.setBlock(x,y,z,kAir);
+        else gInventory.consumeSelected();
         rebuildDirtyMeshes();
     }
 }
@@ -194,13 +199,39 @@ void updatePlayer(float dt) {
     if(jump) gJumpPending=false;
 }
 void setTitle(double fps,SIZE_T memoryBytes) {
+    const InventorySlot& hand=gInventory.selected();
     std::ostringstream s;
-    s<<"VoxelCraft 0.3.1 | FPS "<<static_cast<int>(fps)<<" | TX "<<(gPackTexturesLoaded?"PACK":"FALLBACK")<<" | RD "<<gStreamer.renderDistance()
-     <<" | Chunks "<<gWorld.loadedChunkCount()<<" | Pending "<<gStreamStatus.pending
-     <<" | Save "<<(gStreamStatus.persistenceFailed?"ERROR":"OK")
-     <<" | Quads "<<totalMeshQuads()
-     <<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
+    s<<"VoxelCraft 0.4.0 | FPS "<<static_cast<int>(fps)
+     <<" | Light "<<(gLighting.busy()?"BUILD":"READY")
+     <<" | TX "<<(gPackTexturesLoaded?"PACK":"FALLBACK")
+     <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
+     <<" | Pending "<<gStreamStatus.pending<<" | Save "<<(gStreamStatus.persistenceFailed?"ERROR":"OK")
+     <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<BlockRegistry::defaults().get(hand.block).name<<" x"<<hand.count
+     <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
     const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
+}
+void renderHotbar(int width,int height) {
+    const float cell=36.0f,gap=4.0f,total=kHotbarSlots*cell+(kHotbarSlots-1)*gap;
+    const float left=(static_cast<float>(width)-total)*0.5f,top=static_cast<float>(height)-50.0f;
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0.0,width,height,0.0,-1.0,1.0);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);glDisable(GL_TEXTURE_2D);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    for(std::size_t i=0;i<kHotbarSlots;++i){
+        const float x=left+static_cast<float>(i)*(cell+gap);
+        glColor4ub(20,22,26,210);glBegin(GL_QUADS);
+        glVertex2f(x,top);glVertex2f(x+cell,top);glVertex2f(x+cell,top+cell);glVertex2f(x,top+cell);glEnd();
+        if(i==gInventory.selectedSlot())glColor4ub(255,232,120,255);else glColor4ub(130,140,150,230);
+        glLineWidth(i==gInventory.selectedSlot()?3.0f:1.0f);glBegin(GL_LINE_LOOP);
+        glVertex2f(x+1,top+1);glVertex2f(x+cell-1,top+1);glVertex2f(x+cell-1,top+cell-1);glVertex2f(x+1,top+cell-1);glEnd();
+        const InventorySlot& slot=gInventory.slot(i);
+        if(!slot.empty()){
+            const auto& c=BlockRegistry::defaults().get(slot.block).color;glColor4ub(c[0],c[1],c[2],255);
+            glBegin(GL_QUADS);glVertex2f(x+9,top+8);glVertex2f(x+cell-9,top+8);
+            glVertex2f(x+cell-9,top+cell-8);glVertex2f(x+9,top+cell-8);glEnd();
+        }
+    }
+    glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);
+    glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
 void renderFrame(int width,int height) {
     if(height<1)height=1;
@@ -255,6 +286,7 @@ void renderFrame(int width,int height) {
     glVertex2f(0.0f,-0.020f);glVertex2f(0.0f,0.020f);
     glEnd();glEnable(GL_DEPTH_TEST);
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+    renderHotbar(width,height);
     SwapBuffers(gDevice);
 }
 LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam) {
@@ -262,6 +294,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
     case WM_KEYDOWN:
         if(wParam<256)gKeys[wParam]=true;
         if(wParam==VK_SPACE)gJumpPending=true;
+        if(wParam>='1'&&wParam<='9')gInventory.selectHotbar(static_cast<std::size_t>(wParam-'1'));
         if(wParam==VK_OEM_4)gStreamer.setRenderDistance(gStreamer.renderDistance()-1); // [
         if(wParam==VK_OEM_6)gStreamer.setRenderDistance(gStreamer.renderDistance()+1); // ]
         if(wParam==VK_ESCAPE)DestroyWindow(window);
@@ -281,6 +314,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
     }
     case WM_LBUTTONDOWN:SetFocus(window);interactWithBlock(false);return 0;
     case WM_RBUTTONDOWN:SetFocus(window);interactWithBlock(true);return 0;
+    case WM_MOUSEWHEEL:gInventory.cycleHotbar(GET_WHEEL_DELTA_WPARAM(wParam)>0?-1:1);return 0;
     case WM_KILLFOCUS:
         for(bool& key:gKeys)key=false;
         gMouseKnown=false;return 0;
@@ -295,7 +329,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
     wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=kWindowClass;
     if(!RegisterClassA(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 1;
     RECT rect{0,0,960,540};AdjustWindowRect(&rect,WS_OVERLAPPEDWINDOW,FALSE);
-    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.3.1",WS_OVERLAPPEDWINDOW,
+    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.4.0",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,rect.right-rect.left,rect.bottom-rect.top,
         nullptr,nullptr,instance,nullptr);
     if(!gWindow||!createContext(gWindow)){
@@ -319,6 +353,8 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         const float dt=static_cast<float>(static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart));
         last=now;updatePlayer(dt);
         gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1,1);
+        gLighting.step(gWorld,8192);
+        if(gLighting.takeCompleted())gWorld.markAllDirty();
         rebuildDirtyMeshes();
         RECT client{};GetClientRect(gWindow,&client);renderFrame(client.right-client.left,client.bottom-client.top);
         ++frames;

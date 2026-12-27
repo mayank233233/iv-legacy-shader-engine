@@ -1,43 +1,24 @@
 #include "voxelcraft/chunk_mesher.hpp"
+#include <algorithm>
 #include <cstdint>
 #include <limits>
-
 namespace voxelcraft {
-
-Mesh ChunkMesher::build(const ChunkManager& world, ChunkPos position,
-                        const TextureUvSampler& uvSampler) {
-    Mesh combined;
-    const Chunk* chunk = world.findChunk(position);
-    if (!chunk) return combined;
-
-    const std::int64_t originX = static_cast<std::int64_t>(position.x) * kChunkWidth;
-    const std::int64_t originZ = static_cast<std::int64_t>(position.z) * kChunkWidth;
-
-    for (std::size_t sectionIndex = 0; sectionIndex < chunk->sectionCount(); ++sectionIndex) {
-        const int baseY = static_cast<int>(sectionIndex) * kSectionHeight;
-        const BlockSampler sample = [&world, originX, originZ, baseY](int x, int y, int z) -> BlockId {
-            const std::int64_t worldX = originX + x;
-            const std::int64_t worldZ = originZ + z;
-            const int worldY = baseY + y;
-            if (worldX < std::numeric_limits<std::int32_t>::min() ||
-                worldX > std::numeric_limits<std::int32_t>::max() ||
-                worldZ < std::numeric_limits<std::int32_t>::min() ||
-                worldZ > std::numeric_limits<std::int32_t>::max()) {
-                return kAir;
-            }
-            return world.getBlock(static_cast<std::int32_t>(worldX), worldY,
-                                  static_cast<std::int32_t>(worldZ));
-        };
-
-        Mesh sectionMesh = GreedyMesher::build(sample, BlockRegistry::defaults(), uvSampler);
-        for (MeshVertex& vertex : sectionMesh.vertices) {
-            vertex.y += static_cast<float>(baseY);
-        }
-        combined.quadCount += sectionMesh.quadCount;
-        combined.vertices.insert(combined.vertices.end(),
-                                  sectionMesh.vertices.begin(), sectionMesh.vertices.end());
-    }
-    return combined;
+Mesh ChunkMesher::build(const ChunkManager& world,ChunkPos position,const TextureUvSampler& uvSampler){
+ Mesh result;const Chunk* c=world.findChunk(position);if(!c)return result;
+ const std::int64_t ox=static_cast<std::int64_t>(position.x)*16,oz=static_cast<std::int64_t>(position.z)*16;
+ for(std::size_t si=0;si<c->sectionCount();++si){const int by=static_cast<int>(si)*16;
+  const BlockSampler block=[&world,ox,oz,by](int x,int y,int z)->BlockId{
+   const auto wx=ox+x,wz=oz+z;if(wx<std::numeric_limits<std::int32_t>::min()||wx>std::numeric_limits<std::int32_t>::max()||wz<std::numeric_limits<std::int32_t>::min()||wz>std::numeric_limits<std::int32_t>::max())return kAir;
+   return world.getBlock(static_cast<std::int32_t>(wx),by+y,static_cast<std::int32_t>(wz));
+  };
+  const LightSampler light=[&world,ox,oz,by](int x,int y,int z)->std::uint8_t{
+   const auto wx=ox+x,wz=oz+z;if(wx<std::numeric_limits<std::int32_t>::min()||wx>std::numeric_limits<std::int32_t>::max()||wz<std::numeric_limits<std::int32_t>::min()||wz>std::numeric_limits<std::int32_t>::max())return 0;
+   const auto ix=static_cast<std::int32_t>(wx),iz=static_cast<std::int32_t>(wz);return std::max(world.getSkyLight(ix,by+y,iz),world.getBlockLight(ix,by+y,iz));
+  };
+  Mesh part=GreedyMesher::build(block,BlockRegistry::defaults(),uvSampler,light);
+  for(auto& v:part.vertices)v.y+=static_cast<float>(by);
+  result.quadCount+=part.quadCount;result.vertices.insert(result.vertices.end(),part.vertices.begin(),part.vertices.end());
+ }
+ return result;
 }
-
 } // namespace voxelcraft

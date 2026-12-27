@@ -25,10 +25,15 @@
 - [x] Optional import path for the version-matched CurseForge pack.
 - [ ] Animated block textures, texture metadata and resource reload UI.
 - [ ] Separate opaque, cutout and translucent mesh queues.
-- [ ] Incremental CPU sky/block light propagation.
+- [x] Budgeted sky-light and emitted block-light propagation across loaded chunk boundaries.
+- [x] Lighting invalidation and stale-light clearing after edits and chunk topology changes.
+- [x] Apply propagated light levels to greedy-meshed face colors.
 
 ## 0.4 — sandbox gameplay
-- [ ] Inventory, items and crafting.
+- [x] 36-slot block inventory data model and stack handling.
+- [x] Nine-slot hotbar with number-key and mouse-wheel selection.
+- [x] Mining adds blocks to inventory; placement consumes selected stacks.
+- [ ] Inventory-screen management and crafting.
 - [ ] Survival and creative mode.
 - [ ] Entities and basic AI.
 - [ ] Fluids, block updates and weather foundations.

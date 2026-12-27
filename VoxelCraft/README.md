@@ -1,4 +1,4 @@
-# VoxelCraft 0.3.2 — persisted streaming and texture-pack support
+# VoxelCraft 0.4.0 — incremental lighting and block inventory
 
 VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It is not a Minecraft mod, launcher, embedded client, or a reimplementation based on copied Minecraft source.
 
@@ -7,7 +7,7 @@ VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It
 - Native Windows x86 / Win32 target.
 - Win32 window and WGL context with a fixed-function OpenGL 1.4 minimum runtime check; no shaders, VBOs, VAOs, FBOs or Vulkan.
 - Compact 16×16 horizontal chunks composed of 16³ sections with 16-bit block IDs.
-- Packed 4-bit sky-light and block-light storage foundations.
+- Packed 4-bit sky-light and block-light arrays with a budgeted relight engine.
 - Bounded chunk manager, negative-coordinate mapping, neighbor dirty tracking and safe eviction of unedited generated chunks.
 - Deterministic seeded terrain height generation with smooth multi-scale value noise.
 - Per-chunk binary persistence with CRC validation, atomic replacement and transactional loading.
@@ -15,16 +15,17 @@ VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It
 - CPU texture atlas with UV mapping and a built-in Windows Imaging Component PNG loader.
 - Optional 26.4.1 CurseForge texture import; six current block textures are loaded when found.
 - Incremental chunk streaming, nearest-first generation budget and configurable render distance (1–4 chunks).
-- CPU greedy mesher with per-face texture IDs and neighbor-aware transparent-block boundaries.
+- CPU greedy mesher with per-face texture IDs, propagated-light shading and neighbor-aware transparent-block boundaries.
 - Section-aware chunk mesher that samples loaded neighbor chunks and adjacent vertical sections.
 - Per-chunk mesh cache; block edits rebuild only dirty chunks, including loaded edge-neighbors.
+- 36-slot block inventory, nine-slot hotbar, block pickup and stack-consuming placement.
 - Player AABB collision, gravity, jumping and voxel DDA block raycasting.
 - Live prototype controls connected to the player core: WASD movement, mouse look, Space jump, left-click break, right-click place.
 - Versioned binary world saves with CRC32 validation, size limits and atomic replacement.
 - FPS, process working-set, loaded mesh count and total mesh-quad telemetry in the Windows title bar.
 - Automated core tests, Windows x86 and Linux headless CI jobs.
 
-This is an early engine prototype, not complete Minecraft gameplay. The visual application now streams original deterministic terrain around the player and culls meshes outside the selected square render distance. Generated chunks outside the active area can be evicted; chunks containing player edits are deliberately pinned in memory so they cannot silently disappear. Edited chunks are saved to `worlds/default/chunks` and may be evicted after a successful save. A save failure keeps the edited chunk resident and reports an error rather than discarding it. Placeholder block colors remain the fallback when optional PNG files are absent. The CurseForge pack is not bundled; see `docs/CURSEFORGE_TEXTURE_PACK.md` for the licensed import procedure. Full lighting propagation, inventory, entities and multiplayer are still unimplemented. The world-save and physics modules are tested; the application does not yet expose save/load menus.
+This is an early engine prototype, not complete Minecraft gameplay. The visual application now streams original deterministic terrain around the player and culls meshes outside the selected square render distance. Generated chunks outside the active area can be evicted; chunks containing player edits are deliberately pinned in memory so they cannot silently disappear. Edited chunks are saved to `worlds/default/chunks` and may be evicted after a successful save. A save failure keeps the edited chunk resident and reports an error rather than discarding it. Placeholder block colors remain the fallback when optional PNG files are absent. The CurseForge pack is not bundled; see `docs/CURSEFORGE_TEXTURE_PACK.md` for the licensed import procedure. Full inventory-screen management, crafting, survival progression, entities and multiplayer are still unimplemented. Lighting is recomputed in bounded batches after world changes; this is not yet an optimized per-edit removal/addition solver. The world-save and physics modules are tested; the application does not yet expose save/load menus.
 
 ## Build on Windows
 
@@ -49,8 +50,9 @@ The resulting application is build/Release/VoxelCraft.exe.
 - Mouse: look around.
 - Space: jump.
 - `[` / `]`: decrease / increase render distance (1–4 chunks).
-- Left mouse: break the targeted block (6-block reach).
-- Right mouse: place a stone block against the targeted face.
+- Number keys 1–9 / mouse wheel: select the hotbar slot.
+- Left mouse: break the targeted block and collect it (6-block reach).
+- Right mouse: place the selected block and consume one item.
 - Escape: quit.
 
 ## Hardware target

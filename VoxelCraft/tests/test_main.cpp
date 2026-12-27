@@ -8,6 +8,8 @@
 #include "voxelcraft/world.hpp"
 #include "voxelcraft/world_store.hpp"
 #include "voxelcraft/texture_atlas.hpp"
+#include "voxelcraft/lighting.hpp"
+#include "voxelcraft/inventory.hpp"
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -255,6 +257,37 @@ void testStreamingPersistsEditsAcrossEviction(){
     CHECK(!world.findChunk({0,0})->persistenceDirty());
     std::filesystem::remove_all(root,ignored);
 }
+
+void settleLighting(voxelcraft::ChunkManager& world,voxelcraft::LightingEngine& lighting){
+ for(int i=0;i<20000;++i){lighting.step(world,8192);if(!lighting.busy())return;}CHECK(false);
+}
+void testIncrementalLightingAndEditInvalidation(){
+ using namespace voxelcraft;ChunkManager world(4,2);CHECK(world.createChunk({0,0})!=nullptr);
+ CHECK(world.setBlock(0,31,0,kStone));LightingEngine lighting;CHECK(lighting.step(world,1)<=1);CHECK(lighting.busy());
+ settleLighting(world,lighting);CHECK(lighting.takeCompleted());
+ CHECK(world.getSkyLight(1,31,1)==15);CHECK(world.getSkyLight(0,31,0)==0);CHECK(world.getSkyLight(0,30,0)<15);
+ CHECK(world.setBlock(0,31,0,kAir));settleLighting(world,lighting);
+ CHECK(world.getSkyLight(0,30,0)==15);CHECK(world.getSkyLight(0,31,0)==15);
+ CHECK(world.setBlock(8,8,8,kGlowstone));settleLighting(world,lighting);
+ CHECK(world.getBlockLight(8,8,8)==15);CHECK(world.getBlockLight(9,8,8)==14);
+ CHECK(world.setBlock(8,8,8,kAir));settleLighting(world,lighting);
+ CHECK(world.getBlockLight(8,8,8)==0);CHECK(world.getBlockLight(9,8,8)==0);
+}
+void testLightingAcrossChunkBoundary(){
+ using namespace voxelcraft;ChunkManager world(4,2);CHECK(world.createChunk({0,0})!=nullptr);CHECK(world.createChunk({1,0})!=nullptr);
+ CHECK(world.setBlock(15,8,8,kGlowstone));LightingEngine lighting;settleLighting(world,lighting);
+ CHECK(world.getBlockLight(15,8,8)==15);CHECK(world.getBlockLight(16,8,8)==14);CHECK(world.getBlockLight(17,8,8)==13);
+ CHECK(world.setBlock(15,8,8,kAir));settleLighting(world,lighting);CHECK(world.getBlockLight(16,8,8)==0);
+}
+void testInventoryAndHotbar(){
+ using namespace voxelcraft;Inventory inv;inv.seedSandboxKit();
+ CHECK(inv.selected().block==kStone&&inv.selected().count==64);CHECK(inv.consumeSelected());CHECK(inv.selected().count==63);
+ CHECK(inv.add(kStone,1));CHECK(inv.selected().count==64);CHECK(inv.selectHotbar(2));
+ CHECK(inv.selected().block==kGrass&&inv.selected().count==64);CHECK(inv.add(kGlass,65));
+ CHECK(inv.slot(5).block==kGlass&&inv.slot(5).count==64);CHECK(inv.slot(6).block==kGlass&&inv.slot(6).count==1);
+ CHECK(!inv.selectHotbar(9));inv.cycleHotbar(1);CHECK(inv.selectedSlot()==3);
+}
+
 void testTextureAtlasPackingAndUvMapping(){
     using namespace voxelcraft;
     RgbaImage red;red.width=red.height=16;red.pixels.resize(16U*16U*4U);
@@ -319,7 +352,7 @@ int main(){
     testNibbleStorage();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }

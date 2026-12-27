@@ -41,3 +41,14 @@
 - Verified MSVC Win32 Release compilation and core tests in GitHub Actions.
 - Verified the packaged PE executable uses the I386 machine type.
 - Physical Windows 8.1 / GMA 3100 verification remains outstanding.
+
+
+## 0.4.0 — incremental lighting and block inventory
+
+- Added a bounded multi-phase relight pipeline: clear stale arrays, seed vertical skylight, seed emitting blocks, find skylight frontiers, and propagate across resident chunk boundaries.
+- World revisions invalidate lighting after edits and chunk loads/unloads. Completed passes rebuild meshes.
+- Greedy-meshed faces now use sky/block light for vertex-color shading while retaining fixed-function OpenGL.
+- Added a 36-slot stack-based block inventory and nine-slot hotbar.
+- Added number-key and mouse-wheel selection, block pickup on mining, stack-consuming placement, and a visible hotbar.
+- Added regression tests for bounded execution, light occlusion/removal, glowstone propagation/removal, cross-chunk propagation and inventory stacks.
+- Full inventory UI, crafting, survival progression, entities and multiplayer remain incomplete.
