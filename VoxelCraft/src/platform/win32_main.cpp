@@ -1,0 +1,232 @@
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <windowsx.h>
+#include <gl/GL.h>
+#include <psapi.h>
+#include "voxelcraft/greedy_mesher.hpp"
+#include "voxelcraft/chunk_mesher.hpp"
+#include "voxelcraft/player.hpp"
+#include "voxelcraft/world.hpp"
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <utility>
+#include <cstdlib>
+#include <sstream>
+#include <string>
+
+namespace {
+using namespace voxelcraft;
+constexpr char kWindowClass[]="VoxelCraftLegacyGLWindow";
+constexpr float kPi=3.14159265358979323846f;
+HDC gDevice=nullptr; HGLRC gContext=nullptr; HWND gWindow=nullptr;
+float gYaw=0.0f,gPitch=0.0f;
+bool gKeys[256]{};
+bool gJumpPending=false,gMouseKnown=false;
+int gMouseX=0,gMouseY=0;
+PlayerState gPlayer;
+std::map<ChunkPos, Mesh> gMeshes;
+ChunkManager gWorld(16,4);
+
+void rebuildDirtyMeshes() {
+    const std::vector<ChunkPos> dirty = gWorld.takeDirtyChunks();
+    for (const ChunkPos& position : dirty) {
+        if (!gWorld.findChunk(position)) {
+            gMeshes.erase(position);
+            continue;
+        }
+        Mesh mesh = ChunkMesher::build(gWorld, position);
+        if (mesh.quadCount == 0) gMeshes.erase(position);
+        else gMeshes[position] = std::move(mesh);
+    }
+}
+
+std::size_t totalMeshQuads() {
+    std::size_t total = 0;
+    for (const auto& entry : gMeshes) total += entry.second.quadCount;
+    return total;
+}
+void buildDemoWorld() {
+    gWorld.createChunk({0,0});
+    for(int z=0;z<16;++z) for(int x=0;x<16;++x) {
+        const unsigned h=static_cast<unsigned>(x*1664525U+z*1013904223U);
+        const int height=3+static_cast<int>((h>>27U)&3U);
+        for(int y=0;y<height;++y) {
+            const BlockId id=y==height-1?kGrass:(y<2?kStone:kDirt);
+            gWorld.setBlock(x,y,z,id);
+        }
+    }
+    gPlayer.x=8.0f;gPlayer.y=12.0f;gPlayer.z=8.0f;
+    rebuildDirtyMeshes();
+}
+bool createContext(HWND window) {
+    gDevice=GetDC(window); if(!gDevice) return false;
+    PIXELFORMATDESCRIPTOR pfd{};
+    pfd.nSize=sizeof(pfd);pfd.nVersion=1;
+    pfd.dwFlags=PFD_DRAW_TO_WINDOW|PFD_SUPPORT_OPENGL|PFD_DOUBLEBUFFER;
+    pfd.iPixelType=PFD_TYPE_RGBA;pfd.cColorBits=24;pfd.cDepthBits=16;pfd.iLayerType=PFD_MAIN_PLANE;
+    const int format=ChoosePixelFormat(gDevice,&pfd);
+    if(!format||!SetPixelFormat(gDevice,format,&pfd)) return false;
+    gContext=wglCreateContext(gDevice);
+    return gContext&&wglMakeCurrent(gDevice,gContext);
+}
+bool supportsOpenGL14() {
+    const char* version=reinterpret_cast<const char*>(glGetString(GL_VERSION));
+    if(!version) return false;
+    char* endMajor=nullptr;
+    const long major=std::strtol(version,&endMajor,10);
+    if(endMajor==version||*endMajor!='.') return false;
+    char* endMinor=nullptr;
+    const long minor=std::strtol(endMajor+1,&endMinor,10);
+    if(endMinor==endMajor+1||major<0||minor<0) return false;
+    return major>1||(major==1&&minor>=4);
+}
+void interactWithBlock(bool place) {
+    const float yaw=gYaw*kPi/180.0f,pitch=gPitch*kPi/180.0f;
+    const float cp=std::cos(pitch);
+    const float dx=-std::sin(yaw)*cp,dy=std::sin(pitch),dz=-std::cos(yaw)*cp;
+    const RaycastHit hit=PlayerPhysics::raycast(gWorld,gPlayer.x,gPlayer.y+1.62f,gPlayer.z,
+                                                 dx,dy,dz,6.0f);
+    if(!hit.hit) return;
+    if(!place) {
+        if(gWorld.setBlock(hit.x,hit.y,hit.z,kAir)) rebuildDirtyMeshes();
+        return;
+    }
+    const int x=hit.previousX,y=hit.previousY,z=hit.previousZ;
+    if(gWorld.getBlock(x,y,z)!=kAir) return;
+    if(gWorld.setBlock(x,y,z,kStone)) {
+        if(PlayerPhysics::intersectsSolid(gPlayer,gWorld)) gWorld.setBlock(x,y,z,kAir);
+        rebuildDirtyMeshes();
+    }
+}
+void updatePlayer(float dt) {
+    float forward=(gKeys['W']?1.0f:0.0f)-(gKeys['S']?1.0f:0.0f);
+    float strafe=(gKeys['D']?1.0f:0.0f)-(gKeys['A']?1.0f:0.0f);
+    const float magnitude=std::sqrt(forward*forward+strafe*strafe);
+    if(magnitude>1.0f){forward/=magnitude;strafe/=magnitude;}
+    const float yaw=gYaw*kPi/180.0f;
+    const float forwardX=-std::sin(yaw),forwardZ=-std::cos(yaw);
+    const float rightX=std::cos(yaw),rightZ=-std::sin(yaw);
+    constexpr float speed=4.5f;
+    gPlayer.velocityX=(forwardX*forward+rightX*strafe)*speed;
+    gPlayer.velocityZ=(forwardZ*forward+rightZ*strafe)*speed;
+    const bool jump=gJumpPending&&gPlayer.onGround;
+    PlayerPhysics::step(gPlayer,gWorld,dt,jump);
+    if(jump) gJumpPending=false;
+}
+void setTitle(double fps,SIZE_T memoryBytes) {
+    std::ostringstream s;
+    s<<"VoxelCraft 0.2.1 | FPS "<<static_cast<int>(fps)<<" | Quads "<<totalMeshQuads()
+     <<" | Chunks "<<gMeshes.size()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
+    const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
+}
+void renderFrame(int width,int height) {
+    if(height<1)height=1;
+    glViewport(0,0,width,height);
+    glClearColor(0.48f,0.68f,0.88f,1.0f);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);
+    glMatrixMode(GL_PROJECTION);glLoadIdentity();
+    const double nearPlane=0.08,farPlane=180.0,top=nearPlane*0.41421356237;
+    const double aspect=static_cast<double>(width)/static_cast<double>(height);
+    glFrustum(-top*aspect,top*aspect,-top,top,nearPlane,farPlane);
+    glMatrixMode(GL_MODELVIEW);glLoadIdentity();
+    glRotatef(-gPitch,1.0f,0.0f,0.0f);glRotatef(-gYaw,0.0f,1.0f,0.0f);
+    glTranslatef(-gPlayer.x,-(gPlayer.y+1.62f),-gPlayer.z);
+    for (const auto& entry : gMeshes) {
+        const Mesh& mesh = entry.second;
+        if (mesh.vertices.empty()) continue;
+        glPushMatrix();
+        glTranslatef(static_cast<float>(static_cast<double>(entry.first.x) * 16.0),
+                     0.0f,
+                     static_cast<float>(static_cast<double>(entry.first.z) * 16.0));
+        glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_COLOR_ARRAY);
+        glVertexPointer(3,GL_FLOAT,sizeof(MeshVertex),&mesh.vertices[0].x);
+        glColorPointer(4,GL_UNSIGNED_BYTE,sizeof(MeshVertex),&mesh.vertices[0].r);
+        glDrawArrays(GL_QUADS,0,static_cast<GLsizei>(mesh.vertices.size()));
+        glDisableClientState(GL_COLOR_ARRAY);glDisableClientState(GL_VERTEX_ARRAY);
+        glPopMatrix();
+    }
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(-1,1,-1,1,-1,1);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);glColor3f(1.0f,1.0f,1.0f);glBegin(GL_LINES);
+    glVertex2f(-0.012f,0.0f);glVertex2f(0.012f,0.0f);
+    glVertex2f(0.0f,-0.020f);glVertex2f(0.0f,0.020f);
+    glEnd();glEnable(GL_DEPTH_TEST);
+    glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+    SwapBuffers(gDevice);
+}
+LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam) {
+    switch(message) {
+    case WM_KEYDOWN:
+        if(wParam<256)gKeys[wParam]=true;
+        if(wParam==VK_SPACE)gJumpPending=true;
+        if(wParam==VK_ESCAPE)DestroyWindow(window);
+        return 0;
+    case WM_KEYUP:
+        if(wParam<256)gKeys[wParam]=false;
+        return 0;
+    case WM_MOUSEMOVE: {
+        const int x=GET_X_LPARAM(lParam),y=GET_Y_LPARAM(lParam);
+        if(gMouseKnown) {
+            const int dx=x-gMouseX,dy=y-gMouseY;
+            gYaw+=static_cast<float>(dx)*0.18f;
+            gPitch=std::max(-89.0f,std::min(89.0f,gPitch-static_cast<float>(dy)*0.18f));
+        }
+        gMouseX=x;gMouseY=y;gMouseKnown=true;
+        return 0;
+    }
+    case WM_LBUTTONDOWN:SetFocus(window);interactWithBlock(false);return 0;
+    case WM_RBUTTONDOWN:SetFocus(window);interactWithBlock(true);return 0;
+    case WM_KILLFOCUS:
+        for(bool& key:gKeys)key=false;
+        gMouseKnown=false;return 0;
+    case WM_CLOSE:DestroyWindow(window);return 0;
+    case WM_DESTROY:PostQuitMessage(0);return 0;
+    default:return DefWindowProcA(window,message,wParam,lParam);
+    }
+}
+}
+int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
+    WNDCLASSA wc{};wc.style=CS_OWNDC;wc.lpfnWndProc=windowProc;wc.hInstance=instance;
+    wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=kWindowClass;
+    if(!RegisterClassA(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 1;
+    RECT rect{0,0,960,540};AdjustWindowRect(&rect,WS_OVERLAPPEDWINDOW,FALSE);
+    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.2",WS_OVERLAPPEDWINDOW,
+        CW_USEDEFAULT,CW_USEDEFAULT,rect.right-rect.left,rect.bottom-rect.top,
+        nullptr,nullptr,instance,nullptr);
+    if(!gWindow||!createContext(gWindow)){
+        MessageBoxA(gWindow,"Could not create a Win32/WGL OpenGL context.","VoxelCraft",MB_ICONERROR);return 2;
+    }
+    if(!supportsOpenGL14()){
+        MessageBoxA(gWindow,"VoxelCraft requires an OpenGL 1.4 compatible driver.","Unsupported OpenGL",MB_ICONERROR);
+        wglMakeCurrent(nullptr,nullptr);wglDeleteContext(gContext);ReleaseDC(gWindow,gDevice);return 3;
+    }
+    buildDemoWorld();ShowWindow(gWindow,showCommand);UpdateWindow(gWindow);
+    LARGE_INTEGER frequency{},last{},now{};QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&last);
+    double frames=0.0;MSG message{};bool running=true;
+    while(running){
+        while(PeekMessageA(&message,nullptr,0,0,PM_REMOVE)){
+            if(message.message==WM_QUIT){running=false;break;}
+            TranslateMessage(&message);DispatchMessageA(&message);
+        }
+        if(!running)break;
+        QueryPerformanceCounter(&now);
+        const float dt=static_cast<float>(static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart));
+        last=now;updatePlayer(dt);
+        RECT client{};GetClientRect(gWindow,&client);renderFrame(client.right-client.left,client.bottom-client.top);
+        ++frames;
+        const double elapsed=static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart);
+        (void)elapsed;
+        static LARGE_INTEGER titleStart=now;
+        const double titleElapsed=static_cast<double>(now.QuadPart-titleStart.QuadPart)/static_cast<double>(frequency.QuadPart);
+        if(titleElapsed>=1.0){
+            PROCESS_MEMORY_COUNTERS counters{};counters.cb=sizeof(counters);
+            const SIZE_T memory=GetProcessMemoryInfo(GetCurrentProcess(),&counters,sizeof(counters))?counters.WorkingSetSize:0;
+            setTitle(frames/titleElapsed,memory);frames=0.0;titleStart=now;
+        }
+    }
+    wglMakeCurrent(nullptr,nullptr);if(gContext)wglDeleteContext(gContext);
+    if(gDevice)ReleaseDC(gWindow,gDevice);
+    return 0;
+}

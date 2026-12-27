@@ -1,0 +1,59 @@
+name: VoxelCraft Win32 x86
+
+on:
+  push:
+    branches:
+      - voxelcraft/rebuild-0.2
+    paths:
+      - "VoxelCraft/**"
+      - ".github/workflows/voxelcraft-win32.yml"
+  pull_request:
+    paths:
+      - "VoxelCraft/**"
+      - ".github/workflows/voxelcraft-win32.yml"
+  workflow_dispatch:
+
+jobs:
+  build-win32:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configure x86 build
+        run: cmake -S VoxelCraft -B build-voxelcraft -A Win32 -DCMAKE_BUILD_TYPE=Release
+      - name: Compile x86 release
+        run: cmake --build build-voxelcraft --config Release --parallel 2
+      - name: Run core tests
+        run: ctest --test-dir build-voxelcraft -C Release --output-on-failure
+      - name: Package Windows x86 application and source
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item build-voxelcraft/Release/VoxelCraft.exe package/
+          Copy-Item VoxelCraft/README.md package/
+          Copy-Item VoxelCraft/CHANGELOG.md package/
+          Compress-Archive -Path package/* -DestinationPath VoxelCraft-0.2.0-Windows-x86.zip -Force
+          Compress-Archive -Path VoxelCraft/* -DestinationPath VoxelCraft-0.2.0-Source.zip -Force
+      - name: Upload Windows x86 and source packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxelCraft-0.2.0-Release-Package
+          path: |
+            VoxelCraft-0.2.0-Windows-x86.zip
+            VoxelCraft-0.2.0-Source.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  headless-core:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configure portable C++ core
+        run: cmake -S VoxelCraft -B build-voxelcraft -DCMAKE_BUILD_TYPE=Release
+      - name: Build headless executable and tests
+        run: cmake --build build-voxelcraft --parallel 2
+      - name: Run core tests
+        run: ctest --test-dir build-voxelcraft --output-on-failure
+      - name: Run world/meshing smoke test
+        run: ./build-voxelcraft/voxelcraft_headless

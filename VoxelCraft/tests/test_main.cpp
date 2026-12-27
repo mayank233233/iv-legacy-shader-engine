@@ -1,0 +1,156 @@
+#include "voxelcraft/chunk.hpp"
+#include "voxelcraft/chunk_mesher.hpp"
+#include "voxelcraft/greedy_mesher.hpp"
+#include "voxelcraft/player.hpp"
+#include "voxelcraft/world.hpp"
+#include "voxelcraft/world_store.hpp"
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+
+namespace {
+int failures=0;
+void check(bool condition,const char* expression,int line){
+    if(!condition){++failures;std::cerr<<"FAIL line "<<line<<": "<<expression<<"\n";}
+}
+#define CHECK(x) check((x),#x,__LINE__)
+void testNibbleStorage(){
+    voxelcraft::NibbleArray n;n.set(0,3);n.set(1,12);n.set(4095,15);
+    CHECK(n.get(0)==3);CHECK(n.get(1)==12);CHECK(n.get(4095)==15);CHECK(n.get(4096)==0);
+}
+void testChunkSections(){
+    using namespace voxelcraft;Chunk chunk({-1,2},3);
+    CHECK(chunk.height()==48);CHECK(chunk.setLocal(15,17,0,kStone));
+    CHECK(chunk.getLocal(15,17,0)==kStone);CHECK(!chunk.setLocal(16,17,0,kDirt));
+    CHECK(chunk.section(1)->revision()==1);chunk.section(1)->setSkyLight(2,3,4,13);
+    CHECK(chunk.section(1)->skyLight(2,3,4)==13);
+}
+void testNegativeCoordinates(){
+    using namespace voxelcraft;
+    CHECK(ChunkManager::chunkCoordinate(-1)==-1);CHECK(ChunkManager::chunkCoordinate(-16)==-1);
+    CHECK(ChunkManager::chunkCoordinate(-17)==-2);CHECK(ChunkManager::localCoordinate(-1)==15);
+    CHECK(ChunkManager::localCoordinate(-16)==0);CHECK(ChunkManager::localCoordinate(-17)==15);
+    CHECK(ChunkManager::chunkCoordinate(std::numeric_limits<std::int32_t>::min())==-134217728);
+}
+void testWorldAndDirtyBoundaries(){
+    using namespace voxelcraft;ChunkManager world(8,2);
+    CHECK(world.setBlock(-1,2,0,kStone));CHECK(world.getBlock(-1,2,0)==kStone);
+    CHECK(world.getBlock(0,2,0)==kAir);const auto dirty=world.takeDirtyChunks();
+    bool own=false,east=false;for(const auto& p:dirty){if((p==ChunkPos{-1,0}))own=true;if((p==ChunkPos{0,0}))east=true;}
+    CHECK(own&&east);CHECK(world.takeDirtyChunks().empty());
+}
+void testChunkLimit(){
+    using namespace voxelcraft;ChunkManager world(1,1);
+    CHECK(world.createChunk({0,0})!=nullptr);CHECK(world.createChunk({1,0})==nullptr);
+    CHECK(world.loadedChunkCount()==1);CHECK(!world.setBlock(16,0,0,kStone));
+}
+void testEmptyAndSingleBlockMeshes(){
+    using namespace voxelcraft;const auto empty=[](int,int,int){return kAir;};
+    CHECK(GreedyMesher::build(empty).quadCount==0);
+    const auto single=[](int x,int y,int z){return x==0&&y==0&&z==0?kStone:kAir;};
+    const Mesh mesh=GreedyMesher::build(single);CHECK(mesh.quadCount==6);CHECK(mesh.vertices.size()==24);
+    CHECK(mesh.byteSize()==mesh.vertices.size()*sizeof(MeshVertex));
+}
+void testGreedySolidSection(){
+    using namespace voxelcraft;const auto solid=[](int x,int y,int z){return x>=0&&x<16&&y>=0&&y<16&&z>=0&&z<16?kStone:kAir;};
+    const Mesh mesh=GreedyMesher::build(solid);const std::size_t naive=GreedyMesher::countVisibleUnitFaces(solid);
+    CHECK(mesh.quadCount==6);CHECK(naive==1536);CHECK(mesh.quadCount*100<naive);
+}
+void testGreedyAdjacentBlocks(){
+    using namespace voxelcraft;const auto two=[](int x,int y,int z){return x>=0&&x<2&&y==0&&z==0?kStone:kAir;};
+    const Mesh mesh=GreedyMesher::build(two);CHECK(mesh.quadCount==6);
+    CHECK(GreedyMesher::countVisibleUnitFaces(two)==10);
+}
+void testSectionBoundarySampling(){
+    using namespace voxelcraft;const auto adjacent=[](int x,int y,int z){return x>=0&&x<32&&y>=0&&y<16&&z>=0&&z<16?kStone:kAir;};
+    CHECK(GreedyMesher::build(adjacent).quadCount==5);
+}
+void testTransparentBlockFaces(){
+    using namespace voxelcraft;const auto pair=[](int x,int y,int z){
+        if(y!=0||z!=0)return kAir;return (x==0||x==1)?kGlass:kAir;};
+    CHECK(GreedyMesher::build(pair).quadCount==6);
+}
+void testPlayerGravityAndFloorCollision(){
+    using namespace voxelcraft;ChunkManager world(8,2);
+    for(int z=-2;z<=3;++z)for(int x=-2;x<=3;++x)world.setBlock(x,0,z,kStone);
+    PlayerState player;player.x=0.5f;player.y=5.0f;player.z=0.5f;
+    for(int i=0;i<180;++i)PlayerPhysics::step(player,world,1.0f/60.0f);
+    CHECK(player.onGround);CHECK(player.y>0.99f&&player.y<1.02f);
+    CHECK(!PlayerPhysics::intersectsSolid(player,world));
+    PlayerPhysics::step(player,world,1.0f/60.0f,true);
+    CHECK(player.velocityY>0.0f);CHECK(player.y>1.0f);
+}
+void testPlayerWallCollision(){
+    using namespace voxelcraft;ChunkManager world(4,3);
+    world.setBlock(2,1,0,kStone);world.setBlock(2,2,0,kStone);
+    PlayerState player;player.x=1.4f;player.y=1.0f;player.z=0.5f;player.velocityX=12.0f;
+    PlayerPhysics::step(player,world,0.05f);
+    CHECK(player.x<=1.701f);CHECK(player.x>1.69f);
+    CHECK(!PlayerPhysics::intersectsSolid(player,world));
+}
+void testBlockRaycast(){
+    using namespace voxelcraft;ChunkManager world(4,2);world.setBlock(3,1,0,kStone);
+    const RaycastHit hit=PlayerPhysics::raycast(world,0.5f,1.5f,0.5f,1.0f,0.0f,0.0f,8.0f);
+    CHECK(hit.hit);CHECK(hit.block==kStone);CHECK(hit.x==3&&hit.y==1&&hit.z==0);
+    CHECK(hit.previousX==2&&hit.normalX==-1);CHECK(hit.distance>2.49f&&hit.distance<2.51f);
+}
+void testChunkMesherNeighbourAndSectionBoundaries(){
+    using namespace voxelcraft;
+    ChunkManager world(4,2);
+    CHECK(world.createChunk({0,0})!=nullptr);
+    CHECK(world.createChunk({1,0})!=nullptr);
+    for(int x=0;x<32;++x) CHECK(world.setBlock(x,0,0,kStone));
+    const Mesh left=ChunkMesher::build(world,{0,0});
+    const Mesh right=ChunkMesher::build(world,{1,0});
+    CHECK(left.quadCount==5);
+    CHECK(right.quadCount==5);
+    CHECK(left.vertices.size()==left.quadCount*4);
+    CHECK(right.vertices.size()==right.quadCount*4);
+    for(const auto& vertex:left.vertices) CHECK(vertex.x>=0.0f&&vertex.x<=16.0f);
+    for(const auto& vertex:right.vertices) CHECK(vertex.x>=0.0f&&vertex.x<=16.0f);
+
+    ChunkManager vertical(2,2);
+    CHECK(vertical.createChunk({0,0})!=nullptr);
+    CHECK(vertical.setBlock(0,15,0,kStone));
+    CHECK(vertical.setBlock(0,16,0,kStone));
+    const Mesh acrossSections=ChunkMesher::build(vertical,{0,0});
+    CHECK(acrossSections.quadCount==10); // shared section boundary is not emitted
+    bool upperVertex=false;
+    for(const auto& vertex:acrossSections.vertices) if(vertex.y>=16.0f) upperVertex=true;
+    CHECK(upperVertex);
+}
+void testWorldSaveLoadAndCorruption(){
+    using namespace voxelcraft;
+    const auto path=std::filesystem::temp_directory_path()/"voxelcraft-worldstore-test.vxw";
+    std::error_code ignored;std::filesystem::remove(path,ignored);
+    ChunkManager source(8,2);source.setBlock(-1,4,2,kGlowstone);
+    source.findChunk({-1,0})->section(0)->setSkyLight(15,4,2,9);
+    source.findChunk({-1,0})->section(0)->setBlockLight(15,4,2,12);
+    std::string error;CHECK(WorldStore::save(source,path,&error));CHECK(error.empty());
+    ChunkManager loaded(8,1);loaded.setBlock(100,1,100,kDirt);
+    CHECK(WorldStore::load(loaded,path,&error));CHECK(loaded.sectionCount()==2);
+    CHECK(loaded.loadedChunkCount()==1);CHECK(loaded.getBlock(-1,4,2)==kGlowstone);
+    CHECK(loaded.getBlock(100,1,100)==kAir);
+    const auto* sec=loaded.findChunk({-1,0})->section(0);
+    CHECK(sec->skyLight(15,4,2)==9);CHECK(sec->blockLight(15,4,2)==12);
+    loaded.setBlock(-1,4,2,kDirt);
+    {
+        std::fstream file(path,std::ios::binary|std::ios::in|std::ios::out);
+        file.seekg(24);char value=0;file.read(&value,1);value=static_cast<char>(value^0x01);
+        file.seekp(24);file.write(&value,1);
+    }
+    CHECK(!WorldStore::load(loaded,path,&error));CHECK(!error.empty());
+    CHECK(loaded.getBlock(-1,4,2)==kDirt);
+    std::filesystem::remove(path,ignored);
+}
+}
+int main(){
+    testNibbleStorage();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
+    testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
+    testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testWorldSaveLoadAndCorruption();
+    if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
+    std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
+}
