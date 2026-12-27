@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "ai.motionforge.app"
     compileSdk = 35
-    defaultConfig { applicationId = "ai.motionforge.app"; minSdk = 26; targetSdk = 35; versionCode = 20; versionName = "1.0.0-alpha" }
+    defaultConfig { applicationId = "ai.motionforge.app"; minSdk = 26; targetSdk = 35; versionCode = 21; versionName = "1.1.0-alpha" }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -21,6 +21,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("androidx.core:core:1.15.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
 }

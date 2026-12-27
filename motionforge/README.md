@@ -1,27 +1,36 @@
 # MotionForge AI — Android alpha
 
-Standalone native Android client for Wan 2.2 Animate via the public IA7Cast Hugging Face Gradio Space.
+MotionForge is a native Android client for character animation using a reference image and a driving video. The current provider adapter targets the public IA7Cast Wan2.2 Animate Gradio Space.
 
 ## Build
-- Android Studio with JDK 17 and Android SDK 35, or Gradle 8.9.
-- Run `gradle -p motionforge :app:assembleDebug`.
-- APK: `motionforge/app/build/outputs/apk/debug/app-debug.apk`.
 
-## Use
-1. Select a character image and a reference motion video.
-2. Choose Move (animate the still) or Mix (replace the person in the source video).
-3. Choose Standard or Pro, then Generate.
-4. The app uploads both inputs to the community Space, submits Gradio's queue API, reads the event stream, downloads the result and previews the MP4.
+- JDK 17, Android SDK 35 and Gradle 8.9.
+- Run gradle with tasks :app:testDebugUnitTest and :app:assembleDebug in the motionforge project.
+- APK: motionforge/app/build/outputs/apk/debug/app-debug.apk.
 
-## Free-tier reality and provider contract
-This is a best-effort community-hosted demo, not guaranteed free infrastructure. Its owner controls availability, capacity and rate limits. No paid API, billing, auto-upgrade or paid fallback exists in this app. The Space source currently calls Alibaba DashScope using credentials held by the Space operator; this does **not** imply anonymous users receive guaranteed generation capacity. A public Space can require authentication, change its API, or stop serving requests. On failure, open the browser demo.
+## Current features
 
-Provider input restrictions documented in the Space UI: image <5 MB; video <200 MB; video 2–30 seconds; supported image formats JPG/PNG/JPEG/WebP/BMP; video MP4/AVI/MOV. Validate these before generation.
+- Native image/video import into app-private project storage.
+- Wan2.2 Animate Move (animate the still image) and Mix (replace the person in the reference video) modes.
+- Standard and Pro provider quality choices.
+- Input validation against the provider's published size, duration, format and dimension limits.
+- Gradio upload, queue event-stream, result URL and MP4 download handling.
+- Saved project history and a local "My Motion Clips" library.
+- Project-associated Instagram post/Reel URL field. It opens the URL in the official app/browser; it does not scrape Instagram or fetch private/login-gated content. A reference video still has to be imported as a file.
+- Local output preview, stream-copy trim/export using Android MediaExtractor/MediaMuxer, and MP4 sharing.
+- Configurable HTTPS base URL for a compatible Gradio Space.
+- Interrupted generation requests are marked as interrupted on next launch; they can be retried manually.
 
-## Privacy
-Selected files are uploaded to a third-party Hugging Face Space. Its source shows that it forwards media to Alibaba OSS / DashScope. Do not upload private or sensitive media; only upload content you have rights and permission to use. This alpha currently uses cache files and does not retain a project library.
+## Free inference and privacy
 
-## Known limitations
-- Provider endpoint and Gradio schema are based on the Space's published source; live end-to-end generation and Android device tests remain required.
-- No project database, timeline editor, templates, or background job persistence yet.
-- Queue event-stream parsing is best-effort and may need adjustment if the Space changes its Gradio version.
+The default Space is community-hosted and its current app.py uses an operator-held DASHSCOPE_API_KEY, uploads media to Alibaba OSS, and submits an asynchronous DashScope video-synthesis task. This means requests may be free to this app's user while the Space operator pays for inference. It is not a guaranteed free public service: the Space owner controls capacity, quotas, uptime and continued access. No paid account, billing or automatic paid fallback is configured in MotionForge.
+
+Selected media is uploaded to the configured third-party provider. Do not upload sensitive media. Use only files you own or have permission to use. The app displays a consent requirement before submitting.
+
+## Honest capability boundaries
+
+This is not a local on-device video-generation model. Wan2.2-Animate-14B is too large for ordinary Android-phone inference, so the app delegates generation to a remote provider.
+
+The current provider API exposes only the reference image, driving video, Move/Mix mode and Standard/Pro quality. MotionForge does not pretend to offer controls the provider cannot receive. Built-in template-video packs, multi-character composition, background replacement, camera control, face sliders, layer compositing and keyframe animation are not implemented in this alpha. The personal clip library is made from videos imported by the user; it is not a bundled choreography catalogue.
+
+Generation remains dependent on the live Space/API contract and a real service-side inference result. CI can verify compilation and unit tests, but cannot prove service-side video generation or Android hardware compatibility.

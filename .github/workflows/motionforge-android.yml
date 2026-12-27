@@ -19,6 +19,8 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
+      - name: Run unit tests
+        run: gradle -p motionforge :app:testDebugUnitTest
       - name: Assemble debug APK
         run: gradle -p motionforge :app:assembleDebug
       - uses: actions/upload-artifact@v4

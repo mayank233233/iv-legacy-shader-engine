@@ -1,2 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="generated" path="."/></paths>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="generated_cache" path="." />
+    <files-path name="motionforge_files" path="motionforge/" />
+</paths>
