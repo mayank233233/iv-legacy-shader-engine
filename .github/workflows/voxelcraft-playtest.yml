@@ -6,6 +6,7 @@ on:
       - voxelcraft/rebuild-0.2
     paths:
       - ".github/workflows/voxelcraft-playtest.yml"
+      - "VoxelCraft/docs/GUI_PLAYTEST.md"
   workflow_dispatch:
 
 jobs:
