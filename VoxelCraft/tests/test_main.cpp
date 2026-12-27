@@ -13,6 +13,7 @@
 #include "voxelcraft/crafting.hpp"
 #include "voxelcraft/survival.hpp"
 #include "voxelcraft/player_store.hpp"
+#include "voxelcraft/entities.hpp"
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -357,6 +358,29 @@ void testPlayerStoreRoundTripAndCorruption(){
  std::filesystem::remove(path,ignored);
 }
 
+
+void testPassiveAnimalSpawningAndWander(){
+ using namespace voxelcraft;
+ ChunkManager world(64,4);
+ for(int z=0;z<8;++z)for(int x=0;x<8;++x){
+  Chunk* c=world.createChunk({x,z});CHECK(c!=nullptr);TerrainGenerator::populate(*c,0xC0FFEEU);
+ }
+ EntityManager entities;
+ entities.update(world,0.016f);
+ CHECK(entities.size()>0);CHECK(entities.size()<=24);
+ for(int i=0;i<600;++i)entities.update(world,0.05f);
+ for(const auto& animal:entities.animals()){
+  CHECK(std::isfinite(animal.x)&&std::isfinite(animal.y)&&std::isfinite(animal.z));
+  CHECK(animal.y>=1.0f);
+ }
+ CHECK(world.unloadChunk({0,0},true));
+ entities.update(world,0.016f);
+ for(const auto& animal:entities.animals()){
+  const int x=static_cast<int>(std::floor(animal.x)),z=static_cast<int>(std::floor(animal.z));
+  CHECK(world.findChunk({ChunkManager::chunkCoordinate(x),ChunkManager::chunkCoordinate(z)})!=nullptr);
+ }
+}
+
 void testTextureAtlasPackingAndUvMapping(){
     using namespace voxelcraft;
     RgbaImage red;red.width=red.height=16;red.pixels.resize(16U*16U*4U);
@@ -421,7 +445,7 @@ int main(){
     testNibbleStorage();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }

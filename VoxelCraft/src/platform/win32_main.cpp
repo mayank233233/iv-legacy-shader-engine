@@ -17,6 +17,7 @@
 #include "voxelcraft/crafting.hpp"
 #include "voxelcraft/survival.hpp"
 #include "voxelcraft/player_store.hpp"
+#include "voxelcraft/entities.hpp"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -48,6 +49,7 @@ SurvivalState gSurvival;
 const std::filesystem::path gPlayerSavePath=std::filesystem::path("worlds")/"default"/"player.vxp";
 float gPlayerSaveClock=0.0f;
 bool gPlayerSaveFailed=false;
+EntityManager gEntities;
 ChunkStreamer gStreamer(2, std::filesystem::path("worlds") / "default" / "chunks");
 constexpr std::uint32_t kWorldSeed = 0xC0FFEEU;
 ChunkStreamUpdate gStreamStatus{};
@@ -156,6 +158,7 @@ void initializeWorld() {
     PlayerStore::load(gPlayerSavePath,gPlayer,gInventory,gSurvival,&loadError);
     gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1);
     rebuildDirtyMeshes();
+    gEntities.update(gWorld,0.0f);
     gPlayerSaveClock=0.0f;
 }
 bool createContext(HWND window) {
@@ -223,6 +226,7 @@ void updatePlayer(float dt) {
     else {gPlayer.velocityX=0.0f;gPlayer.velocityZ=0.0f;gPlayer.velocityY=0.0f;}
     if(jump)gJumpPending=false;
     SurvivalSystem::update(gSurvival,dt,magnitude>0.05f);
+    gEntities.update(gWorld,dt);
     gPlayerSaveClock+=std::max(0.0f,dt);
     if(gPlayerSaveClock>=10.0f){savePlayerState();gPlayerSaveClock=0.0f;}
 }
@@ -240,7 +244,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Light "<<(gLighting.busy()?"BUILD":"READY")
      <<" | TX "<<(gPackTexturesLoaded?"PACK":"FALLBACK")
      <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
-     <<" | Pending "<<gStreamStatus.pending
+     <<" | Mobs "<<gEntities.size()<<" | Pending "<<gStreamStatus.pending
      <<" | Save "<<(gPlayerSaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.block)<<" x"<<hand.count
      <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
@@ -295,6 +299,38 @@ void renderHotbar(int width,int height) {
     glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
+void drawEntityBox(float x,float y,float z,float sx,float sy,float sz){
+    const float x0=x-sx*0.5f,x1=x+sx*0.5f,y0=y-sy*0.5f,y1=y+sy*0.5f,z0=z-sz*0.5f,z1=z+sz*0.5f;
+    glBegin(GL_QUADS);
+    glVertex3f(x0,y1,z0);glVertex3f(x1,y1,z0);glVertex3f(x1,y1,z1);glVertex3f(x0,y1,z1);
+    glVertex3f(x0,y0,z1);glVertex3f(x1,y0,z1);glVertex3f(x1,y0,z0);glVertex3f(x0,y0,z0);
+    glVertex3f(x0,y0,z1);glVertex3f(x0,y0,z0);glVertex3f(x0,y1,z0);glVertex3f(x0,y1,z1);
+    glVertex3f(x1,y0,z0);glVertex3f(x1,y0,z1);glVertex3f(x1,y1,z1);glVertex3f(x1,y1,z0);
+    glVertex3f(x0,y0,z0);glVertex3f(x1,y0,z0);glVertex3f(x1,y1,z0);glVertex3f(x0,y1,z0);
+    glVertex3f(x0,y0,z1);glVertex3f(x0,y1,z1);glVertex3f(x1,y1,z1);glVertex3f(x1,y0,z1);
+    glEnd();
+}
+void renderAnimals(){
+    glDisable(GL_TEXTURE_2D);
+    for(const auto& animal:gEntities.animals()){
+        glPushMatrix();
+        glTranslatef(animal.x,animal.y,animal.z);
+        glRotatef(animal.yaw,0.0f,1.0f,0.0f);
+        if(animal.kind==AnimalKind::Sheep)glColor3ub(205,202,190);
+        else if(animal.kind==AnimalKind::Pig)glColor3ub(218,142,150);
+        else glColor3ub(145,104,70);
+        drawEntityBox(0.0f,0.62f,0.0f,0.78f,0.62f,0.48f);
+        glColor3ub(188,150,118);
+        drawEntityBox(0.0f,0.78f,-0.34f,0.32f,0.34f,0.32f);
+        glColor3ub(70,60,52);
+        drawEntityBox(-0.23f,0.20f,-0.13f,0.14f,0.40f,0.14f);
+        drawEntityBox(0.23f,0.20f,-0.13f,0.14f,0.40f,0.14f);
+        drawEntityBox(-0.23f,0.20f,0.16f,0.14f,0.40f,0.14f);
+        drawEntityBox(0.23f,0.20f,0.16f,0.14f,0.40f,0.14f);
+        glPopMatrix();
+    }
+}
+
 void renderFrame(int width,int height) {
     if(height<1)height=1;
     glViewport(0,0,width,height);
@@ -341,6 +377,7 @@ void renderFrame(int width,int height) {
         glDisableClientState(GL_COLOR_ARRAY);glDisableClientState(GL_VERTEX_ARRAY);
         glPopMatrix();
     }
+    renderAnimals();
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(-1,1,-1,1,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
     glDisable(GL_DEPTH_TEST);glColor3f(1.0f,1.0f,1.0f);glBegin(GL_LINES);

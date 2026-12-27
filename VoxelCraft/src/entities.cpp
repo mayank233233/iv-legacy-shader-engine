@@ -1,0 +1,81 @@
+#include "voxelcraft/entities.hpp"
+#include "voxelcraft/block.hpp"
+#include <algorithm>
+#include <cmath>
+namespace voxelcraft {
+namespace { constexpr std::size_t kMaxAnimals=24; }
+std::uint32_t EntityManager::nextRandom(std::uint32_t& s)noexcept{
+ s^=s<<13U;s^=s>>17U;s^=s<<5U;return s;
+}
+bool EntityManager::findGrassSurface(const ChunkManager& world,int x,int z,float& feetY)const noexcept{
+ for(int y=static_cast<int>(world.sectionCount())*16-2;y>=0;--y){
+  const BlockId id=world.getBlock(x,y,z);
+  if(id==kAir)continue;
+  if(id!=kGrass)return false;
+  if(world.getBlock(x,y+1,z)!=kAir)return false;
+  feetY=static_cast<float>(y+1);
+  return true;
+ }
+ return false;
+}
+void EntityManager::spawnForChunks(const ChunkManager& world){
+ for(const auto& entry:world.chunks()){
+  const ChunkPos p=entry.first;
+  if(considered_.find(p)!=considered_.end())continue;
+  considered_.insert(p);
+  if(animals_.size()>=kMaxAnimals)continue;
+  std::uint32_t h=static_cast<std::uint32_t>(p.x)*0x9E3779B9U^
+                  static_cast<std::uint32_t>(p.z)*0x85EBCA6BU^0xC0A11A15U;
+  h^=h>>16U;h*=0x7FEB352DU;h^=h>>15U;
+  if((h&3U)!=0U)continue;
+  const int lx=3+static_cast<int>((h>>8U)%10U);
+  const int lz=3+static_cast<int>((h>>16U)%10U);
+  const std::int64_t wx64=static_cast<std::int64_t>(p.x)*16+lx;
+  const std::int64_t wz64=static_cast<std::int64_t>(p.z)*16+lz;
+  if(wx64<-2147483648LL||wx64>2147483647LL||wz64<-2147483648LL||wz64>2147483647LL)continue;
+  const int wx=static_cast<int>(wx64),wz=static_cast<int>(wz64);
+  float y=0.0f;if(!findGrassSurface(world,wx,wz,y))continue;
+  AnimalEntity animal;
+  animal.x=static_cast<float>(wx)+0.5f;animal.y=y;animal.z=static_cast<float>(wz)+0.5f;
+  animal.randomState=h|1U;
+  animal.kind=static_cast<AnimalKind>((h>>4U)%3U);
+  animal.yaw=static_cast<float>((h>>12U)%360U);
+  animal.thinkTimer=1.0f+static_cast<float>((h>>20U)%30U)/10.0f;
+  animals_.push_back(animal);
+ }
+}
+void EntityManager::update(const ChunkManager& world,float dt){
+ spawnForChunks(world);
+ for(auto it=considered_.begin();it!=considered_.end();){
+  if(!world.findChunk(*it))it=considered_.erase(it);else ++it;
+ }
+ dt=std::max(0.0f,std::min(dt,0.1f));
+ for(auto& animal:animals_){
+  animal.thinkTimer-=dt;
+  if(animal.thinkTimer<=0.0f){
+   const std::uint32_t r=nextRandom(animal.randomState);
+   animal.yaw=static_cast<float>(r%36000U)/100.0f;
+   animal.thinkTimer=2.0f+static_cast<float>((r>>8U)%50U)/10.0f;
+   animal.walkTimer=((r>>16U)%4U)==0U?0.0f:1.0f+static_cast<float>((r>>20U)%30U)/10.0f;
+  }
+  if(animal.walkTimer<=0.0f)continue;
+  const float radians=animal.yaw*0.017453292519943295f;
+  const float distance=1.1f*dt;
+  const float nx=animal.x+std::sin(radians)*distance;
+  const float nz=animal.z+std::cos(radians)*distance;
+  const int bx=static_cast<int>(std::floor(nx)),bz=static_cast<int>(std::floor(nz));
+  if(!world.findChunk({ChunkManager::chunkCoordinate(bx),ChunkManager::chunkCoordinate(bz)})){
+   animal.walkTimer=0.0f;continue;
+  }
+  float ny=0.0f;
+  if(!findGrassSurface(world,bx,bz,ny)||std::fabs(ny-animal.y)>1.05f){
+   animal.walkTimer=0.0f;continue;
+  }
+  animal.x=nx;animal.z=nz;animal.y=ny;animal.walkTimer-=dt;
+ }
+ animals_.erase(std::remove_if(animals_.begin(),animals_.end(),[&world](const AnimalEntity& a){
+  const int x=static_cast<int>(std::floor(a.x)),z=static_cast<int>(std::floor(a.z));
+  return !world.findChunk({ChunkManager::chunkCoordinate(x),ChunkManager::chunkCoordinate(z)});
+ }),animals_.end());
+}
+} // namespace voxelcraft

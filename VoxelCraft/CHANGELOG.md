@@ -63,3 +63,6 @@
 - Added a versioned CRC-protected player save file for position, inventory, hotbar selection, item stacks and survival state.
 - Added game controls: C craft planks, V craft sticks, F eat apple, G toggle creative, R respawn, Shift sprint.
 - Added tests for deterministic terrain features, crafting, survival and transactional player saves.
+
+- Added passive animal entities (sheep/pig/cow-style variants) with deterministic chunk spawning, idle/wander AI, grass-surface checks and unload cleanup.
+- Added a low-cost fixed-function block model renderer for ambient animals.
