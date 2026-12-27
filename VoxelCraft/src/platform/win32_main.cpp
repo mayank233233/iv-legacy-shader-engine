@@ -14,6 +14,9 @@
 #include "voxelcraft/world.hpp"
 #include "voxelcraft/lighting.hpp"
 #include "voxelcraft/inventory.hpp"
+#include "voxelcraft/crafting.hpp"
+#include "voxelcraft/survival.hpp"
+#include "voxelcraft/player_store.hpp"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -41,6 +44,10 @@ std::map<ChunkPos, Mesh> gMeshes;
 ChunkManager gWorld(81,4);
 LightingEngine gLighting;
 Inventory gInventory;
+SurvivalState gSurvival;
+const std::filesystem::path gPlayerSavePath=std::filesystem::path("worlds")/"default"/"player.vxp";
+float gPlayerSaveClock=0.0f;
+bool gPlayerSaveFailed=false;
 ChunkStreamer gStreamer(2, std::filesystem::path("worlds") / "default" / "chunks");
 constexpr std::uint32_t kWorldSeed = 0xC0FFEEU;
 ChunkStreamUpdate gStreamStatus{};
@@ -136,13 +143,20 @@ void loadTextureAtlas() {
         GL_RGBA, GL_UNSIGNED_BYTE, gTextureAtlas.pixels().data());
     glBindTexture(GL_TEXTURE_2D, 0);
 }
+void savePlayerState() {
+    std::string error;
+    gPlayerSaveFailed=!PlayerStore::save(gPlayerSavePath,gPlayer,gInventory,gSurvival,&error);
+}
 void initializeWorld() {
+    gInventory.seedSandboxKit();
     gPlayer.x=8.5f;
     gPlayer.z=8.5f;
     gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(8,8,kWorldSeed))+1.05f;
-    gInventory.seedSandboxKit();
+    std::string loadError;
+    PlayerStore::load(gPlayerSavePath,gPlayer,gInventory,gSurvival,&loadError);
     gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1);
     rebuildDirtyMeshes();
+    gPlayerSaveClock=0.0f;
 }
 bool createContext(HWND window) {
     gDevice=GetDC(window); if(!gDevice) return false;
@@ -172,17 +186,24 @@ void interactWithBlock(bool place) {
     const RaycastHit hit=PlayerPhysics::raycast(gWorld,gPlayer.x,gPlayer.y+1.62f,gPlayer.z,dx,dy,dz,6.0f);
     if(!hit.hit)return;
     if(!place){
-        // Do not destroy a block when all 36 inventory slots are full.
-        if(gInventory.add(hit.block,1)&&gWorld.setBlock(hit.x,hit.y,hit.z,kAir))
-            rebuildDirtyMeshes();
+        if(gSurvival.creative) {
+            if(gWorld.setBlock(hit.x,hit.y,hit.z,kAir))rebuildDirtyMeshes();
+            return;
+        }
+        if(!gInventory.add(hit.block,1))return;
+        if(hit.block==kOakLeaves&&((static_cast<unsigned>(hit.x*31+hit.y*17+hit.z*13)&7U)==0U))
+            gInventory.add(kAppleItem,1);
+        if(gWorld.setBlock(hit.x,hit.y,hit.z,kAir))rebuildDirtyMeshes();
+        else gInventory.remove(hit.block,1);
         return;
     }
-    const InventorySlot& selected=gInventory.selected();if(selected.empty())return;
+    const InventorySlot& selected=gInventory.selected();
+    if(selected.empty()||selected.block>kCoalOre)return;
     const int x=hit.previousX,y=hit.previousY,z=hit.previousZ;
     if(gWorld.getBlock(x,y,z)!=kAir)return;
     if(gWorld.setBlock(x,y,z,selected.block)){
         if(PlayerPhysics::intersectsSolid(gPlayer,gWorld))gWorld.setBlock(x,y,z,kAir);
-        else gInventory.consumeSelected();
+        else if(!gSurvival.creative)gInventory.consumeSelected();
         rebuildDirtyMeshes();
     }
 }
@@ -194,12 +215,36 @@ void updatePlayer(float dt) {
     const float yaw=gYaw*kPi/180.0f;
     const float forwardX=-std::sin(yaw),forwardZ=-std::cos(yaw);
     const float rightX=std::cos(yaw),rightZ=-std::sin(yaw);
-    constexpr float speed=4.5f;
+    const float speed=gKeys[VK_SHIFT]?7.0f:4.5f;
     gPlayer.velocityX=(forwardX*forward+rightX*strafe)*speed;
     gPlayer.velocityZ=(forwardZ*forward+rightZ*strafe)*speed;
-    const bool jump=gJumpPending&&gPlayer.onGround;
-    PlayerPhysics::step(gPlayer,gWorld,dt,jump);
-    if(jump) gJumpPending=false;
+    const bool jump=gJumpPending&&gPlayer.onGround&&gSurvival.alive();
+    if(gSurvival.alive())PlayerPhysics::step(gPlayer,gWorld,dt,jump);
+    else {gPlayer.velocityX=0.0f;gPlayer.velocityZ=0.0f;gPlayer.velocityY=0.0f;}
+    if(jump)gJumpPending=false;
+    SurvivalSystem::update(gSurvival,dt,magnitude>0.05f);
+    gPlayerSaveClock+=std::max(0.0f,dt);
+    if(gPlayerSaveClock>=10.0f){savePlayerState();gPlayerSaveClock=0.0f;}
+}
+const char* itemName(BlockId id) {
+    if(id==kAppleItem)return "apple";
+    if(id==kStickItem)return "stick";
+    return BlockRegistry::defaults().get(id).name;
+}
+void setTitle(double fps,SIZE_T memoryBytes) {
+    const InventorySlot& hand=gInventory.selected();
+    std::ostringstream s;
+    s<<"VoxelCraft 0.5.0 | FPS "<<static_cast<int>(fps)
+     <<" | "<<(gSurvival.creative?"CREATIVE":"SURVIVAL")
+     <<" HP "<<gSurvival.health<<" Hunger "<<gSurvival.hunger
+     <<" | Light "<<(gLighting.busy()?"BUILD":"READY")
+     <<" | TX "<<(gPackTexturesLoaded?"PACK":"FALLBACK")
+     <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
+     <<" | Pending "<<gStreamStatus.pending
+     <<" | Save "<<(gPlayerSaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
+     <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.block)<<" x"<<hand.count
+     <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
+    const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
 }
 void setTitle(double fps,SIZE_T memoryBytes) {
     const InventorySlot& hand=gInventory.selected();
@@ -232,6 +277,20 @@ void renderHotbar(int width,int height) {
             glBegin(GL_QUADS);glVertex2f(x+9,top+8);glVertex2f(x+cell-9,top+8);
             glVertex2f(x+cell-9,top+cell-8);glVertex2f(x+9,top+cell-8);glEnd();
         }
+    }
+    // Compact health and hunger meters; no font dependency on the legacy GL target.
+    for(int i=0;i<10;++i){
+        const float x=left+static_cast<float>(i)*19.0f;
+        glColor4ub(35,35,35,210);glBegin(GL_QUADS);
+        glVertex2f(x,top-20);glVertex2f(x+15,top-20);glVertex2f(x+15,top-14);glVertex2f(x,top-14);glEnd();
+        const float hpFill=15.0f*static_cast<float>(std::max(0,std::min(2,gSurvival.health-i*2)))/2.0f;
+        glColor4ub(210,45,45,255);glBegin(GL_QUADS);
+        glVertex2f(x,top-20);glVertex2f(x+hpFill,top-20);glVertex2f(x+hpFill,top-14);glVertex2f(x,top-14);glEnd();
+        glColor4ub(35,35,35,210);glBegin(GL_QUADS);
+        glVertex2f(x,top-10);glVertex2f(x+15,top-10);glVertex2f(x+15,top-4);glVertex2f(x,top-4);glEnd();
+        const float foodFill=15.0f*static_cast<float>(std::max(0,std::min(2,gSurvival.hunger-i*2)))/2.0f;
+        glColor4ub(208,158,50,255);glBegin(GL_QUADS);
+        glVertex2f(x,top-10);glVertex2f(x+foodFill,top-10);glVertex2f(x+foodFill,top-4);glVertex2f(x,top-4);glEnd();
     }
     glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
@@ -297,6 +356,13 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
     case WM_KEYDOWN:
         if(wParam<256)gKeys[wParam]=true;
         if(wParam==VK_SPACE)gJumpPending=true;
+        if(!(lParam&(1L<<30))) {
+            if(wParam=='C')CraftingSystem::craft(gInventory,CraftRecipe::OakPlanks);
+            if(wParam=='V')CraftingSystem::craft(gInventory,CraftRecipe::Sticks);
+            if(wParam=='F')SurvivalSystem::eatApple(gSurvival,gInventory);
+            if(wParam=='G')gSurvival.creative=!gSurvival.creative;
+            if(wParam=='R'&&!gSurvival.alive())SurvivalSystem::respawn(gSurvival);
+        }
         if(wParam>='1'&&wParam<='9')gInventory.selectHotbar(static_cast<std::size_t>(wParam-'1'));
         if(wParam==VK_OEM_4)gStreamer.setRenderDistance(gStreamer.renderDistance()-1); // [
         if(wParam==VK_OEM_6)gStreamer.setRenderDistance(gStreamer.renderDistance()+1); // ]
@@ -322,7 +388,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
         for(bool& key:gKeys)key=false;
         gMouseKnown=false;return 0;
     case WM_CLOSE:DestroyWindow(window);return 0;
-    case WM_DESTROY:PostQuitMessage(0);return 0;
+    case WM_DESTROY:savePlayerState();PostQuitMessage(0);return 0;
     default:return DefWindowProcA(window,message,wParam,lParam);
     }
 }
@@ -332,7 +398,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
     wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=kWindowClass;
     if(!RegisterClassA(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 1;
     RECT rect{0,0,960,540};AdjustWindowRect(&rect,WS_OVERLAPPEDWINDOW,FALSE);
-    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.4.0",WS_OVERLAPPEDWINDOW,
+    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.5.0",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,rect.right-rect.left,rect.bottom-rect.top,
         nullptr,nullptr,instance,nullptr);
     if(!gWindow||!createContext(gWindow)){
