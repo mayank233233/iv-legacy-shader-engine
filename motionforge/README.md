@@ -14,8 +14,8 @@ MotionForge is a native Android client for character animation using a reference
 - Native image/video import into app-private project storage.
 - Wan2.2 Animate Move (animate the still image) and Mix (replace the person in the reference video) modes.
 - Standard and Pro provider quality choices.
-- Input validation against the provider's published size, duration, format, dimension and aspect-ratio limits; media imports are bounded before copying to app storage.
-- Gradio upload, queue event-stream, result URL and MP4 download handling.
+- Input validation for supported file types, readable metadata, provider duration limits and upload-size limits. The app no longer rejects media solely for pixel dimensions; the remote provider may still enforce its own resolution/aspect-ratio limits.
+- Gradio upload, queue event-stream, result URL and MP4 download handling. HTTP/HTML proxy failures are converted into short readable messages instead of displaying raw HTML.
 - Saved project history and a local "My Motion Clips" library.
 - Project-associated Instagram post/Reel URL field. It opens the URL in the official app/browser; it does not scrape Instagram or fetch private/login-gated content. A reference video still has to be imported as a file.
 - Media3 Studio with source-video preview, trimming, image/text overlay tracks, interpolated keyframes, camera pan/zoom/rotation, H.264 MP4 export and visible AI-generated label.
