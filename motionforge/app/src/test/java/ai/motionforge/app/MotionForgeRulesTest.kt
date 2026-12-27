@@ -69,4 +69,31 @@ class MotionForgeRulesTest {
         assertTrue(MotionForgeRules.providerErrorMessage(504, "gateway timeout").contains("timed out"))
     }
 
+    @Test
+    fun normalizesVerySmallAndVeryLargeMediaDimensions() {
+        assertTrue(MotionForgeMediaNormalizer.needsNormalization(200, 200))
+        assertTrue(MotionForgeMediaNormalizer.needsNormalization(10000, 10000))
+        assertTrue(MotionForgeMediaNormalizer.needsNormalization(10000, 200))
+        assertFalse(MotionForgeMediaNormalizer.needsNormalization(1280, 720))
+    }
+
+    @Test
+    fun normalizedDimensionsStayInsideProviderAspectEnvelope() {
+        listOf(
+            200 to 200,
+            10000 to 10000,
+            10000 to 200,
+            200 to 10000,
+            3840 to 2160
+        ).forEach { (width, height) ->
+            val (outWidth, outHeight) = MotionForgeMediaNormalizer.targetSize(width, height)
+            assertTrue(outWidth >= 256 && outHeight >= 256)
+            assertTrue(outWidth <= 1920 && outHeight <= 1920)
+            val ratio = maxOf(outWidth, outHeight).toFloat() / minOf(outWidth, outHeight).toFloat()
+            assertTrue(ratio <= 3.01f)
+            assertEquals(0, outWidth % 2)
+            assertEquals(0, outHeight % 2)
+        }
+    }
+
 }
