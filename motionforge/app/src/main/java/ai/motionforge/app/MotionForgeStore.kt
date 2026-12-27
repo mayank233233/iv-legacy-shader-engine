@@ -51,13 +51,15 @@ class MotionForgeStore(context: Context) {
             "video/quicktime" -> "mov"
             else -> if (prefix == "character" || prefix == "overlay") "jpg" else "mp4"
         }
+        // Allow high-resolution source images; they are normalized locally before upload.
+        // Keep finite file-size caps to avoid exhausting device storage or memory.
         val maxBytes = if (prefix == "character" || prefix == "overlay") {
-            5L * 1024L * 1024L
+            50L * 1024L * 1024L
         } else {
             200L * 1024L * 1024L
         }
         val limitMessage = if (prefix == "character" || prefix == "overlay") {
-            "Image files must be smaller than 5 MB."
+            "Image files must be smaller than 50 MB."
         } else {
             "Reference videos must be smaller than 200 MB."
         }
