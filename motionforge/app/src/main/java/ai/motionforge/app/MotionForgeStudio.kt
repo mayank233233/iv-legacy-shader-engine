@@ -522,15 +522,27 @@ private class KeyframedBitmapOverlay(
 
 private class KeyframedCameraTransformation(
     private val frames: List<MotionForgeCameraKeyframe>,
-    private val sourceTimeOffsetUs: Long
+    private val sourceTimeOffsetUs: Long,
+    private val frameWidth: Int,
+    private val frameHeight: Int
 ) : MatrixTransformation {
     override fun getMatrix(presentationTimeUs: Long): Matrix {
         val sourceTimeMs = (presentationTimeUs + sourceTimeOffsetUs).coerceAtLeast(0L) / 1000L
         val frame = MotionForgeKeyframes.sampleCamera(frames, sourceTimeMs)
+        val centerX = frameWidth / 2f
+        val centerY = frameHeight / 2f
         return Matrix().apply {
-            setScale(frame.zoom.coerceIn(1f, 2.5f), frame.zoom.coerceIn(1f, 2.5f))
-            postRotate(frame.rotation.coerceIn(-30f, 30f))
-            postTranslate(frame.panX.coerceIn(-0.8f, 0.8f), frame.panY.coerceIn(-0.8f, 0.8f))
+            setScale(
+                frame.zoom.coerceIn(1f, 2.5f),
+                frame.zoom.coerceIn(1f, 2.5f),
+                centerX,
+                centerY
+            )
+            postRotate(frame.rotation.coerceIn(-30f, 30f), centerX, centerY)
+            postTranslate(
+                frame.panX.coerceIn(-0.8f, 0.8f) * frameWidth * 0.5f,
+                frame.panY.coerceIn(-0.8f, 0.8f) * frameHeight * 0.5f
+            )
         }
     }
 }
@@ -542,7 +554,13 @@ object MotionForgeStudioRenderer {
         input: File,
         output: File,
         state: MotionForgeStudioState
-    ): File = suspendCancellableCoroutine { continuation ->
+    ): File {
+        if (!input.isFile) throw IOException("The source video is missing.")
+        val videoInfo = withContext(Dispatchers.IO) { MotionForgeVideoEditor.info(input) }
+        if (videoInfo.width <= 0 || videoInfo.height <= 0) {
+            throw IOException("The source video dimensions could not be read.")
+        }
+        return suspendCancellableCoroutine { continuation ->
         if (!input.isFile) {
             continuation.resumeWithException(IOException("The source video is missing."))
             return@suspendCancellableCoroutine
@@ -568,9 +586,45 @@ object MotionForgeStudioRenderer {
             return@suspendCancellableCoroutine
         }
 
+        val watermark = MotionForgeLayer(
+            name = "AI-generated label",
+            text = "AI-GENERATED • MOTIONFORGE",
+            startMs = state.trimStartMs,
+            endMs = state.trimEndMs,
+            keyframes = listOf(
+                MotionForgeKeyframe(
+                    timeMs = state.trimStartMs,
+                    x = 0.76f,
+                    y = 0.86f,
+                    scale = 0.12f,
+                    opacity = 0.9f
+                )
+            )
+        )
+        try {
+            overlays.add(
+                KeyframedBitmapOverlay(
+                    renderTextBitmap(watermark.text ?: "AI-GENERATED"),
+                    watermark,
+                    state.trimStartMs * 1000L
+                )
+            )
+        } catch (e: Exception) {
+            overlays.forEach { try { it.release() } catch (_: Exception) {} }
+            continuation.resumeWithException(e)
+            return@suspendCancellableCoroutine
+        }
+
         val effects = mutableListOf<androidx.media3.common.Effect>()
         if (state.cameraKeyframes.isNotEmpty()) {
-            effects.add(KeyframedCameraTransformation(state.cameraKeyframes, state.trimStartMs * 1000L))
+            effects.add(
+                KeyframedCameraTransformation(
+                    state.cameraKeyframes,
+                    state.trimStartMs * 1000L,
+                    videoInfo.width,
+                    videoInfo.height
+                )
+            )
         }
         if (overlays.isNotEmpty()) effects.add(OverlayEffect(overlays))
 
@@ -588,12 +642,16 @@ object MotionForgeStudioRenderer {
 
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                overlays.forEach { try { it.release() } catch (_: Exception) {} }
                 if (continuation.isActive) {
                     if (output.isFile && output.length() > 1024L && exportResult.videoFrameCount > 0) {
                         continuation.resume(output)
                     } else {
+                        output.delete()
                         continuation.resumeWithException(IOException("The exporter completed without a valid video file."))
                     }
+                } else {
+                    output.delete()
                 }
             }
 
@@ -602,6 +660,8 @@ object MotionForgeStudioRenderer {
                 exportResult: ExportResult,
                 exportException: ExportException
             ) {
+                overlays.forEach { try { it.release() } catch (_: Exception) {} }
+                output.delete()
                 if (continuation.isActive) continuation.resumeWithException(exportException)
             }
         }
@@ -615,13 +675,19 @@ object MotionForgeStudioRenderer {
             continuation.resumeWithException(e)
             return@suspendCancellableCoroutine
         }
-        continuation.invokeOnCancellation { transformer.cancel() }
+        continuation.invokeOnCancellation {
+            transformer.cancel()
+            overlays.forEach { try { it.release() } catch (_: Exception) {} }
+            output.delete()
+        }
         try {
             output.parentFile?.mkdirs()
             transformer.start(edited, output.absolutePath)
         } catch (e: Exception) {
             overlays.forEach { try { it.release() } catch (_: Exception) {} }
+            output.delete()
             if (continuation.isActive) continuation.resumeWithException(e)
+        }
         }
     }
 
