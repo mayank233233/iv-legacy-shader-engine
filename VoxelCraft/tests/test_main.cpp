@@ -322,6 +322,7 @@ void testCraftingRecipes(){
  CHECK(inv.countOf(kOakLog)==2);CHECK(inv.countOf(kOakPlanks)==4);
  CHECK(CraftingSystem::craft(inv,CraftRecipe::Sticks));
  CHECK(inv.countOf(kOakPlanks)==2);CHECK(inv.countOf(kStickItem)==4);
+ CHECK(CraftingSystem::craft(inv,CraftRecipe::Sticks));CHECK(inv.countOf(kStickItem)==8);
  CHECK(!CraftingSystem::craft(inv,CraftRecipe::Sticks));
 }
 void testSurvivalHealthHungerAndFood(){
@@ -329,10 +330,10 @@ void testSurvivalHealthHungerAndFood(){
  Inventory inv;SurvivalState state;
  CHECK(inv.add(kAppleItem,2));state.hunger=15;
  CHECK(SurvivalSystem::eatApple(state,inv));CHECK(state.hunger==19);CHECK(inv.countOf(kAppleItem)==1);
- SurvivalSystem::update(state,28.0f,true);CHECK(state.hunger==18);
- state.health=18;SurvivalSystem::update(state,8.0f,false);CHECK(state.health==19);
+ state.hungerTimer=27.0f;SurvivalSystem::update(state,1.0f,true);CHECK(state.hunger==18);
+ state.health=18;state.healthTimer=7.0f;SurvivalSystem::update(state,1.0f,false);CHECK(state.health==19);
  SurvivalSystem::damage(state,7);CHECK(state.health==12);
- state.hunger=0;SurvivalSystem::update(state,4.0f,false);CHECK(state.health==11);
+ state.hunger=0;state.healthTimer=3.0f;SurvivalSystem::update(state,1.0f,false);CHECK(state.health==11);
  state.health=1;SurvivalSystem::damage(state,5);CHECK(!state.alive());
  SurvivalSystem::respawn(state);CHECK(state.alive()&&state.health==20&&state.hunger==20);
  state.creative=true;SurvivalSystem::damage(state,100);CHECK(state.health==20);
@@ -350,7 +351,7 @@ void testPlayerStoreRoundTripAndCorruption(){
  CHECK(loaded.x==player.x&&loaded.y==player.y&&loaded.z==player.z);
  CHECK(loadedInv.countOf(kOakPlanks)==37&&loadedInv.countOf(kAppleItem)==3);
  CHECK(loadedInv.selectedSlot()==4);CHECK(loadedState.health==13&&loadedState.hunger==7&&loadedState.creative);
- {std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);f.seekp(20);char v=0;f.write(&v,1);}
+ {std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);f.seekp(22);char v=0;f.write(&v,1);}
  CHECK(!PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
  CHECK(loadedInv.countOf(kOakPlanks)==37);
  std::filesystem::remove(path,ignored);
