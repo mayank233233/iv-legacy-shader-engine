@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(VoxelCraft VERSION 0.2.1 LANGUAGES CXX)
+project(VoxelCraft VERSION 0.3.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -8,7 +8,7 @@ if(MSVC)
 endif()
 add_library(voxelcraft_core STATIC
   src/block.cpp src/chunk.cpp src/world.cpp src/greedy_mesher.cpp src/chunk_mesher.cpp
-  src/player.cpp src/world_store.cpp
+  src/player.cpp src/world_store.cpp src/terrain_generator.cpp src/chunk_streamer.cpp
 )
 target_include_directories(voxelcraft_core PUBLIC include)
 target_compile_features(voxelcraft_core PUBLIC cxx_std_17)

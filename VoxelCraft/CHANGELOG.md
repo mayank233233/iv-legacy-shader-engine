@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 — deterministic terrain and bounded chunk streaming
+- Added seeded multi-scale value-noise terrain generation for new chunks.
+- Added nearest-first chunk streaming with a bounded per-update generation budget.
+- Added configurable render distance from 1 to 4 chunks, with square distance culling.
+- Added safe eviction of generated chunks and mesh invalidation for unloaded neighbors.
+- Player-edited chunks are pinned and cannot be silently evicted; a resident-cap backpressure state is reported.
+- Added tests for deterministic terrain, streaming bounds, edit preservation and neighbor invalidation.
+
+# Changelog
+
 ## 0.2.1 — section-aware chunk rendering and verified x86 release
 - Added `ChunkMesher` to combine vertical section meshes while sampling loaded neighboring chunks.
 - Added per-chunk mesh caching in the Win32 renderer; edits rebuild only dirty chunks and loaded boundary neighbors.

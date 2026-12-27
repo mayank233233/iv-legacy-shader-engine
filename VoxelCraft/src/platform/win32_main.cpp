@@ -6,6 +6,8 @@
 #include <psapi.h>
 #include "voxelcraft/greedy_mesher.hpp"
 #include "voxelcraft/chunk_mesher.hpp"
+#include "voxelcraft/chunk_streamer.hpp"
+#include "voxelcraft/terrain_generator.hpp"
 #include "voxelcraft/player.hpp"
 #include "voxelcraft/world.hpp"
 #include <algorithm>
@@ -15,6 +17,8 @@
 #include <cstdlib>
 #include <sstream>
 #include <string>
+#include <cstdint>
+#include <vector>
 
 namespace {
 using namespace voxelcraft;
@@ -27,7 +31,10 @@ bool gJumpPending=false,gMouseKnown=false;
 int gMouseX=0,gMouseY=0;
 PlayerState gPlayer;
 std::map<ChunkPos, Mesh> gMeshes;
-ChunkManager gWorld(16,4);
+ChunkManager gWorld(81,4);
+ChunkStreamer gStreamer(2);
+constexpr std::uint32_t kWorldSeed = 0xC0FFEEU;
+ChunkStreamUpdate gStreamStatus{};
 
 void rebuildDirtyMeshes() {
     const std::vector<ChunkPos> dirty = gWorld.takeDirtyChunks();
@@ -47,17 +54,11 @@ std::size_t totalMeshQuads() {
     for (const auto& entry : gMeshes) total += entry.second.quadCount;
     return total;
 }
-void buildDemoWorld() {
-    gWorld.createChunk({0,0});
-    for(int z=0;z<16;++z) for(int x=0;x<16;++x) {
-        const unsigned h=static_cast<unsigned>(x*1664525U+z*1013904223U);
-        const int height=3+static_cast<int>((h>>27U)&3U);
-        for(int y=0;y<height;++y) {
-            const BlockId id=y==height-1?kGrass:(y<2?kStone:kDirt);
-            gWorld.setBlock(x,y,z,id);
-        }
-    }
-    gPlayer.x=8.0f;gPlayer.y=12.0f;gPlayer.z=8.0f;
+void initializeWorld() {
+    gPlayer.x=8.5f;
+    gPlayer.z=8.5f;
+    gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(8,8,kWorldSeed))+1.05f;
+    gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1);
     rebuildDirtyMeshes();
 }
 bool createContext(HWND window) {
@@ -117,8 +118,10 @@ void updatePlayer(float dt) {
 }
 void setTitle(double fps,SIZE_T memoryBytes) {
     std::ostringstream s;
-    s<<"VoxelCraft 0.2.1 | FPS "<<static_cast<int>(fps)<<" | Quads "<<totalMeshQuads()
-     <<" | Chunks "<<gMeshes.size()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
+    s<<"VoxelCraft 0.3.0 | FPS "<<static_cast<int>(fps)<<" | RD "<<gStreamer.renderDistance()
+     <<" | Chunks "<<gWorld.loadedChunkCount()<<" | Pending "<<gStreamStatus.pending
+     <<" | Quads "<<totalMeshQuads()
+     <<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
     const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
 }
 void renderFrame(int width,int height) {
@@ -133,7 +136,15 @@ void renderFrame(int width,int height) {
     glMatrixMode(GL_MODELVIEW);glLoadIdentity();
     glRotatef(-gPitch,1.0f,0.0f,0.0f);glRotatef(-gYaw,0.0f,1.0f,0.0f);
     glTranslatef(-gPlayer.x,-(gPlayer.y+1.62f),-gPlayer.z);
+    const ChunkPos playerChunk{
+        ChunkManager::chunkCoordinate(static_cast<std::int32_t>(std::floor(gPlayer.x))),
+        ChunkManager::chunkCoordinate(static_cast<std::int32_t>(std::floor(gPlayer.z)))
+    };
+    const std::int64_t renderRadius = gStreamer.renderDistance();
     for (const auto& entry : gMeshes) {
+        const std::int64_t dx = static_cast<std::int64_t>(entry.first.x) - playerChunk.x;
+        const std::int64_t dz = static_cast<std::int64_t>(entry.first.z) - playerChunk.z;
+        if (std::llabs(dx) > renderRadius || std::llabs(dz) > renderRadius) continue;
         const Mesh& mesh = entry.second;
         if (mesh.vertices.empty()) continue;
         glPushMatrix();
@@ -161,6 +172,8 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
     case WM_KEYDOWN:
         if(wParam<256)gKeys[wParam]=true;
         if(wParam==VK_SPACE)gJumpPending=true;
+        if(wParam==VK_OEM_4)gStreamer.setRenderDistance(gStreamer.renderDistance()-1); // [
+        if(wParam==VK_OEM_6)gStreamer.setRenderDistance(gStreamer.renderDistance()+1); // ]
         if(wParam==VK_ESCAPE)DestroyWindow(window);
         return 0;
     case WM_KEYUP:
@@ -192,7 +205,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
     wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=kWindowClass;
     if(!RegisterClassA(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 1;
     RECT rect{0,0,960,540};AdjustWindowRect(&rect,WS_OVERLAPPEDWINDOW,FALSE);
-    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.2",WS_OVERLAPPEDWINDOW,
+    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.3.0",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,rect.right-rect.left,rect.bottom-rect.top,
         nullptr,nullptr,instance,nullptr);
     if(!gWindow||!createContext(gWindow)){
@@ -202,7 +215,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         MessageBoxA(gWindow,"VoxelCraft requires an OpenGL 1.4 compatible driver.","Unsupported OpenGL",MB_ICONERROR);
         wglMakeCurrent(nullptr,nullptr);wglDeleteContext(gContext);ReleaseDC(gWindow,gDevice);return 3;
     }
-    buildDemoWorld();ShowWindow(gWindow,showCommand);UpdateWindow(gWindow);
+    initializeWorld();ShowWindow(gWindow,showCommand);UpdateWindow(gWindow);
     LARGE_INTEGER frequency{},last{},now{};QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&last);
     double frames=0.0;MSG message{};bool running=true;
     while(running){
@@ -214,6 +227,8 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         QueryPerformanceCounter(&now);
         const float dt=static_cast<float>(static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart));
         last=now;updatePlayer(dt);
+        gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1);
+        rebuildDirtyMeshes();
         RECT client{};GetClientRect(gWindow,&client);renderFrame(client.right-client.left,client.bottom-client.top);
         ++frames;
         const double elapsed=static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart);

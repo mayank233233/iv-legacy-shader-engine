@@ -1,4 +1,4 @@
-# VoxelCraft 0.2.1 — native voxel-engine rebuild
+# VoxelCraft 0.3.0 — deterministic terrain and chunk streaming
 
 VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It is not a Minecraft mod, launcher, embedded client, or a reimplementation based on copied Minecraft source.
 
@@ -8,7 +8,9 @@ VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It
 - Win32 window and WGL context with a fixed-function OpenGL 1.4 minimum runtime check; no shaders, VBOs, VAOs, FBOs or Vulkan.
 - Compact 16×16 horizontal chunks composed of 16³ sections with 16-bit block IDs.
 - Packed 4-bit sky-light and block-light storage foundations.
-- Bounded chunk manager, negative-coordinate mapping and neighbor dirty tracking.
+- Bounded chunk manager, negative-coordinate mapping, neighbor dirty tracking and safe eviction of unedited generated chunks.
+- Deterministic seeded terrain height generation with smooth multi-scale value noise.
+- Incremental chunk streaming, nearest-first generation budget and configurable render distance (1–4 chunks).
 - CPU greedy mesher with per-face texture IDs and neighbor-aware transparent-block boundaries.
 - Section-aware chunk mesher that samples loaded neighbor chunks and adjacent vertical sections.
 - Per-chunk mesh cache; block edits rebuild only dirty chunks, including loaded edge-neighbors.
@@ -18,7 +20,7 @@ VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It
 - FPS, process working-set, loaded mesh count and total mesh-quad telemetry in the Windows title bar.
 - Automated core tests, Windows x86 and Linux headless CI jobs.
 
-This is an early engine prototype, not complete Minecraft gameplay. The visual application currently uses an original generated terrain and placeholder block colors. Chunk-local mesh caching is implemented, but automatic chunk streaming/render-distance controls, texture-atlas loading, full lighting propagation, inventory, entities and multiplayer remain unimplemented. The world-save and physics modules are tested; the current demo does not yet expose save/load menus.
+This is an early engine prototype, not complete Minecraft gameplay. The visual application now streams original deterministic terrain around the player and culls meshes outside the selected square render distance. Generated chunks outside the active area can be evicted; chunks containing player edits are deliberately pinned in memory so they cannot silently disappear. Until per-chunk save/restore is implemented, enough edits can fill the resident-chunk cap and pause further streaming. Placeholder block colors remain in use. Texture-atlas/PNG loading, full lighting propagation, inventory, entities and multiplayer are still unimplemented. The world-save and physics modules are tested; the application does not yet expose save/load menus.
 
 ## Build on Windows
 
@@ -42,6 +44,7 @@ The resulting application is build/Release/VoxelCraft.exe.
 - W / A / S / D: move.
 - Mouse: look around.
 - Space: jump.
+- `[` / `]`: decrease / increase render distance (1–4 chunks).
 - Left mouse: break the targeted block (6-block reach).
 - Right mouse: place a stone block against the targeted face.
 - Escape: quit.

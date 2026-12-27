@@ -7,7 +7,9 @@ The Win32 prototype reports once per second in its window title:
 - Average FPS over the title-update interval.
 - Process working-set RAM reported by Windows.
 - Total greedy mesh quads across resident meshes.
-- Number of resident chunk meshes.
+- Number of resident chunks.
+- Selected render distance.
+- Total mesh quad count.
 
 The measurement path uses Win32 performance counters and process memory information. It does not currently report 1% low FPS, per-frame CPU time, GPU time, draw-call count, or chunk build duration.
 
@@ -28,3 +30,11 @@ When the target machine is available, record:
 - Chunk generation and mesh rebuild times.
 
 Do not compare performance across runs unless the same world seed, camera position, resolution and settings are used.
+
+## Streaming guardrails
+
+- The app's resident chunk manager is capped at 81 chunks.
+- The default render distance is 2 chunks (a 5×5 square); the range is 1–4 chunks.
+- At most one new chunk is generated per frame in the current Win32 app loop.
+- Generated chunks outside the active radius may be unloaded. Chunks modified through the player edit API are pinned to prevent data loss. They can consume resident capacity until per-chunk persistence is implemented.
+- These are design limits, not measured target-PC performance results.

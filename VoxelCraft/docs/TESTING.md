@@ -1,4 +1,4 @@
-# Testing — 0.2.0
+# Testing — 0.3.0
 
 ## Automated coverage
 
@@ -18,6 +18,11 @@
 - Player gravity and floor collision.
 - Player horizontal wall collision.
 - Voxel DDA block raycast with previous-cell and face-normal result.
+- Chunk unload refuses to discard player-edited chunks and dirties neighboring mesh entries.
+- Terrain height generation is repeatable for a fixed seed.
+- Render-distance streaming fills a 3×3 chunk region over bounded update budgets.
+- Streaming preserves edited chunks when the player moves away.
+- Streamer reports capacity backpressure without exceeding the resident chunk limit.
 - World save/load round trip, light preservation, CRC corruption rejection and transactional load behavior.
 
 ## Verification levels
@@ -44,3 +49,9 @@ CI success is not target-hardware certification.
 - Physical Windows 8.1 / Pentium E5200 / GMA 3100 runtime and performance: not tested.
 
 Workflow run: https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/52108513658
+
+## 0.3.0 verification
+
+CI verification for this change is pending. The test cases above are committed with the implementation; do not treat them as passing until the new workflow run completes.
+
+Physical Windows 8.1 / Pentium E5200 / GMA 3100 runtime and performance remain unverified.

@@ -1,6 +1,6 @@
 # Roadmap
 
-## 0.2 — chunk core and playable prototype (current)
+## 0.2 — chunk core and playable prototype (implemented)
 - [x] 16×16 horizontal chunks and 16³ sections.
 - [x] Compact block IDs and packed nibble light storage.
 - [x] Bounded chunk manager, negative-coordinate mapping and dirty tracking.
@@ -14,11 +14,15 @@
 - [ ] Target Windows 8.1 / GMA 3100 validation.
 - [ ] Expose save/load through the UI.
 
-## 0.3 — assets and world streaming
+## 0.3 — deterministic terrain and bounded streaming (implemented in part)
+- [x] Deterministic seeded terrain height field and chunk population.
+- [x] Incremental nearest-first chunk streaming with a per-update generation budget.
+- [x] Render-distance settings (1–4 chunks) and render culling.
+- [x] Safe eviction of unedited generated chunks; player-edited chunks stay pinned.
+- [ ] Per-chunk persistence so edited chunks can be safely evicted and reloaded.
+- [ ] Persist world seed and generator version in world metadata.
 - [ ] Texture atlas loading, PNG decoding and per-face texture mapping.
 - [ ] Separate opaque, cutout and translucent mesh queues.
-- [ ] Configurable render distance and bounded chunk streaming.
-- [ ] Deterministic terrain generator and seed persistence.
 - [ ] Incremental CPU sky/block light propagation.
 
 ## 0.4 — sandbox gameplay

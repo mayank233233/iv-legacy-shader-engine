@@ -63,8 +63,11 @@ public:
     BlockId getLocal(int x, int y, int z) const noexcept;
     bool setLocal(int x, int y, int z, BlockId id) noexcept;
     std::size_t memoryBytes() const noexcept;
+    bool hasPlayerEdits() const noexcept { return playerEdited_; }
+    void markPlayerModified() noexcept { playerEdited_ = true; }
 private:
     ChunkPos position_;
     std::vector<ChunkSection> sections_;
+    bool playerEdited_ = false;
 };
 } // namespace voxelcraft

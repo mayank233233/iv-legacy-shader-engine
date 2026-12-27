@@ -1,5 +1,7 @@
 #include "voxelcraft/chunk.hpp"
 #include "voxelcraft/chunk_mesher.hpp"
+#include "voxelcraft/chunk_streamer.hpp"
+#include "voxelcraft/terrain_generator.hpp"
 #include "voxelcraft/greedy_mesher.hpp"
 #include "voxelcraft/player.hpp"
 #include "voxelcraft/world.hpp"
@@ -121,6 +123,73 @@ void testChunkMesherNeighbourAndSectionBoundaries(){
     for(const auto& vertex:acrossSections.vertices) if(vertex.y>=16.0f) upperVertex=true;
     CHECK(upperVertex);
 }
+void testChunkUnloadPreservesPlayerEdits(){
+    using namespace voxelcraft;
+    ChunkManager world(4,2);
+    CHECK(world.createChunk({0,0})!=nullptr);
+    CHECK(world.createChunk({1,0})!=nullptr);
+    world.takeDirtyChunks();
+    CHECK(world.setBlock(15,2,0,kStone));
+    CHECK(world.findChunk({0,0})->hasPlayerEdits());
+    CHECK(!world.unloadChunk({0,0}));
+    CHECK(world.unloadChunk({1,0}));
+    CHECK(world.findChunk({1,0})==nullptr);
+    CHECK(world.findChunk({0,0})!=nullptr);
+    const auto dirty=world.takeDirtyChunks();
+    bool own=false,removed=false;
+    for(const auto& p:dirty){if(p==ChunkPos{0,0})own=true;if(p==ChunkPos{1,0})removed=true;}
+    CHECK(own&&removed);
+}
+void testTerrainGenerationAndStreaming(){
+    using namespace voxelcraft;
+    constexpr std::uint32_t seed=0xC0FFEEU;
+    ChunkManager world(16,4);
+    ChunkStreamer streamer(1);
+    CHECK(streamer.renderDistance()==1);
+    streamer.setRenderDistance(0);CHECK(streamer.renderDistance()==1);
+    streamer.setRenderDistance(9);CHECK(streamer.renderDistance()==4);
+    streamer.setRenderDistance(1);
+
+    ChunkStreamUpdate update{};
+    for(int i=0;i<4;++i) update=streamer.update(world,0.5f,0.5f,seed,3);
+    CHECK(world.loadedChunkCount()==9);
+    CHECK(update.pending==0);
+    CHECK(!update.capacityBlocked);
+    const int height=TerrainGenerator::surfaceHeight(0,0,seed);
+    CHECK(height>=4&&height<=40);
+    CHECK(TerrainGenerator::surfaceHeight(0,0,seed)==height);
+    CHECK(world.getBlock(0,height,0)==kGrass);
+    CHECK(world.getBlock(0,height-1,0)==kDirt);
+    CHECK(!world.findChunk({0,0})->hasPlayerEdits());
+
+    ChunkManager repeatA(2,4),repeatB(2,4);
+    Chunk* chunkA=repeatA.createChunk({-1,-1});
+    Chunk* chunkB=repeatB.createChunk({-1,-1});
+    CHECK(chunkA!=nullptr&&chunkB!=nullptr);
+    TerrainGenerator::populate(*chunkA,seed);
+    TerrainGenerator::populate(*chunkB,seed);
+    for(int z=0;z<16;++z)for(int x=0;x<16;++x)
+        for(int y=0;y<32;++y)CHECK(chunkA->getLocal(x,y,z)==chunkB->getLocal(x,y,z));
+
+    CHECK(world.setBlock(1,50,1,kGlowstone));
+    const auto moved=streamer.update(world,160.5f,0.5f,seed,16);
+    CHECK(moved.loaded==9);
+    CHECK(moved.pending==0);
+    CHECK(moved.retainedEdited>=1);
+    CHECK(world.findChunk({0,0})!=nullptr);
+    CHECK(world.findChunk({0,0})->hasPlayerEdits());
+    CHECK(world.getBlock(1,50,1)==kGlowstone);
+    CHECK(world.findChunk({0,1})==nullptr); // old unedited generated chunk was evicted
+    CHECK(world.loadedChunkCount()<=world.maxChunks());
+
+    ChunkManager limited(2,4);
+    ChunkStreamer limitedStreamer(1);
+    const auto limitedUpdate=limitedStreamer.update(limited,0.5f,0.5f,seed,16);
+    CHECK(limitedUpdate.loaded==2);
+    CHECK(limitedUpdate.pending==7);
+    CHECK(limitedUpdate.capacityBlocked);
+    CHECK(limited.loadedChunkCount()==2);
+}
 void testWorldSaveLoadAndCorruption(){
     using namespace voxelcraft;
     const auto path=std::filesystem::temp_directory_path()/"voxelcraft-worldstore-test.vxw";
@@ -150,7 +219,7 @@ int main(){
     testNibbleStorage();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }

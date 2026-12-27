@@ -1,5 +1,6 @@
 #include "voxelcraft/world.hpp"
 #include <algorithm>
+#include <limits>
 #include <tuple>
 #include <utility>
 
@@ -25,6 +26,33 @@ Chunk* ChunkManager::createChunk(ChunkPos position) {
     markDirty(position);
     return &inserted.first->second;
 }
+bool ChunkManager::unloadChunk(ChunkPos position, bool discardPlayerEdits) {
+    auto found = chunks_.find(position);
+    if (found == chunks_.end()) return false;
+    if (found->second.hasPlayerEdits() && !discardPlayerEdits) return false;
+
+    chunks_.erase(found);
+    dirty_.erase(position);
+    markDirty(position); // renderer uses the missing chunk entry to discard its mesh
+
+    if (position.x > std::numeric_limits<std::int32_t>::min()) {
+        const ChunkPos west{position.x - 1, position.z};
+        if (findChunk(west)) markDirty(west);
+    }
+    if (position.x < std::numeric_limits<std::int32_t>::max()) {
+        const ChunkPos east{position.x + 1, position.z};
+        if (findChunk(east)) markDirty(east);
+    }
+    if (position.z > std::numeric_limits<std::int32_t>::min()) {
+        const ChunkPos north{position.x, position.z - 1};
+        if (findChunk(north)) markDirty(north);
+    }
+    if (position.z < std::numeric_limits<std::int32_t>::max()) {
+        const ChunkPos south{position.x, position.z + 1};
+        if (findChunk(south)) markDirty(south);
+    }
+    return true;
+}
 Chunk* ChunkManager::findChunk(ChunkPos position) noexcept {
     auto it = chunks_.find(position);
     return it == chunks_.end() ? nullptr : &it->second;
@@ -43,6 +71,7 @@ bool ChunkManager::setBlock(std::int32_t worldX, int worldY, std::int32_t worldZ
     const ChunkPos pos{chunkCoordinate(worldX), chunkCoordinate(worldZ)};
     Chunk* chunk = createChunk(pos);
     if (!chunk || !chunk->setLocal(localCoordinate(worldX), worldY, localCoordinate(worldZ), id)) return false;
+    chunk->markPlayerModified();
     markDirty(pos);
     const int lx = localCoordinate(worldX), lz = localCoordinate(worldZ);
     if (lx == 0) markDirty({pos.x - 1, pos.z});
