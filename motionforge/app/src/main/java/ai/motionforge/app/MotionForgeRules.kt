@@ -36,4 +36,44 @@ object MotionForgeRules {
             null
         }
     }
+    fun providerErrorMessage(statusCode: Int?, responseBody: String?): String {
+        val raw = responseBody.orEmpty().trim()
+        if (raw.isBlank()) {
+            return if (statusCode != null) "Provider request failed (HTTP $statusCode). The service returned no explanation."
+            else "The provider reported a generation error without details."
+        }
+
+        var message = raw
+        if (raw.startsWith("<") || raw.contains("<html", ignoreCase = true) || raw.contains("<!doctype", ignoreCase = true)) {
+            val title = Regex("(?is)<title[^>]*>(.*?)</title>").find(raw)?.groupValues?.get(1)
+            val textOnly = raw
+                .replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
+                .replace(Regex("(?s)<[^>]+>"), " ")
+                .replace("&nbsp;", " ")
+                .replace("&amp;", "&")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            message = when {
+                !title.isNullOrBlank() -> title.replace(Regex("<[^>]+>"), "").trim()
+                textOnly.isNotBlank() -> textOnly
+                else -> "The provider or its hosting proxy returned an HTML error page."
+            }
+            if (message.length > 220) message = message.take(220).trimEnd() + "…"
+            if (message.isBlank()) message = "The provider or its hosting proxy returned an HTML error page."
+        } else {
+            // Prefer a useful JSON error field over exposing a raw response payload.
+            val jsonMessage = Regex("(?is)\"(?:detail|message|error|description)\"\\s*:\\s*\"(.*?)\"")
+                .find(raw)?.groupValues?.get(1)
+            if (!jsonMessage.isNullOrBlank()) message = jsonMessage
+            if (message.length > 220) message = message.take(220).trimEnd() + "…"
+        }
+
+        val prefix = if (statusCode != null) "Provider HTTP $statusCode: " else "Provider: "
+        return prefix + message + if (raw.startsWith("<") || raw.contains("<html", ignoreCase = true)) {
+            " (The service returned a web page instead of the expected API response.)"
+        } else ""
+    }
+
 }
