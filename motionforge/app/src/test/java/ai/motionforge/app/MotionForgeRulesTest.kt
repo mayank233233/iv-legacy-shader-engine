@@ -42,4 +42,24 @@ class MotionForgeRulesTest {
         assertNull(MotionForgeRules.normalizeHttpsBaseUrl("https://example.hf.space/?token=secret"))
     }
 
+    @Test
+    fun convertsHtmlProviderFailuresIntoReadableMessages() {
+        val message = MotionForgeRules.providerErrorMessage(
+            503,
+            "<!doctype html><html><head><title>Service Unavailable</title></head><body><h1>Try again later</h1></body></html>"
+        )
+        assertTrue(message.contains("HTTP 503"))
+        assertTrue(message.contains("Service Unavailable"))
+        assertFalse(message.contains("<html"))
+    }
+
+    @Test
+    fun handlesJsonAndEmptyProviderErrors() {
+        assertTrue(
+            MotionForgeRules.providerErrorMessage(429, """{"detail":"Queue is full"}""")
+                .contains("Queue is full")
+        )
+        assertTrue(MotionForgeRules.providerErrorMessage(null, "").contains("without details"))
+    }
+
 }
