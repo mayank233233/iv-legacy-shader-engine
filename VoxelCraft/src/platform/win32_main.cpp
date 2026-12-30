@@ -84,11 +84,13 @@ struct OpenGLCapabilities {
     std::string version;
     std::string vendor;
     std::string renderer;
+    std::string extensions;
     int major = 0;
     int minor = 0;
     bool multitexture = false;
     bool textureCompression = false;
     bool vertexBufferObjects = false;
+    bool softwareRenderer = false;
 };
 OpenGLCapabilities gOpenGL;
 
@@ -200,6 +202,10 @@ void captureOpenGLCapabilities() {
     gOpenGL.version = version ? version : "unavailable";
     gOpenGL.vendor = vendor ? vendor : "unavailable";
     gOpenGL.renderer = renderer ? renderer : "unavailable";
+    gOpenGL.extensions = extensions ? extensions : "unavailable";
+    gOpenGL.softwareRenderer = gOpenGL.renderer.find("GDI Generic") != std::string::npos ||
+        gOpenGL.renderer.find("Microsoft") != std::string::npos ||
+        gOpenGL.vendor.find("Microsoft") != std::string::npos;
     parseOpenGLVersion(gOpenGL.version, gOpenGL.major, gOpenGL.minor);
     gOpenGL.multitexture = atLeastOpenGL(1, 3) ||
         hasExtension(extensions, "GL_ARB_multitexture");
@@ -215,12 +221,14 @@ void writeOpenGLCapabilitiesLog() {
     log << "OpenGL version: " << gOpenGL.version << '\n'
         << "Vendor: " << gOpenGL.vendor << '\n'
         << "Renderer: " << gOpenGL.renderer << '\n'
+        << "Software/generic renderer suspected: " << (gOpenGL.softwareRenderer ? "yes" : "no") << '\n'
         << "Parsed version: " << gOpenGL.major << '.' << gOpenGL.minor << '\n'
         << "OpenGL 1.4 core: " << (atLeastOpenGL(1, 4) ? "yes" : "no") << '\n'
         << "Multitexture: " << (gOpenGL.multitexture ? "yes" : "no") << '\n'
         << "Texture compression: " << (gOpenGL.textureCompression ? "yes" : "no") << '\n'
         << "Vertex buffer objects advertised: " << (gOpenGL.vertexBufferObjects ? "yes" : "no") << '\n'
         << "Vertex buffer objects active: " << (gVboReady ? "yes" : "no") << '\n'
+        << "Extensions: " << gOpenGL.extensions << '\n'
         << "Note: capability detection does not benchmark performance or prove GPU execution.\n";
 }
 
