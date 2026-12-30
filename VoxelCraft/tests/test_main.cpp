@@ -557,6 +557,19 @@ void testSurvivalHealthHungerAndFood(){
  state.hungerTimer=27.0f;SurvivalSystem::update(state,1.0f,true);CHECK(state.hunger==18);
  state.health=18;state.healthTimer=7.0f;SurvivalSystem::update(state,1.0f,false);CHECK(state.health==19);
  SurvivalSystem::damage(state,7);CHECK(state.health==12);
+ Inventory armor;
+ CHECK(armor.restoreEquipmentSlot(EquipmentSlot::Head,itemId("minecraft:diamond_helmet"),1));
+ CHECK(armor.restoreEquipmentSlot(EquipmentSlot::Chest,itemId("minecraft:diamond_chestplate"),1));
+ CHECK(armor.restoreEquipmentSlot(EquipmentSlot::Legs,itemId("minecraft:diamond_leggings"),1));
+ CHECK(armor.restoreEquipmentSlot(EquipmentSlot::Feet,itemId("minecraft:diamond_boots"),1));
+ SurvivalState armored;SurvivalSystem::damage(armored,10,&armor);
+ CHECK(armored.health==16&&armor.armorPoints()==20);
+ CHECK(armor.equipment(EquipmentSlot::Head).damage==1);
+ CHECK(armor.equipment(EquipmentSlot::Chest).damage==1);
+ CHECK(armor.equipment(EquipmentSlot::Legs).damage==1);
+ CHECK(armor.equipment(EquipmentSlot::Feet).damage==1);
+ SurvivalState unarmored;SurvivalSystem::damage(unarmored,10);
+ CHECK(unarmored.health==10);
  state.hunger=0;state.healthTimer=3.0f;SurvivalSystem::update(state,1.0f,false);CHECK(state.health==11);
  state.health=1;SurvivalSystem::damage(state,5);CHECK(!state.alive());
  SurvivalSystem::respawn(state);CHECK(state.alive()&&state.health==20&&state.hunger==20);
@@ -570,12 +583,11 @@ void testSelectedFoodConsumption(){
  CHECK(state.hunger==15&&inv.slot(0).count==1);
  CHECK(inv.selectHotbar(1));CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
  CHECK(state.hunger==15&&inv.slot(1).count==1);
- CHECK(inv.add(itemId("minecraft:cod_bucket"),1));
- CHECK(inv.selectHotbar(0));
- CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
- CHECK(inv.slot(0).count==1&&state.hunger==15);
- CHECK(inv.selectHotbar(0));state.hunger=19;
+ state.hunger=19;CHECK(inv.selectHotbar(0));
  CHECK(SurvivalSystem::eatSelectedFood(state,inv));CHECK(state.hunger==20&&inv.slot(0).empty());
+ CHECK(inv.add(itemId("minecraft:cod_bucket"),1));CHECK(inv.selectHotbar(0));
+ CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
+ CHECK(inv.slot(0).count==1&&state.hunger==20);
  CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
 }
 void testPlayerStoreV1Migration(){
