@@ -205,6 +205,9 @@ bool EntityStore::load(EntityManager& entities,const std::filesystem::path& path
         if((version<1U||version>kVersion)||count>kMaxDrops){
             fail(error,"Entity save version or drop count is unsupported.");return false;
         }
+        if((version>=2U&&size<24U)||(version>=4U&&size<32U)){
+            fail(error,"Entity save header is truncated.");return false;
+        }
         const std::uint32_t animalCount=version>=2U?get32(bytes,16U):0U;
         const std::uint32_t hostileCount=version>=4U?get32(bytes,20U):0U;
         const std::uint32_t projectileCount=version>=4U?get32(bytes,24U):0U;
