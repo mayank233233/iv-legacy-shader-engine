@@ -366,6 +366,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
     std::ostringstream s;
     s<<"VoxelCraft 0.5.2 | FPS "<<static_cast<int>(fps)
      <<" | GL "<<(gGlVersion.empty()?"unknown":gGlVersion)
+     <<" | "<<gGlVendor<<" / "<<gGlRenderer
      <<(gUseOpenGL14Batch?" [1.4 multi-draw]":" [1.1 draw path]")
      <<" | "<<(gSurvival.creative?"CREATIVE":"SURVIVAL")
      <<" HP "<<gSurvival.health<<" Armor "<<static_cast<int>(gInventory.armorPoints())
