@@ -21,6 +21,7 @@ enum ItemFlags : std::uint16_t {
     ItemPotion = 1u << 7,
     ItemProjectile = 1u << 8
 };
+struct ItemCombatProfile { int damage=1; float attackInterval=0.5f; float reach=3.0f; float knockback=2.0f; };
 struct ItemDefinition {
     ItemId id;
     const char* identifier;
@@ -42,6 +43,7 @@ public:
     ItemId find(const char* namespacedIdentifier) const noexcept;
     ToolType toolFor(ItemId id) const noexcept;
  int attackDamage(ItemId id) const noexcept;
+ ItemCombatProfile combatProfile(ItemId id) const noexcept;
  float miningSpeed(ItemId id) const noexcept;
  EquipmentSlot equipmentSlotFor(ItemId id) const noexcept;
 private:
