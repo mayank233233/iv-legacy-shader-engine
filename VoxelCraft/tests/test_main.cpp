@@ -302,6 +302,52 @@ void testChunkMesherNeighbourAndSectionBoundaries(){
     for(const auto& vertex:acrossSections.vertices) if(vertex.y>=16.0f) upperVertex=true;
     CHECK(upperVertex);
 }
+void testChunkMesherCachedBordersMatchWorldSampling(){
+    using namespace voxelcraft;
+    ChunkManager world(16,2);
+    for(int cz=-1;cz<=1;++cz)for(int cx=-1;cx<=1;++cx)
+        CHECK(world.createChunk({cx,cz})!=nullptr);
+    for(int y=0;y<32;++y)for(int z=-16;z<32;++z)for(int x=-16;x<32;++x){
+        const int pattern=(x*7+y*11+z*13);
+        if(pattern%19==0) CHECK(world.setBlock(x,y,z,(pattern%3==0)?kGlass:kStone));
+        else if(pattern%23==0) CHECK(world.setBlock(x,y,z,kOakLeaves));
+    }
+    for(int y=0;y<32;y+=3)for(int z=-16;z<32;z+=5)for(int x=-16;x<32;x+=7)
+        world.setSkyLight(x,y,z,static_cast<std::uint8_t>((x-y+z)&15));
+
+    const auto& registry=BlockRegistry::defaults();
+    for(int cz=-1;cz<=1;++cz)for(int cx=-1;cx<=1;++cx){
+        const ChunkPos position{cx,cz};
+        Mesh reference;
+        for(int sectionIndex=0;sectionIndex<2;++sectionIndex){
+            const int baseY=sectionIndex*16;
+            const std::int64_t originX=static_cast<std::int64_t>(cx)*16;
+            const std::int64_t originZ=static_cast<std::int64_t>(cz)*16;
+            const BlockSampler block=[&world,originX,originZ,baseY](int x,int y,int z){
+                return world.getBlock(static_cast<std::int32_t>(originX+x),baseY+y,
+                                      static_cast<std::int32_t>(originZ+z));
+            };
+            const LightSampler light=[&world,originX,originZ,baseY](int x,int y,int z){
+                const auto wx=static_cast<std::int32_t>(originX+x);
+                const auto wz=static_cast<std::int32_t>(originZ+z);
+                return std::max(world.getSkyLight(wx,baseY+y,wz),
+                                world.getBlockLight(wx,baseY+y,wz));
+            };
+            GreedyMesher::append(reference,block,registry,{},light,static_cast<float>(baseY));
+        }
+        const Mesh optimized=ChunkMesher::build(world,position);
+        CHECK(optimized.quadCount==reference.quadCount);
+        CHECK(optimized.vertices.size()==reference.vertices.size());
+        const std::size_t count=std::min(optimized.vertices.size(),reference.vertices.size());
+        for(std::size_t i=0;i<count;++i){
+            const auto& a=optimized.vertices[i];const auto& b=reference.vertices[i];
+            CHECK(a.x==b.x&&a.y==b.y&&a.z==b.z);
+            CHECK(a.nx==b.nx&&a.ny==b.ny&&a.nz==b.nz);
+            CHECK(a.r==b.r&&a.g==b.g&&a.b==b.b&&a.a==b.a);
+            CHECK(a.texture==b.texture&&a.u==b.u&&a.v==b.v);
+        }
+    }
+}
 void testChunkMeshBatcherWorldCoordinates(){
     using namespace voxelcraft;
     Mesh negative;
@@ -647,7 +693,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedyMesherAppendMatchesBuild();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkMeshBatcherWorldCoordinates();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkMesherCachedBordersMatchWorldSampling();testChunkMeshBatcherWorldCoordinates();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
