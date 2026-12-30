@@ -815,6 +815,18 @@ void testPassiveAnimalSpawningAndWander(){
   for(int i=0;i<5;++i)entities.update(world,0.1f);
   CHECK(entities.collectNearbyDrops(loot,drop.x,drop.y,drop.z));
   CHECK(loot.countOf(itemId("minecraft:apple"))==4);
+  Inventory partial;
+  CHECK(partial.restoreSlot(0,itemId("minecraft:apple"),63));
+  for(std::size_t slot=1;slot<kInventorySlots;++slot)
+   CHECK(partial.restoreSlot(slot,itemId("minecraft:stone"),64));
+  CHECK(entities.spawnDrop(itemId("minecraft:apple"),4,drop.x,drop.y+1.0f,drop.z));
+  for(int i=0;i<5;++i)entities.update(world,0.1f);
+  CHECK(entities.collectNearbyDrops(partial,drop.x,drop.y,drop.z));
+  CHECK(partial.countOf(itemId("minecraft:apple"))==64);
+  CHECK(entities.drops().size()==1&&entities.drops().front().count==3);
+  CHECK(partial.remove(itemId("minecraft:stone"),64));
+  CHECK(entities.collectNearbyDrops(partial,drop.x,drop.y,drop.z));
+  CHECK(partial.countOf(itemId("minecraft:apple"))==67&&entities.drops().empty());
 
   CHECK(!entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,4));
  }
