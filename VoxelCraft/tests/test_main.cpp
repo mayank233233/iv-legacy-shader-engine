@@ -618,6 +618,18 @@ void testPassiveAnimalSpawningAndWander(){
   CHECK(entities.size()==before-1);
   CHECK(totalHealth()==healthBefore-10);
   CHECK(!entities.hasTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f));
+  CHECK(entities.drops().size()==1);
+  const ItemDrop drop=entities.drops().front();
+  CHECK(drop.item==itemId("minecraft:mutton")||drop.item==itemId("minecraft:porkchop")||drop.item==itemId("minecraft:beef"));
+  CHECK(drop.count>=1&&drop.count<=2&&drop.pickupDelay>0.0f);
+  Inventory loot;
+  CHECK(!entities.collectNearbyDrops(loot,drop.x,drop.y,drop.z));
+  CHECK(loot.countOf(drop.item)==0);
+  for(int i=0;i<5;++i)entities.update(world,0.1f);
+  CHECK(entities.collectNearbyDrops(loot,drop.x,drop.y,drop.z));
+  CHECK(loot.countOf(drop.item)==drop.count);
+  CHECK(entities.drops().empty());
+  CHECK(!entities.collectNearbyDrops(loot,drop.x,drop.y,drop.z));
   CHECK(!entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,4));
  }
  CHECK(!entities.hasTarget(0,0,0,0,0,0,3));
