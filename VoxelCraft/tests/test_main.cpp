@@ -482,7 +482,8 @@ void testPlayerStoreRoundTripAndCorruption(){
  PlayerState loaded;Inventory loadedInv;SurvivalState loadedState;
  CHECK(PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
  CHECK(loaded.x==player.x&&loaded.y==player.y&&loaded.z==player.z);
- CHECK(loadedInv.countOf(itemId("minecraft:oak_planks"))==37&&loadedInv.countOf(itemId("minecraft:apple"))==3);\n CHECK(loadedInv.countOf(itemId("minecraft:diamond_sword"))==1);
+ CHECK(loadedInv.countOf(itemId("minecraft:oak_planks"))==37&&loadedInv.countOf(itemId("minecraft:apple"))==3);
+ CHECK(loadedInv.countOf(itemId("minecraft:diamond_sword"))==1);
  CHECK(loadedInv.selectedSlot()==4);CHECK(loadedState.health==13&&loadedState.hunger==7&&loadedState.creative);
  {std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);f.seekp(22);char v=0;f.write(&v,1);}
  CHECK(!PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
