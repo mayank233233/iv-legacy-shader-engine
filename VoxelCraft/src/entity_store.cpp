@@ -18,7 +18,7 @@
 namespace voxelcraft {
 namespace {
 constexpr std::array<std::uint8_t,8> kMagic{{'V','X','E','N','T','I','T','Y'}};
-constexpr std::uint32_t kVersion=5;
+constexpr std::uint32_t kVersion=6;
 constexpr std::uint32_t kMaxDrops=4096;
 constexpr std::uint32_t kMaxAnimals=24;
 constexpr std::uint32_t kMaxHostiles=32;
@@ -79,7 +79,10 @@ bool validHostile(const HostileMob& mob) noexcept {
         mob.yaw>=0.0f&&mob.yaw<360.0f&&mob.health>=1&&mob.health<=20&&
         mob.attackCooldown>=0.0f&&mob.attackCooldown<=30.0f&&mob.fuseTimer>=0.0f&&mob.fuseTimer<=2.0f&&mob.burningTimer>=0.0f&&mob.burningTimer<1.0f&&
         std::fabs(mob.knockbackX)<=8.0f&&std::fabs(mob.knockbackZ)<=8.0f&&mob.randomState!=0U&&
-        static_cast<std::uint8_t>(mob.kind)<=static_cast<std::uint8_t>(HostileKind::Stray);
+        static_cast<std::uint8_t>(mob.kind)<=static_cast<std::uint8_t>(HostileKind::Slime)&&
+        (mob.size==1U||mob.size==2U||mob.size==4U)&&
+        (mob.kind==HostileKind::Slime||mob.size==1U)&&
+        (mob.kind!=HostileKind::Slime||mob.health<=static_cast<int>(mob.size*mob.size));
 }
 bool validProjectile(const MobProjectile& p) noexcept {
     return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z)&&
@@ -148,7 +151,7 @@ bool EntityStore::save(const EntityManager& entities,const std::filesystem::path
             putFloat(bytes,mob.attackCooldown);putFloat(bytes,mob.fuseTimer);putFloat(bytes,mob.burningTimer);
             putFloat(bytes,mob.knockbackX);putFloat(bytes,mob.knockbackZ);
             put32(bytes,mob.randomState);put8(bytes,static_cast<std::uint8_t>(mob.kind));
-            put8(bytes,mob.primed?1U:0U);
+            put8(bytes,mob.primed?1U:0U);put8(bytes,mob.size);
             if(bytes.size()+4U>kMaxBytes){fail(error,"Hostile mobs exceed the save-size limit.");return false;}
         }
         for(const auto& projectile:projectiles){
@@ -256,7 +259,7 @@ bool EntityStore::load(EntityManager& entities,const std::filesystem::path& path
         }
         std::vector<HostileMob> hostiles;hostiles.reserve(hostileCount);
         for(std::uint32_t i=0;i<hostileCount;++i){
-            if(offset+(version>=5U?46U:42U)>bytes.size()-4U){fail(error,"Entity save contains a truncated hostile mob.");return false;}
+            if(offset+(version>=6U?47U:(version>=5U?46U:42U))>bytes.size()-4U){fail(error,"Entity save contains a truncated hostile mob.");return false;}
             HostileMob mob;
             mob.x=getFloat(bytes,offset);offset+=4U;
             mob.y=getFloat(bytes,offset);offset+=4U;
@@ -273,6 +276,7 @@ bool EntityStore::load(EntityManager& entities,const std::filesystem::path& path
             const std::uint8_t primed=bytes[offset++];
             if(primed>1U){fail(error,"Entity save contains invalid hostile state.");return false;}
             mob.primed=primed!=0U;
+            if(version>=6U)mob.size=bytes[offset++];
             if(!validHostile(mob)){fail(error,"Entity save contains invalid hostile state.");return false;}
             hostiles.push_back(mob);
         }
