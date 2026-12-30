@@ -108,16 +108,47 @@ std::uint8_t armorValue(ItemId id,EquipmentSlot slot) noexcept {
     const auto& def=ItemRegistry::defaults().get(id);
     const std::string name=def.identifier?def.identifier:"";
     const bool leather=name.find("leather_")!=std::string::npos;
-    const bool iron=name.find("iron_")!=std::string::npos||name.find("chainmail_")!=std::string::npos||name.find("golden_")!=std::string::npos;
+    const bool copper=name.find("copper_")!=std::string::npos;
+    const bool golden=name.find("golden_")!=std::string::npos;
+    const bool chainmail=name.find("chainmail_")!=std::string::npos;
+    const bool iron=name.find("iron_")!=std::string::npos;
     const bool diamond=name.find("diamond_")!=std::string::npos||name.find("netherite_")!=std::string::npos;
     switch(slot){
-    case EquipmentSlot::Head:if(name=="minecraft:turtle_helmet")return 2;if(leather)return 1;if(iron)return 2;if(diamond)return 3;break;
-    case EquipmentSlot::Chest:if(leather)return 3;if(iron)return 5;if(diamond)return 8;break;
-    case EquipmentSlot::Legs:if(leather)return 2;if(iron)return 4;if(diamond)return 6;break;
-    case EquipmentSlot::Feet:if(leather)return 1;if(iron)return 1;if(diamond)return 3;break;
+    case EquipmentSlot::Head:
+        if(name=="minecraft:turtle_helmet")return 2;
+        if(leather)return 1;
+        if(copper||golden||chainmail||iron)return 2;
+        if(diamond)return 3;
+        break;
+    case EquipmentSlot::Chest:
+        if(leather)return 3;
+        if(copper)return 4;
+        if(golden||chainmail)return 5;
+        if(iron)return 6;
+        if(diamond)return 8;
+        break;
+    case EquipmentSlot::Legs:
+        if(leather)return 2;
+        if(copper||golden)return 3;
+        if(chainmail)return 4;
+        if(iron)return 5;
+        if(diamond)return 6;
+        break;
+    case EquipmentSlot::Feet:
+        if(leather||copper||golden||chainmail)return 1;
+        if(iron)return 2;
+        if(diamond)return 3;
+        break;
     default:break;
     }
     return 0;
+}
+float armorToughnessValue(ItemId id) noexcept {
+    const auto& def=ItemRegistry::defaults().get(id);
+    const std::string name=def.identifier?def.identifier:"";
+    if(name.find("netherite_")!=std::string::npos)return 3.0f;
+    if(name.find("diamond_")!=std::string::npos)return 2.0f;
+    return 0.0f;
 }
 }
 bool Inventory::equipFromSlot(std::size_t index,EquipmentSlot slot) noexcept {
@@ -161,6 +192,13 @@ std::uint8_t Inventory::armorPoints() const noexcept {
         const auto& item=equipment(slot);if(!item.empty())total+=armorValue(item.item,slot);
     }
     return static_cast<std::uint8_t>(std::min(20U,total));
+}
+float Inventory::armorToughness() const noexcept {
+    float total=0.0f;
+    for(EquipmentSlot slot:{EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet}){
+        const auto& item=equipment(slot);if(!item.empty())total+=armorToughnessValue(item.item);
+    }
+    return total;
 }
 bool Inventory::restoreSelection(std::size_t i) noexcept {if(i>=kHotbarSlots)return false;selected_=i;return true;}
 void Inventory::clear() noexcept {slots_={};equipment_={};selected_=0;}
