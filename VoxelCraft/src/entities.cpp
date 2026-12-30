@@ -49,7 +49,8 @@ void EntityManager::spawnForChunks(const ChunkManager& world){
 bool EntityManager::findSolidSurface(const ChunkManager& world,int x,int z,float& feetY)const noexcept{
  for(int y=static_cast<int>(world.sectionCount())*16-3;y>=0;--y){
   const BlockId id=world.getBlock(x,y,z);
-  if(id==kAir||!BlockRegistry::defaults().get(id).solid)continue;
+  const auto& definition=BlockRegistry::defaults().get(id);
+  if(id==kAir||!definition.solid||!definition.occludes)continue;
   if(world.getBlock(x,y+1,z)!=kAir||world.getBlock(x,y+2,z)!=kAir)continue;
   feetY=static_cast<float>(y+1);
   return true;
@@ -264,7 +265,9 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
         const float distance=std::sqrt(distanceSquared);
         const float remaining=3.5f-distance-definition.blastResistance*0.20f;
         const float random=static_cast<float>(nextRandom(mob.randomState)&0xffffU)/65535.0f*0.65f;
-        if(remaining>random)world.setBlock(bx,by,bz,kAir);
+        if(remaining>random&&world.findChunk({ChunkManager::chunkCoordinate(bx),ChunkManager::chunkCoordinate(bz)})){
+         try{world.setBlock(bx,by,bz,kAir);}catch(...){}
+        }
        }
       }
      }
