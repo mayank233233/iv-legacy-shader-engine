@@ -763,6 +763,15 @@ void testPassiveAnimalSpawningAndWander(){
   for(int i=0;i<5;++i)entities.update(world,0.1f);
   CHECK(entities.collectNearbyDrops(loot,drop.x,drop.y,drop.z));
   CHECK(loot.countOf(itemId("minecraft:apple"))==4);
+  CHECK(!entities.animals().empty());
+  const AnimalEntity projectileTarget=entities.animals().front();
+  const std::size_t animalsBeforeProjectile=entities.size();
+  CHECK(entities.spawnProjectile(itemId("minecraft:arrow"),projectileTarget.x-2.0f,
+      projectileTarget.y+0.55f,projectileTarget.z,1.0f,0.0f,0.0f,30.0f,10));
+  CHECK(entities.projectiles().size()==1);
+  entities.update(world,0.1f);
+  CHECK(entities.projectiles().empty());
+  CHECK(entities.size()==animalsBeforeProjectile-1);
   CHECK(!entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,4));
  }
  CHECK(!entities.hasTarget(0,0,0,0,0,0,3));
