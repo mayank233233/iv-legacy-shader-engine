@@ -50,7 +50,7 @@ public:
  bool spawnHostile(HostileKind kind,float x,float y,float z,std::uint32_t seed=1U)noexcept;
  bool restoreHostiles(const std::vector<HostileMob>& hostiles)noexcept;
  bool restoreProjectiles(const std::vector<MobProjectile>& projectiles)noexcept;
- void updateHostiles(const ChunkManager& world,float deltaSeconds,PlayerState& player,
+ void updateHostiles(ChunkManager& world,float deltaSeconds,PlayerState& player,
                      SurvivalState& survival,Inventory& inventory)noexcept;
  bool hasHostileTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach)const noexcept;
  bool attackHostileTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach,int damage,float knockback=3.2f)noexcept;
