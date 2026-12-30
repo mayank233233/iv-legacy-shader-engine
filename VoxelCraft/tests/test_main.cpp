@@ -1512,7 +1512,7 @@ void testHostileEntityPersistence(){
  HostileMob savedGuardian;savedGuardian.kind=HostileKind::Guardian;savedGuardian.health=30;savedGuardian.x=10.5f;savedGuardian.y=1.0f;savedGuardian.z=9.5f;
  HostileMob savedElderGuardian;savedElderGuardian.kind=HostileKind::ElderGuardian;savedElderGuardian.health=80;savedElderGuardian.x=9.5f;savedElderGuardian.y=1.0f;savedElderGuardian.z=9.5f;
  HostileMob savedRavager;savedRavager.kind=HostileKind::Ravager;savedRavager.health=60;savedRavager.x=8.5f;savedRavager.y=1.0f;savedRavager.z=9.5f;
- HostileMob savedVex;savedVex.kind=HostileKind::Vex;savedVex.health=14;savedVex.x=8.5f;savedVex.y=4.0f;savedVex.z=9.5f;
+ HostileMob savedVex;savedVex.kind=HostileKind::Vex;savedVex.health=14;savedVex.x=8.5f;savedVex.y=4.0f;savedVex.z=9.5f;savedVex.fuseTimer=4.2f;
  mobsWithBurningState.push_back(savedVex);mobsWithBurningState.push_back(drownedMob);mobsWithBurningState.push_back(strayMob);mobsWithBurningState.push_back(largeSlime);mobsWithBurningState.push_back(savedEnderman);mobsWithBurningState.push_back(savedPhantom);mobsWithBurningState.push_back(savedPillager);mobsWithBurningState.push_back(savedVindicator);mobsWithBurningState.push_back(savedEvoker);mobsWithBurningState.push_back(savedGuardian);mobsWithBurningState.push_back(savedElderGuardian);mobsWithBurningState.push_back(savedRavager);
  CHECK(source.restoreHostiles(mobsWithBurningState));
  const auto beforeMobs=source.hostiles();const auto beforeProjectiles=source.projectiles();
