@@ -55,6 +55,7 @@ std::vector<MeshVertex> gMeshVertices;
 std::vector<GLint> gVisibleMeshFirsts;
 std::vector<GLsizei> gVisibleMeshCounts;
 MultiDrawArraysProc gMultiDrawArrays=nullptr;
+bool gOpenGL14BatchAvailable=false;
 bool gUseOpenGL14Batch=false;
 ChunkManager gWorld(81,4);
 LightingEngine gLighting;
@@ -252,6 +253,7 @@ bool supportsOpenGL11() {
 
 void initializeRendererCapabilities() {
     gMultiDrawArrays=nullptr;
+    gOpenGL14BatchAvailable=false;
     gUseOpenGL14Batch=false;
     if(!gOpenGL14Available) return;
     const PROC address=wglGetProcAddress("glMultiDrawArrays");
@@ -260,7 +262,8 @@ void initializeRendererCapabilities() {
        address==reinterpret_cast<PROC>(static_cast<std::intptr_t>(3))||
        address==reinterpret_cast<PROC>(static_cast<std::intptr_t>(-1))) return;
     gMultiDrawArrays=reinterpret_cast<MultiDrawArraysProc>(address);
-    gUseOpenGL14Batch=gMultiDrawArrays!=nullptr;
+    gOpenGL14BatchAvailable=gMultiDrawArrays!=nullptr;
+    gUseOpenGL14Batch=gOpenGL14BatchAvailable;
 }
 void interactWithBlock(bool place) {
     if(!place)return;
@@ -718,6 +721,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             if(gCraftingOpen&&wParam==VK_UP)gCraftingSelection=(gCraftingSelection+CraftingSystem::recipeCount()-1)%CraftingSystem::recipeCount();
             if(gCraftingOpen&&wParam==VK_DOWN)gCraftingSelection=(gCraftingSelection+1)%CraftingSystem::recipeCount();
             if(gCraftingOpen&&wParam==VK_RETURN&&gCraftingSelection<CraftingSystem::recipeCount())CraftingSystem::craft(gInventory,CraftingSystem::recipeAt(gCraftingSelection).id);
+            if(wParam==VK_F3&&gOpenGL14BatchAvailable)gUseOpenGL14Batch=!gUseOpenGL14Batch;
             if(wParam=='F')SurvivalSystem::eatSelectedFood(gSurvival,gInventory);
             if(wParam=='Z')equipSelectedItem();
             if(wParam=='X')unequipAllEquipment();
