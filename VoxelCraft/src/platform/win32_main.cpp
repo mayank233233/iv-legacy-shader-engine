@@ -476,6 +476,23 @@ void renderItemDrops(){
         glPopMatrix();
     }
 }
+void renderProjectiles(){
+    glDisable(GL_TEXTURE_2D);
+    for(const auto& projectile:gEntities.projectiles()){
+        const float horizontal=std::sqrt(projectile.velocityX*projectile.velocityX+projectile.velocityZ*projectile.velocityZ);
+        const float yaw=std::atan2(-projectile.velocityX,-projectile.velocityZ)*180.0f/kPi;
+        const float pitch=std::atan2(projectile.velocityY,horizontal)*180.0f/kPi;
+        glPushMatrix();
+        glTranslatef(projectile.x,projectile.y,projectile.z);
+        glRotatef(yaw,0.0f,1.0f,0.0f);
+        glRotatef(pitch,1.0f,0.0f,0.0f);
+        glColor3ub(116,78,48);
+        drawEntityBox(0.0f,0.0f,0.0f,0.045f,0.045f,0.48f);
+        glColor3ub(185,185,180);
+        drawEntityBox(0.0f,0.0f,-0.27f,0.075f,0.075f,0.13f);
+        glPopMatrix();
+    }
+}
 void renderAnimals(){
     glDisable(GL_TEXTURE_2D);
     for(const auto& animal:gEntities.animals()){
@@ -545,6 +562,7 @@ void renderFrame(int width,int height) {
     }
     renderAnimals();
     renderItemDrops();
+    renderProjectiles();
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(-1,1,-1,1,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
     glDisable(GL_DEPTH_TEST);glColor3f(1.0f,1.0f,1.0f);glBegin(GL_LINES);
