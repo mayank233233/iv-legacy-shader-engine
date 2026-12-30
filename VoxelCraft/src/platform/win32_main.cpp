@@ -66,6 +66,8 @@ GLuint gAtlasTexture = 0;
 bool gPackTexturesLoaded = false;
 std::size_t gVisibleChunkCount = 0;
 std::size_t gFrustumCulledChunkCount = 0;
+std::size_t gChunkDrawCalls = 0;
+std::size_t gSubmittedVertices = 0;
 double gFrameMs = 0.0;
 double gUpdateMs = 0.0;
 double gStreamingMs = 0.0;
@@ -301,6 +303,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
      <<" | DrawChunks "<<gVisibleChunkCount<<" | Culled "<<gFrustumCulledChunkCount
+     <<" | DrawCalls "<<gChunkDrawCalls<<" | Verts "<<gSubmittedVertices
      <<" | MeshQ "<<gPendingMeshBuilds.size()
      <<" | ms F:"<<std::fixed<<std::setprecision(1)<<gFrameMs
      <<" U:"<<gUpdateMs<<" S:"<<gStreamingMs<<" L:"<<gLightingMs
@@ -468,6 +471,8 @@ void renderFrame(int width,int height) {
         (1.0f + halfHorizontalTangent);
     gVisibleChunkCount = 0;
     gFrustumCulledChunkCount = 0;
+    gChunkDrawCalls = 0;
+    gSubmittedVertices = 0;
 
     // Vertex-array and texture state is invariant across chunk submissions.
     // Set it once per frame; only the client pointers and chunk transform
@@ -509,6 +514,8 @@ void renderFrame(int width,int height) {
             glTexCoordPointer(2, GL_FLOAT, sizeof(MeshVertex), &mesh.vertices[0].u);
         }
         glDrawArrays(GL_QUADS, 0, static_cast<GLsizei>(mesh.vertices.size()));
+        ++gChunkDrawCalls;
+        gSubmittedVertices += mesh.vertices.size();
         glPopMatrix();
     }
 
