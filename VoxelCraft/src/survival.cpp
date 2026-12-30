@@ -29,7 +29,6 @@ const FoodValue* foodValue(const char* id) noexcept {
  return nullptr;
 }
 }
-}
 void SurvivalSystem::update(SurvivalState& s,float dt,bool moving)noexcept{
  if(s.creative||!s.alive()||dt<=0.0f)return;
  dt=std::min(dt,1.0f);
