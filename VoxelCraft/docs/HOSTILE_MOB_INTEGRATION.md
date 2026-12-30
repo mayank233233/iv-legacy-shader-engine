@@ -1,0 +1,33 @@
+# Hostile mob gameplay integration contract
+
+Gameplay implementation lives in `voxelcraft/item-behaviors`. Rendering and Win32 input/update call sites remain owned by `voxelcraft/legacy-renderer-optimization`.
+
+## Gameplay API
+
+The gameplay core now exposes:
+
+- `EntityManager::updateHostiles(world, dt, player, survival, inventory)` — hostile AI, natural dark-area spawning, melee/contact damage, player knockback, creeper fuse/blast, skeleton arrow simulation and arrow collision.
+- `EntityManager::hasHostileTarget(...)` / `attackHostileTarget(...)` — player ray targeting, damage, knockback and item drops.
+- `EntityManager::hostiles()` — renderable hostile mob snapshots.
+- `EntityManager::projectiles()` — renderable projectile snapshots.
+- `EntityStore` — persists mobs and projectiles automatically in entity format v4; reads v1-v3 saves.
+
+## Required Win32 update integration
+
+After player movement/physics has been stepped, call:
+
+```cpp
+gEntities.updateHostiles(gWorld, dt, gPlayer, gSurvival, gInventory);
+```
+
+This call updates the supplied `PlayerState` velocity and `SurvivalState` directly. Armor durability and damage reduction are delegated to `SurvivalSystem::damage`.
+
+In the existing attack-target path, check hostile targets and call `attackHostileTarget` using the current held-item damage and the existing attack cooldown. Keep passive-animal targeting as a separate fallback.
+
+## Required rendering integration
+
+Draw entries from `gEntities.hostiles()` and `gEntities.projectiles()` in world space. Hostile kinds are `Zombie`, `Skeleton`, `Creeper`, and `Spider`; projectile kind is currently `Arrow`. Rendering must stay within the renderer owner's OpenGL 1.1 compatibility path and must not assume shaders, VBOs, or newer extensions.
+
+## Ownership
+
+Do not cherry-pick renderer changes into the gameplay branch. The renderer contributor should integrate these public gameplay interfaces in its own branch and return a reviewed handoff. This file records the contract; it does not claim that the Win32 call sites or hostile rendering are already integrated.
