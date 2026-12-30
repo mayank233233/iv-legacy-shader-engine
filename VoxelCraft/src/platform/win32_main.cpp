@@ -40,6 +40,7 @@ HDC gDevice=nullptr; HGLRC gContext=nullptr; HWND gWindow=nullptr;
 float gYaw=0.0f,gPitch=0.0f;
 bool gKeys[256]{};
 bool gJumpPending=false,gMouseKnown=false,gInventoryOpen=false,gMiningHeld=false;
+float gAttackCooldown=0.0f;
 int gInventorySwapSource=-1;
 int gMouseX=0,gMouseY=0;
 PlayerState gPlayer;
@@ -213,7 +214,19 @@ void updateMining(float dt) {
     }
     const float yaw=gYaw*kPi/180.0f,pitch=gPitch*kPi/180.0f;
     const float cp=std::cos(pitch),dx=-std::sin(yaw)*cp,dy=std::sin(pitch),dz=-std::cos(yaw)*cp;
-    const RaycastHit hit=PlayerPhysics::raycast(gWorld,gPlayer.x,gPlayer.y+1.62f,gPlayer.z,dx,dy,dz,6.0f);
+    const float eyeY=gPlayer.y+1.62f;
+    if(gEntities.hasTarget(gPlayer.x,eyeY,gPlayer.z,dx,dy,dz,3.2f)){
+        if(gAttackCooldown<=0.0f){
+            const int damage=ItemRegistry::defaults().attackDamage(gInventory.selected().item);
+            if(gEntities.attackTarget(gPlayer.x,eyeY,gPlayer.z,dx,dy,dz,3.2f,damage)){
+                gAttackCooldown=0.5f;
+                if(!gSurvival.creative)gInventory.damageSelected(1);
+            }
+        }
+        gMining.reset();
+        return;
+    }
+    const RaycastHit hit=PlayerPhysics::raycast(gWorld,gPlayer.x,eyeY,gPlayer.z,dx,dy,dz,6.0f);
     const ToolType heldTool=ItemRegistry::defaults().toolFor(gInventory.selected().item);
     const MiningResult result=gMining.update(hit,dt,gSurvival.creative,heldTool);
     if(!result.completed)return;
@@ -241,6 +254,7 @@ void updatePlayer(float dt) {
     else {gPlayer.velocityX=0.0f;gPlayer.velocityZ=0.0f;gPlayer.velocityY=0.0f;}
     if(jump)gJumpPending=false;
     SurvivalSystem::update(gSurvival,dt,magnitude>0.05f);
+    gAttackCooldown=std::max(0.0f,gAttackCooldown-std::max(0.0f,dt));
     updateMining(dt);
     gEntities.update(gWorld,dt);
     gPlayerSaveClock+=std::max(0.0f,dt);
