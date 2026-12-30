@@ -1005,6 +1005,91 @@ void testAnimalEntityPersistence(){
  CHECK(restored.animals().size()==retained);
  std::filesystem::remove(path,ignored);
 }
+void testHostileMobCombatAndAI(){
+ using namespace voxelcraft;
+ ChunkManager world(4,4);
+ Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
+ if(floor)for(int z=0;z<16;++z)for(int x=0;x<16;++x)floor->setLocal(x,0,z,kStone);
+ PlayerState player;player.x=8.5f;player.y=1.0f;player.z=8.5f;
+ Inventory inventory;SurvivalState survival;EntityManager entities;
+ CHECK(entities.spawnHostile(HostileKind::Zombie,11.0f,1.0f,8.5f,123U));
+ CHECK(entities.hostiles().size()==1);
+ const int healthBefore=survival.health;
+ for(int i=0;i<30;++i)entities.updateHostiles(world,0.1f,player,survival,inventory);
+ CHECK(survival.health<healthBefore);
+ CHECK(std::fabs(player.velocityX)+std::fabs(player.velocityZ)>0.1f);
+ CHECK(!entities.spawnHostile(static_cast<HostileKind>(255),8.0f,1.0f,8.0f));
+ CHECK(!entities.spawnHostile(HostileKind::Zombie,std::numeric_limits<float>::infinity(),1.0f,8.0f));
+
+ EntityManager targetTest;
+ CHECK(targetTest.spawnHostile(HostileKind::Spider,10.5f,1.0f,8.5f,9U));
+ CHECK(targetTest.hasHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f));
+ CHECK(targetTest.attackHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f,16));
+ CHECK(targetTest.hostiles().empty());
+ CHECK(!targetTest.drops().empty());
+ CHECK(targetTest.drops()[0].item==itemId("minecraft:string")||
+       targetTest.drops()[0].item==itemId("minecraft:spider_eye"));
+ CHECK(!targetTest.hasHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f));
+ CHECK(!targetTest.attackHostileTarget(8.5f,1.9f,8.5f,0.0f,0.0f,0.0f,3.0f,4));
+
+ PlayerState creeperPlayer;creeperPlayer.x=8.5f;creeperPlayer.y=1.0f;creeperPlayer.z=8.5f;
+ SurvivalState creeperSurvival;Inventory creeperInventory;EntityManager creeper;
+ CHECK(creeper.spawnHostile(HostileKind::Creeper,10.8f,1.0f,8.5f,77U));
+ const int creeperHealth=creeperSurvival.health;
+ for(int i=0;i<18;++i)creeper.updateHostiles(world,0.1f,creeperPlayer,creeperSurvival,creeperInventory);
+ CHECK(creeper.hostiles().empty());
+ CHECK(creeperSurvival.health<creeperHealth);
+ CHECK(std::fabs(creeperPlayer.velocityX)+std::fabs(creeperPlayer.velocityZ)>0.1f);
+ bool hasPowder=false;
+ for(const auto& drop:creeper.drops())if(drop.item==itemId("minecraft:gunpowder"))hasPowder=true;
+ CHECK(hasPowder);
+
+ PlayerState skeletonPlayer;skeletonPlayer.x=5.0f;skeletonPlayer.y=1.0f;skeletonPlayer.z=8.5f;
+ SurvivalState skeletonSurvival;Inventory skeletonInventory;EntityManager skeleton;
+ CHECK(skeleton.spawnHostile(HostileKind::Skeleton,14.0f,1.0f,8.5f,91U));
+ for(int i=0;i<15;++i)skeleton.updateHostiles(world,0.1f,skeletonPlayer,skeletonSurvival,skeletonInventory);
+ CHECK(!skeleton.projectiles().empty());
+ CHECK(skeleton.projectiles().size()<=128);
+}
+void testHostileEntityPersistence(){
+ using namespace voxelcraft;
+ const auto path=std::filesystem::temp_directory_path()/"voxelcraft-hostile-store.vxe";
+ std::error_code ignored;std::filesystem::remove(path,ignored);
+ ChunkManager world(2,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
+ if(floor)for(int z=0;z<16;++z)for(int x=0;x<16;++x)floor->setLocal(x,0,z,kStone);
+ EntityManager source;
+ CHECK(source.spawnHostile(HostileKind::Creeper,9.5f,1.0f,8.5f,0x12345U));
+ PlayerState player;player.x=8.5f;player.y=1.0f;player.z=8.5f;
+ SurvivalState survival;Inventory inventory;
+ for(int i=0;i<5;++i)source.updateHostiles(world,0.1f,player,survival,inventory);
+ CHECK(source.hostiles().size()==1);
+ if(!source.hostiles().empty())CHECK(source.hostiles()[0].primed&&source.hostiles()[0].fuseTimer>0.0f);
+ EntityManager ranged;
+ CHECK(ranged.spawnHostile(HostileKind::Skeleton,14.0f,1.0f,8.5f,91U));
+ PlayerState rangedPlayer;rangedPlayer.x=5.0f;rangedPlayer.y=1.0f;rangedPlayer.z=8.5f;
+ SurvivalState rangedSurvival;Inventory rangedInventory;
+ for(int i=0;i<15;++i)ranged.updateHostiles(world,0.1f,rangedPlayer,rangedSurvival,rangedInventory);
+ CHECK(!ranged.projectiles().empty());
+ for(const auto& mob:ranged.hostiles())CHECK(source.spawnHostile(mob.kind,mob.x,mob.y,mob.z,mob.randomState));
+ if(!ranged.projectiles().empty())CHECK(source.restoreProjectiles(ranged.projectiles()));
+ const auto beforeMobs=source.hostiles();const auto beforeProjectiles=source.projectiles();
+ std::string error;CHECK(EntityStore::save(source,path,&error));CHECK(error.empty());
+ EntityManager restored;CHECK(EntityStore::load(restored,path,&error));CHECK(error.empty());
+ CHECK(restored.hostiles().size()==beforeMobs.size());
+ CHECK(restored.projectiles().size()==beforeProjectiles.size());
+ if(restored.hostiles().size()==beforeMobs.size())for(std::size_t i=0;i<beforeMobs.size();++i){
+  const auto& a=beforeMobs[i];const auto& b=restored.hostiles()[i];
+  CHECK(a.x==b.x&&a.y==b.y&&a.z==b.z&&a.health==b.health);
+  CHECK(a.attackCooldown==b.attackCooldown&&a.fuseTimer==b.fuseTimer&&a.primed==b.primed);
+  CHECK(a.knockbackX==b.knockbackX&&a.knockbackZ==b.knockbackZ&&a.randomState==b.randomState&&a.kind==b.kind);
+ }
+ if(restored.projectiles().size()==beforeProjectiles.size())for(std::size_t i=0;i<beforeProjectiles.size();++i){
+  const auto& a=beforeProjectiles[i];const auto& b=restored.projectiles()[i];
+  CHECK(a.x==b.x&&a.y==b.y&&a.z==b.z&&a.velocityX==b.velocityX&&a.velocityY==b.velocityY&&a.velocityZ==b.velocityZ);
+  CHECK(a.lifetime==b.lifetime&&a.kind==b.kind);
+ }
+ std::filesystem::remove(path,ignored);
+}
 void testTextureAtlasPackingAndUvMapping(){
     using namespace voxelcraft;
     RgbaImage red;red.width=red.height=16;red.pixels.resize(16U*16U*4U);
@@ -1070,7 +1155,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testHostileEntityPersistence();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
