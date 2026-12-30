@@ -1,6 +1,7 @@
 #include "voxelcraft/survival.hpp"
 #include "voxelcraft/item_catalog.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 namespace voxelcraft {
 namespace {
