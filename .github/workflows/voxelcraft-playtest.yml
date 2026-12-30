@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - voxelcraft/legacy-gl-fallback
+      - voxelcraft/item-behaviors
     paths:
       - ".github/workflows/voxelcraft-playtest.yml"
       - "VoxelCraft/**"
@@ -17,7 +18,7 @@ jobs:
       - name: Checkout isolated VoxelCraft branch
         uses: actions/checkout@v4
         with:
-          ref: voxelcraft/legacy-gl-fallback
+          ref: ${{ github.ref }}
 
       - name: Build actual Win32 game
         shell: pwsh
