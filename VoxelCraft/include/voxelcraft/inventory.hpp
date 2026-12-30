@@ -17,6 +17,7 @@ public:
  void cycleHotbar(int direction) noexcept;
  void seedSandboxKit() noexcept;
  bool restoreSlot(std::size_t index,BlockId item,std::uint16_t count) noexcept;
+ bool swapSlots(std::size_t first,std::size_t second) noexcept;
  bool restoreSelection(std::size_t index) noexcept;
  void clear() noexcept;
  std::size_t selectedSlot()const noexcept{return selected_;}
