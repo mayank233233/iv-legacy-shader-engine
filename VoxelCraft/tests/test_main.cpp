@@ -589,6 +589,15 @@ void testSelectedFoodConsumption(){
  CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
  CHECK(inv.slot(0).count==1&&state.hunger==20);
  CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
+ Inventory stew;SurvivalState stewState;stewState.hunger=5;
+ CHECK(stew.add(itemId("minecraft:mushroom_stew"),1));CHECK(stew.selectHotbar(0));
+ CHECK(SurvivalSystem::eatSelectedFood(stewState,stew));
+ CHECK(stew.countOf(itemId("minecraft:mushroom_stew"))==0);
+ CHECK(stew.countOf(itemId("minecraft:bowl"))==1&&stewState.hunger==11);
+ Inventory honey;SurvivalState honeyState;honeyState.hunger=5;
+ CHECK(honey.add(itemId("minecraft:honey_bottle"),1));CHECK(honey.selectHotbar(0));
+ CHECK(SurvivalSystem::eatSelectedFood(honeyState,honey));
+ CHECK(honey.countOf(itemId("minecraft:glass_bottle"))==1&&honeyState.hunger==11);
 }
 void testPlayerStoreV1Migration(){
  using namespace voxelcraft;
