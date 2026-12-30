@@ -1107,7 +1107,10 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         smoothTiming(gMeshingMs,meshingSample);
 
         QueryPerformanceCounter(&stageStart);
-        RECT client{};GetClientRect(gWindow,&client);renderFrame(client.right-client.left,client.bottom-client.top);
+        RECT client{};GetClientRect(gWindow,&client);
+        const int width=client.right-client.left;
+        const int height=client.bottom-client.top;
+        renderFrame(width,height);
         QueryPerformanceCounter(&stageEnd);
         const double renderSample=elapsedMilliseconds(stageStart,stageEnd,frequency);
         smoothTiming(gRenderMs,renderSample);
