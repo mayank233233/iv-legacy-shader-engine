@@ -132,6 +132,14 @@ def main() -> int:
                 raise ValueError("no stable, supported renderer-path rows remain")
             print(f"\n{path}:")
             for item in results:
+                signature = item["scene_signature"]
+                if reference_signature is None:
+                    reference_signature = signature
+                elif signature != reference_signature:
+                    print(
+                        "  WARNING: fixed-scene signature differs from the previous capture; "
+                        "this is not a controlled A/B comparison."
+                    )
                 print(
                     f"  {item['path']}: n={item['frames']} "
                     f"duration={item['duration_seconds']:.2f}s "
