@@ -459,7 +459,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             if(wParam=='E'){gInventoryOpen=!gInventoryOpen;gInventorySwapSource=-1;gMouseKnown=false;}
             if(wParam=='C')CraftingSystem::craft(gInventory,CraftRecipe::OakPlanks);
             if(wParam=='V')CraftingSystem::craft(gInventory,CraftRecipe::Sticks);
-            if(wParam=='F')SurvivalSystem::eatApple(gSurvival,gInventory);
+            if(wParam=='F')SurvivalSystem::eatSelectedFood(gSurvival,gInventory);
             if(wParam=='G')gSurvival.creative=!gSurvival.creative;
             if(wParam=='R'&&!gSurvival.alive())SurvivalSystem::respawn(gSurvival);
         }
