@@ -164,7 +164,7 @@ void testChunkSections(){
     CHECK(!chunk.setLocal(15,17,0,kStone));CHECK(chunk.section(1)->nonAirBlockCount()==1);
     CHECK(chunk.setLocal(15,17,0,kAir));CHECK(chunk.section(1)->nonAirBlockCount()==0);
     CHECK(chunk.setLocal(15,17,0,kDirt));CHECK(chunk.section(1)->nonAirBlockCount()==1);
-    CHECK(chunk.section(1)->revision()==1);chunk.section(1)->setSkyLight(2,3,4,13);
+    CHECK(chunk.section(1)->revision()==3);chunk.section(1)->setSkyLight(2,3,4,13);
     CHECK(chunk.section(1)->skyLight(2,3,4)==13);
     std::array<BlockId,kSectionVolume> bulk{};bulk[7]=kStone;bulk[9]=kDirt;
     chunk.section(2)->setBlocks(bulk);
