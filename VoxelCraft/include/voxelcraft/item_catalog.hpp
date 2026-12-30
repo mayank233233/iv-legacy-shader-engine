@@ -6,6 +6,7 @@ namespace voxelcraft {
 using ItemId = std::uint16_t;
 constexpr ItemId kInvalidItem = 0xffffu;
 constexpr std::size_t kVanillaItemCount = 1686;
+enum class EquipmentSlot : std::uint8_t { Head, Chest, Legs, Feet, Offhand, Invalid };
 enum class ItemRarity : std::uint8_t { Common, Uncommon, Rare, Epic };
 enum class ItemCategory : std::uint8_t { Block, Food, Equipment, Tool, SpawnEgg, Consumable, Material };
 enum ItemFlags : std::uint16_t {
@@ -42,6 +43,7 @@ public:
     ToolType toolFor(ItemId id) const noexcept;
  int attackDamage(ItemId id) const noexcept;
  float miningSpeed(ItemId id) const noexcept;
+ EquipmentSlot equipmentSlotFor(ItemId id) const noexcept;
 private:
     ItemRegistry() = default;
 };
