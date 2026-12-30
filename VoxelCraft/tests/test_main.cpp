@@ -139,6 +139,22 @@ void testInventorySlotSwap(){
     CHECK(inventory.swapSlots(1,1));CHECK(!inventory.swapSlots(0,kInventorySlots));
     CHECK(inventory.countOf(stone)==12&&inventory.countOf(dirt)==7);
 }
+void testItemInventoryStackRules(){
+    using namespace voxelcraft;
+    Inventory inventory;
+    const ItemId sword=itemId("minecraft:diamond_sword");
+    const ItemId apple=itemId("minecraft:apple");
+    CHECK(sword!=kInvalidItem&&apple!=kInvalidItem);
+    CHECK(inventory.add(sword,2));
+    CHECK(inventory.countOf(sword)==2);
+    CHECK(inventory.slot(0).count==1&&inventory.slot(1).count==1);
+    CHECK(inventory.add(apple,65));
+    CHECK(inventory.countOf(apple)==65);
+    CHECK(inventory.slot(2).count==64&&inventory.slot(3).count==1);
+    CHECK(!inventory.restoreSlot(4,sword,2));
+    CHECK(!inventory.restoreSlot(4,apple,65));
+    CHECK(inventory.restoreSlot(4,apple,64));
+}
 void testChunkSections(){
     using namespace voxelcraft;Chunk chunk({-1,2},3);
     CHECK(chunk.height()==48);CHECK(chunk.setLocal(15,17,0,kStone));
@@ -460,13 +476,13 @@ void testPlayerStoreRoundTripAndCorruption(){
  const auto path=std::filesystem::temp_directory_path()/"voxelcraft-player-store.vxp";
  std::error_code ignored;std::filesystem::remove(path,ignored);
  PlayerState player;player.x=-12.5f;player.y=19.25f;player.z=44.75f;
- Inventory inv;CHECK(inv.add(itemId("minecraft:oak_planks"),37));CHECK(inv.add(itemId("minecraft:apple"),3));CHECK(inv.selectHotbar(4));
+ Inventory inv;CHECK(inv.add(itemId("minecraft:oak_planks"),37));CHECK(inv.add(itemId("minecraft:apple"),3));CHECK(inv.add(itemId("minecraft:diamond_sword"),1));CHECK(inv.selectHotbar(4));
  SurvivalState state;state.health=13;state.hunger=7;state.creative=true;
  std::string error;CHECK(PlayerStore::save(path,player,inv,state,&error));CHECK(error.empty());
  PlayerState loaded;Inventory loadedInv;SurvivalState loadedState;
  CHECK(PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
  CHECK(loaded.x==player.x&&loaded.y==player.y&&loaded.z==player.z);
- CHECK(loadedInv.countOf(itemId("minecraft:oak_planks"))==37&&loadedInv.countOf(itemId("minecraft:apple"))==3);
+ CHECK(loadedInv.countOf(itemId("minecraft:oak_planks"))==37&&loadedInv.countOf(itemId("minecraft:apple"))==3);\n CHECK(loadedInv.countOf(itemId("minecraft:diamond_sword"))==1);
  CHECK(loadedInv.selectedSlot()==4);CHECK(loadedState.health==13&&loadedState.hunger==7&&loadedState.creative);
  {std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);f.seekp(22);char v=0;f.write(&v,1);}
  CHECK(!PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
@@ -559,7 +575,7 @@ void testWorldSaveLoadAndCorruption(){
 }
 int main(){
     testVanillaItemRegistry();
-    testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
+    testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
     testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
