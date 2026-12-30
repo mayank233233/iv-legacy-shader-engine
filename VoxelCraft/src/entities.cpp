@@ -150,11 +150,11 @@ bool EntityManager::restoreHostiles(const std::vector<HostileMob>& hostiles)noex
  if(hostiles.size()>kMaxHostiles)return false;
  for(const auto& mob:hostiles){
   if(!std::isfinite(mob.x)||!std::isfinite(mob.y)||!std::isfinite(mob.z)||
-     !std::isfinite(mob.yaw)||!std::isfinite(mob.attackCooldown)||!std::isfinite(mob.fuseTimer)||
+     !std::isfinite(mob.yaw)||!std::isfinite(mob.attackCooldown)||!std::isfinite(mob.fuseTimer)||!std::isfinite(mob.burningTimer)||
      !std::isfinite(mob.knockbackX)||!std::isfinite(mob.knockbackZ)||
      std::fabs(mob.x)>10000000.0f||std::fabs(mob.y)>10000000.0f||std::fabs(mob.z)>10000000.0f||
      mob.yaw<0.0f||mob.yaw>=360.0f||mob.health<1||mob.health>20||
-     mob.attackCooldown<0.0f||mob.attackCooldown>30.0f||mob.fuseTimer<0.0f||mob.fuseTimer>2.0f||
+     mob.attackCooldown<0.0f||mob.attackCooldown>30.0f||mob.fuseTimer<0.0f||mob.fuseTimer>2.0f||mob.burningTimer<0.0f||mob.burningTimer>=1.0f||
      std::fabs(mob.knockbackX)>8.0f||std::fabs(mob.knockbackZ)>8.0f||mob.randomState==0U||
      static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Spider))return false;
  }
@@ -218,6 +218,18 @@ void EntityManager::updateHostiles(const ChunkManager& world,float dt,PlayerStat
    const float damping=std::max(0.0f,1.0f-7.0f*dt);
    mob.knockbackX*=damping;mob.knockbackZ*=damping;
   }
+  const int lightX=static_cast<int>(std::floor(mob.x));
+  const int lightY=static_cast<int>(std::floor(mob.y+1.0f));
+  const int lightZ=static_cast<int>(std::floor(mob.z));
+  const bool sunExposed=(mob.kind==HostileKind::Zombie||mob.kind==HostileKind::Skeleton)&&
+      world.getSkyLight(lightX,lightY,lightZ)>=12U&&world.getBlock(lightX,lightY,lightZ)!=kWater;
+  if(sunExposed){
+   mob.burningTimer+=dt;
+   if(mob.burningTimer>=1.0f){
+    mob.burningTimer-=1.0f;mob.health=std::max(0,mob.health-2);
+    if(mob.health==0){dropHostileLoot(mob);continue;}
+   }
+  }else mob.burningTimer=0.0f;
   const float dx=player.x-mob.x,dz=player.z-mob.z;
   const float distance=std::sqrt(dx*dx+dz*dz);
   if(distance>36.0f){mob.health=0;continue;}
@@ -312,6 +324,19 @@ bool EntityManager::hasHostileTarget(float ox,float oy,float oz,float dx,float d
  }
  return false;
 }
+void EntityManager::dropHostileLoot(HostileMob& mob)noexcept{
+ const auto& items=ItemRegistry::defaults();
+ const std::uint16_t count=static_cast<std::uint16_t>(1U+(nextRandom(mob.randomState)&1U));
+ if(mob.kind==HostileKind::Zombie)spawnDrop(items.find("minecraft:rotten_flesh"),count,mob.x,mob.y+0.2f,mob.z);
+ else if(mob.kind==HostileKind::Skeleton){
+  spawnDrop(items.find("minecraft:bone"),count,mob.x,mob.y+0.2f,mob.z);
+  if((nextRandom(mob.randomState)&1U)!=0U)spawnDrop(items.find("minecraft:arrow"),1,mob.x,mob.y+0.25f,mob.z);
+ }else if(mob.kind==HostileKind::Creeper)spawnDrop(items.find("minecraft:gunpowder"),count,mob.x,mob.y+0.2f,mob.z);
+ else{
+  spawnDrop(items.find("minecraft:string"),count,mob.x,mob.y+0.2f,mob.z);
+  if((nextRandom(mob.randomState)&3U)==0U)spawnDrop(items.find("minecraft:spider_eye"),1,mob.x,mob.y+0.25f,mob.z);
+ }
+}
 bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach,int damage,float knockback)noexcept{
  if(damage<=0||!std::isfinite(knockback)||knockback<0.0f||knockback>8.0f||!std::isfinite(ox)||!std::isfinite(oy)||!std::isfinite(oz)||
     !std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(dz)||!std::isfinite(reach)||reach<=0.0f)return false;
@@ -334,17 +359,7 @@ bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,floa
  }
  target->health=std::max(0,target->health-damage);
  if(target->health==0){
-  const auto& items=ItemRegistry::defaults();
-  const std::uint16_t count=static_cast<std::uint16_t>(1U+(nextRandom(target->randomState)&1U));
-  if(target->kind==HostileKind::Zombie)spawnDrop(items.find("minecraft:rotten_flesh"),count,target->x,target->y+0.2f,target->z);
-  else if(target->kind==HostileKind::Skeleton){
-   spawnDrop(items.find("minecraft:bone"),count,target->x,target->y+0.2f,target->z);
-   if((nextRandom(target->randomState)&1U)!=0U)spawnDrop(items.find("minecraft:arrow"),1,target->x,target->y+0.25f,target->z);
-  }else if(target->kind==HostileKind::Creeper)spawnDrop(items.find("minecraft:gunpowder"),count,target->x,target->y+0.2f,target->z);
-  else{
-   spawnDrop(items.find("minecraft:string"),count,target->x,target->y+0.2f,target->z);
-   if((nextRandom(target->randomState)&3U)==0U)spawnDrop(items.find("minecraft:spider_eye"),1,target->x,target->y+0.25f,target->z);
-  }
+  dropHostileLoot(*target);
   hostiles_.erase(target);
  }
  return true;
