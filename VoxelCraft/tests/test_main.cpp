@@ -1106,6 +1106,43 @@ void testHostileEntityPersistence(){
  }
  std::filesystem::remove(path,ignored);
 }
+void testEntityStoreLegacyVersionCompatibility(){
+ using namespace voxelcraft;
+ const auto path=std::filesystem::temp_directory_path()/"voxelcraft-entity-legacy.vxe";
+ std::error_code ignored;std::filesystem::remove(path,ignored);
+ for(std::uint32_t version:{1U,2U,3U}){
+  std::vector<std::uint8_t> bytes={'V','X','E','N','T','I','T','Y'};
+  put32(bytes,version);put32(bytes,0);
+  if(version>=2U){
+   put32(bytes,1);
+   putFloat(bytes,2.0f);putFloat(bytes,3.0f);putFloat(bytes,4.0f);putFloat(bytes,90.0f);
+   put32(bytes,7);putFloat(bytes,1.25f);putFloat(bytes,0.5f);
+   if(version>=3U){putFloat(bytes,1.25f);putFloat(bytes,-0.5f);}
+   put32(bytes,0x12345678U);bytes.push_back(static_cast<std::uint8_t>(AnimalKind::Sheep));
+  }
+  put32(bytes,testCrc32(bytes.data(),bytes.size()));
+  {std::ofstream out(path,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));}
+  EntityManager loaded;std::string error;
+  CHECK(EntityStore::load(loaded,path,&error));CHECK(error.empty());
+  CHECK(loaded.animals().size()==(version>=2U?1U:0U));
+  CHECK(loaded.hostiles().empty()&&loaded.projectiles().empty());
+  if(version>=2U&&!loaded.animals().empty()){
+   const auto& animal=loaded.animals()[0];
+   CHECK(animal.x==2.0f&&animal.y==3.0f&&animal.z==4.0f&&animal.yaw==90.0f);
+   CHECK(animal.health==7&&animal.randomState==0x12345678U);
+   if(version==2U)CHECK(animal.knockbackX==0.0f&&animal.knockbackZ==0.0f);
+   else CHECK(animal.knockbackX==1.25f&&animal.knockbackZ==-0.5f);
+  }
+ }
+ std::vector<std::uint8_t> truncated={'V','X','E','N','T','I','T','Y'};
+ put32(truncated,4);put32(truncated,0);put32(truncated,0);
+ put32(truncated,testCrc32(truncated.data(),truncated.size()));
+ {std::ofstream out(path,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(truncated.data()),static_cast<std::streamsize>(truncated.size()));}
+ EntityManager retained;CHECK(retained.spawnHostile(HostileKind::Zombie,1.0f,2.0f,3.0f,77U));
+ std::string error;CHECK(!EntityStore::load(retained,path,&error));CHECK(!error.empty());
+ CHECK(retained.hostiles().size()==1);
+ std::filesystem::remove(path,ignored);
+}
 void testTextureAtlasPackingAndUvMapping(){
     using namespace voxelcraft;
     RgbaImage red;red.width=red.height=16;red.pixels.resize(16U*16U*4U);
@@ -1171,7 +1208,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testHostileEntityPersistence();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
