@@ -78,6 +78,17 @@ void testVanillaItemRegistry(){
  CHECK(items.attackDamage(items.find("minecraft:diamond_axe"))==9);
  CHECK(items.attackDamage(items.find("minecraft:trident"))==9);
  CHECK(items.attackDamage(items.find("minecraft:apple"))==1);
+ const auto swordProfile=items.combatProfile(items.find("minecraft:wooden_sword"));
+ CHECK(swordProfile.damage==4&&swordProfile.attackInterval==0.625f);
+ CHECK(swordProfile.reach==3.0f&&swordProfile.knockback==3.0f);
+ const auto axeProfile=items.combatProfile(items.find("minecraft:diamond_axe"));
+ CHECK(axeProfile.damage==9&&axeProfile.attackInterval==1.0f&&axeProfile.knockback==3.6f);
+ const auto tridentProfile=items.combatProfile(items.find("minecraft:trident"));
+ CHECK(tridentProfile.damage==9&&tridentProfile.reach==3.5f);
+ const auto maceProfile=items.combatProfile(items.find("minecraft:mace"));
+ CHECK(maceProfile.damage==6&&maceProfile.knockback==4.0f);
+ const auto appleProfile=items.combatProfile(apple);
+ CHECK(appleProfile.damage==1&&appleProfile.attackInterval==0.5f);
  CHECK(items.miningSpeed(items.find("minecraft:wooden_pickaxe"))==2.0f);
  CHECK(items.miningSpeed(items.find("minecraft:stone_pickaxe"))==4.0f);
  CHECK(items.miningSpeed(items.find("minecraft:iron_pickaxe"))==6.0f);
@@ -1023,6 +1034,11 @@ void testHostileMobCombatAndAI(){
 
  EntityManager targetTest;
  CHECK(targetTest.spawnHostile(HostileKind::Spider,10.5f,1.0f,8.5f,9U));
+ EntityManager knockbackProfileTest;
+ CHECK(knockbackProfileTest.spawnHostile(HostileKind::Zombie,10.5f,1.0f,8.5f,10U));
+ CHECK(knockbackProfileTest.attackHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f,1,4.4f));
+ CHECK(std::fabs(knockbackProfileTest.hostiles()[0].knockbackX)+
+       std::fabs(knockbackProfileTest.hostiles()[0].knockbackZ)>4.3f);
  CHECK(targetTest.hasHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f));
  CHECK(targetTest.attackHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f,16));
  CHECK(targetTest.hostiles().empty());
