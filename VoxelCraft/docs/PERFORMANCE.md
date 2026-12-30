@@ -109,3 +109,11 @@ The capability log is refreshed when F8 or F9 changes a renderer mode. It report
 4. Repeat the same capture three times per mode. Do not mix captures with nonzero mesh queue, changing chunk counts, or different camera/settings.
 5. Compare median and 99th-percentile `frame_ms` and `render_ms` from the CSV, not title-bar FPS alone. Also compare `draw_calls`, `vertices`, and path columns. Report each run separately before aggregating results.
 6. If the driver does not advertise and pass the MultiDraw operation test, record MultiDraw as unavailable. Do not infer its performance from the hosted GDI Generic runner.
+
+Use the standard-library analyzer after copying captures from the executable:
+
+```sh
+python tools/analyze_renderer_benchmark.py baseline-per-chunk.csv combined-multidraw.csv
+```
+
+It drops the configurable warm-up frames (default 120), rows with pending mesh work, and rows outside the most common fixed camera/window/chunk-count signature for each renderer path. It reports frame/render median and nearest-rank P99, median FPS derived from median frame time, draw calls, vertices and excluded unstable rows. Captures shorter than 30 seconds are flagged by default. Run `python tools/analyze_renderer_benchmark.py --self-test` to verify the parser/statistics path; CI runs this self-test on the headless job. The analyzer does not claim GPU time and cannot compensate for a camera or world state that differs between separate capture files.
