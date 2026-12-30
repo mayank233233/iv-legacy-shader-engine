@@ -14,6 +14,7 @@ struct InventorySlot {
 class Inventory {
 public:
     bool add(ItemId item,std::uint16_t count=1) noexcept;
+    std::uint16_t addUpTo(ItemId item,std::uint16_t count) noexcept;
     bool remove(ItemId item,std::uint16_t count=1) noexcept;
     std::uint32_t countOf(ItemId item) const noexcept;
     bool consumeSelected(std::uint16_t count=1) noexcept;
