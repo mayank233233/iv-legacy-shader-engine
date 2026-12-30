@@ -117,7 +117,7 @@ def self_test() -> None:
             "vertices": "6000", "width": "960", "height": "540",
             "player_x": "8.5", "player_y": "70", "player_z": "8.5",
             "yaw": "0", "pitch": "0", "render_distance": "2",
-            "renderer_path": "per_chunk",
+            "renderer_path": "per_chunk_client",
         })
     rows[150]["mesh_queue"] = "1"
     rows[200]["yaw"] = "90"
@@ -126,6 +126,14 @@ def self_test() -> None:
     assert result[0]["frames"] == 398
     assert result[0]["excluded_unstable_scene_rows"] == 1
     assert result[0]["p99_frame_ms"] == 20.0
+
+    # Client-array, VBO, and mixed per-chunk draws are distinct benchmark modes.
+    vbo_rows = [dict(row, renderer_path="per_chunk_vbo") for row in rows]
+    mixed_rows = [dict(row, renderer_path="per_chunk_mixed") for row in rows]
+    mode_results = analyze_rows(rows + vbo_rows + mixed_rows, warmup_frames=0)
+    assert {item["path"] for item in mode_results} == {
+        "per_chunk_client", "per_chunk_vbo", "per_chunk_mixed"
+    }
 
     # Multiple renderer paths in one file must not be compared against each
     # other as though they were separate captures of the same path.
