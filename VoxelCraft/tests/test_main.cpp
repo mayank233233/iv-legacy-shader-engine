@@ -599,6 +599,36 @@ void testCraftingRecipes(){
  CHECK(inv.countOf(itemId("minecraft:oak_planks"))==2);CHECK(inv.countOf(itemId("minecraft:stick"))==4);
  CHECK(CraftingSystem::craft(inv,CraftRecipe::Sticks));CHECK(inv.countOf(itemId("minecraft:stick"))==8);
  CHECK(!CraftingSystem::craft(inv,CraftRecipe::Sticks));
+ CHECK(CraftingSystem::recipeCount()==7);
+ CHECK(CraftingSystem::recipeAt(2).output==itemId("minecraft:crafting_table"));
+ CHECK(CraftingSystem::recipeAt(6).output==itemId("minecraft:bread"));
+ Inventory materials;
+ CHECK(materials.add(itemId("minecraft:oak_planks"),12));
+ CHECK(materials.add(itemId("minecraft:coal"),1));
+ CHECK(materials.add(itemId("minecraft:stick"),1));
+ CHECK(CraftingSystem::canCraft(materials,CraftRecipe::CraftingTable));
+ CHECK(CraftingSystem::craft(materials,CraftRecipe::CraftingTable));
+ CHECK(materials.countOf(itemId("minecraft:crafting_table"))==1);
+ CHECK(materials.countOf(itemId("minecraft:oak_planks"))==8);
+ CHECK(CraftingSystem::craft(materials,CraftRecipe::Chest));
+ CHECK(materials.countOf(itemId("minecraft:chest"))==1);
+ CHECK(materials.countOf(itemId("minecraft:oak_planks"))==0);
+ CHECK(CraftingSystem::craft(materials,CraftRecipe::Torch));
+ CHECK(materials.countOf(itemId("minecraft:torch"))==4);
+ CHECK(materials.countOf(itemId("minecraft:coal"))==0);
+ CHECK(materials.countOf(itemId("minecraft:stick"))==0);
+ Inventory foodMaterials;
+ CHECK(foodMaterials.add(itemId("minecraft:wheat"),3));
+ CHECK(CraftingSystem::canCraft(foodMaterials,CraftRecipe::Bread));
+ CHECK(CraftingSystem::craft(foodMaterials,CraftRecipe::Bread));
+ CHECK(foodMaterials.countOf(itemId("minecraft:bread"))==1);
+ CHECK(foodMaterials.countOf(itemId("minecraft:wheat"))==0);
+ Inventory paperMaterials;
+ CHECK(paperMaterials.add(itemId("minecraft:sugar_cane"),3));
+ CHECK(CraftingSystem::craft(paperMaterials,CraftRecipe::Paper));
+ CHECK(paperMaterials.countOf(itemId("minecraft:paper"))==3);
+ CHECK(!CraftingSystem::craft(paperMaterials,CraftRecipe::Paper));
+ CHECK(!CraftingSystem::canCraft(materials,static_cast<CraftRecipe>(255)));
 }
 void testSurvivalHealthHungerAndFood(){
  using namespace voxelcraft;
