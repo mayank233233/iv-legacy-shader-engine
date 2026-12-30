@@ -5,6 +5,7 @@
 #include "voxelcraft/terrain_generator.hpp"
 #include "voxelcraft/greedy_mesher.hpp"
 #include "voxelcraft/player.hpp"
+#include "voxelcraft/mining.hpp"
 #include "voxelcraft/world.hpp"
 #include "voxelcraft/world_store.hpp"
 #include "voxelcraft/texture_atlas.hpp"
@@ -50,6 +51,49 @@ void testBlockInteractionDefinitions(){
     CHECK(registry.get(kStone).hasCollisionShape);
     CHECK(registry.get(kStone).collisionShape.minX==0.0f);
     CHECK(registry.get(kStone).collisionShape.maxY==1.0f);
+}
+void testMiningProgressAndToolRules(){
+    using namespace voxelcraft;
+    RaycastHit stone{};stone.hit=true;stone.block=kStone;stone.x=2;stone.y=3;stone.z=4;
+    MiningSystem bare;
+    const MiningResult slow=bare.update(stone,0.1f,false,ToolType::None);
+    CHECK(slow.active&&!slow.completed);
+    CHECK(slow.progress>0.04f&&slow.progress<0.05f);
+
+    MiningSystem pickaxe;
+    const MiningResult fast=pickaxe.update(stone,0.1f,false,ToolType::Pickaxe);
+    CHECK(fast.active&&!fast.completed);
+    CHECK(fast.progress>slow.progress*3.9f&&fast.progress<slow.progress*4.1f);
+
+    MiningSystem wrongTool;
+    MiningResult result{};
+    for(int i=0;i<20&&!result.completed;++i)
+        result=wrongTool.update(stone,0.1f,false,ToolType::None);
+    CHECK(result.completed);
+    CHECK(!result.shouldDrop); // stone requires its preferred tool for drops
+
+    MiningSystem correctTool;
+    result={};
+    for(int i=0;i<20&&!result.completed;++i)
+        result=correctTool.update(stone,0.1f,false,ToolType::Pickaxe);
+    CHECK(result.completed&&result.shouldDrop);
+    CHECK(result.block==kStone&&result.x==2&&result.y==3&&result.z==4);
+
+    RaycastHit dirt=stone;dirt.block=kDirt;
+    MiningSystem dirtMining;
+    result=dirtMining.update(dirt,0.1f,false,ToolType::None);
+    CHECK(result.active&&!result.completed&&result.shouldDrop==false);
+    CHECK(result.progress>slow.progress*2.9f);
+
+    MiningSystem creative;
+    result=creative.update(stone,0.01f,true,ToolType::None);
+    CHECK(result.completed&&!result.shouldDrop&&result.progress==1.0f);
+
+    MiningSystem targetSwitch;
+    targetSwitch.update(stone,0.1f,false,ToolType::None);
+    dirt.x=9;
+    result=targetSwitch.update(dirt,0.1f,false,ToolType::None);
+    CHECK(result.progress>0.0f&&result.progress<0.1f);
 }
 void testNibbleStorage(){
     voxelcraft::NibbleArray n;n.set(0,3);n.set(1,12);n.set(4095,15);
@@ -480,7 +524,7 @@ void testWorldSaveLoadAndCorruption(){
 }
 }
 int main(){
-    testBlockInteractionDefinitions();testNibbleStorage();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
+    testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
     testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
