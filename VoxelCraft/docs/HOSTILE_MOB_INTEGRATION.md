@@ -36,3 +36,5 @@ Do not cherry-pick renderer changes into the gameplay branch. The renderer contr
 Bogged mobs use Poison Arrows. Wither Skeletons apply the persistent Wither status on melee hits. The player HUD should display Wither alongside the other active status effects. `PlayerStore` v8 stores six status-effect slots and reads earlier v1-v7 files.
 
 Piglins are neutral while the player wears any golden armor piece; attacking one marks it as provoked. Piglin Brutes ignore gold armor. Hoglins and Zoglins use heavy melee attacks; Hoglins add a brief upward knockback component. Zombie Villagers burn in daylight. Silverfish and Endermites are small, fast hostile entities.
+
+Shulkers remain anchored and launch homing Shulker Bullets. A hit applies the persisted Levitation effect; `EntityManager::updateHostiles` converts the active effect into upward player velocity. `PlayerStore` v9 persists seven effect slots and migrates v8 saves.
