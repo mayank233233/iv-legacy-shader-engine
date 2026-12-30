@@ -70,12 +70,11 @@ bool SurvivalSystem::eatSelectedFood(SurvivalState& s,Inventory& inv)noexcept{
   container=ItemRegistry::defaults().find("minecraft:bowl");
  else if(std::strcmp(def.identifier,"minecraft:honey_bottle")==0)
   container=ItemRegistry::defaults().find("minecraft:glass_bottle");
- if(container!=kInvalidItem&&slot.count>1&&!inv.add(container,1))return false;
+ if(container!=kInvalidItem&&!inv.add(container,1))return false;
  if(!inv.consumeSelected(1)){
-  if(container!=kInvalidItem&&slot.count>1)inv.remove(container,1);
+  if(container!=kInvalidItem)inv.remove(container,1);
   return false;
  }
- if(container!=kInvalidItem&&slot.count==1&&!inv.add(container,1))return false;
  s.hunger=std::min(20,s.hunger+nutrition);s.healthTimer=0.0f;return true;
 }
 bool SurvivalSystem::eatApple(SurvivalState& s,Inventory& inv)noexcept{
