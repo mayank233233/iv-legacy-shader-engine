@@ -9,8 +9,8 @@
 #include <vector>
 namespace voxelcraft {
 enum class AnimalKind:std::uint8_t{Sheep=0,Pig=1,Cow=2};
-enum class HostileKind:std::uint8_t{Zombie=0,Skeleton=1,Creeper=2,Spider=3};
-enum class ProjectileKind:std::uint8_t{Arrow=0};
+enum class HostileKind:std::uint8_t{Zombie=0,Skeleton=1,Creeper=2,Spider=3,CaveSpider=4,Witch=5};
+enum class ProjectileKind:std::uint8_t{Arrow=0,PoisonPotion=1};
 struct ItemDrop{float x=0.0f,y=0.0f,z=0.0f;ItemId item=kInvalidItem;std::uint16_t count=0;float pickupDelay=0.5f;float velocityY=0.0f;float rotation=0.0f;};
 struct AnimalEntity{
  float x=0.0f,y=0.0f,z=0.0f;
