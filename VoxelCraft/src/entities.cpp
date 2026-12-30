@@ -149,13 +149,14 @@ bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,fl
  return true;
 }
 bool EntityManager::spawnHostile(HostileKind kind,float x,float y,float z,std::uint32_t seed)noexcept{
- if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(HostileKind::Stray)||
+ if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(HostileKind::Slime)||
     !std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||
     std::fabs(x)>10000000.0f||std::fabs(y)>10000000.0f||std::fabs(z)>10000000.0f||
     hostiles_.size()>=kMaxHostiles)return false;
  try{
   HostileMob mob;mob.x=x;mob.y=y;mob.z=z;mob.kind=kind;mob.randomState=seed?seed:1U;
-  mob.health=(kind==HostileKind::Spider||kind==HostileKind::CaveSpider)?16:(kind==HostileKind::Witch?26:20);
+  mob.health=kind==HostileKind::Slime?4:((kind==HostileKind::Spider||kind==HostileKind::CaveSpider)?16:(kind==HostileKind::Witch?26:20));
+  mob.size=kind==HostileKind::Slime?2U:1U;
   mob.attackCooldown=0.35f+static_cast<float>(nextRandom(mob.randomState)%100U)/100.0f;
   hostiles_.push_back(mob);return true;
  }catch(...){return false;}
@@ -170,7 +171,10 @@ bool EntityManager::restoreHostiles(const std::vector<HostileMob>& hostiles)noex
      mob.yaw<0.0f||mob.yaw>=360.0f||mob.health<1||mob.health>26||
      mob.attackCooldown<0.0f||mob.attackCooldown>30.0f||mob.fuseTimer<0.0f||mob.fuseTimer>2.0f||mob.burningTimer<0.0f||mob.burningTimer>=1.0f||
      std::fabs(mob.knockbackX)>8.0f||std::fabs(mob.knockbackZ)>8.0f||mob.randomState==0U||
-     static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Stray))return false;
+     static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Slime)||
+     (mob.size!=1U&&mob.size!=2U&&mob.size!=4U)||
+     (mob.kind!=HostileKind::Slime&&mob.size!=1U)||
+     (mob.kind==HostileKind::Slime&&mob.health>static_cast<int>(mob.size*mob.size)))return false;
  }
  try{
   hostiles_=hostiles;
@@ -212,10 +216,11 @@ void EntityManager::spawnHostilesNear(const ChunkManager& world,float px,float p
   if(dx*dx+dz*dz<64.0f)continue;
   const std::uint32_t rare=(r>>20U)&0xffU;
   const HostileKind kind=underwater?HostileKind::Drowned:
-                         rare==0U?HostileKind::Witch:
-                         rare<12U?HostileKind::Stray:
-                         rare<24U?HostileKind::Husk:
-                         rare<40U?HostileKind::CaveSpider:
+                         rare<8U?HostileKind::Slime:
+                         rare==8U?HostileKind::Witch:
+                         rare<20U?HostileKind::Stray:
+                         rare<32U?HostileKind::Husk:
+                         rare<48U?HostileKind::CaveSpider:
                          static_cast<HostileKind>((r>>25U)%4U);
   spawnHostile(kind,static_cast<float>(x)+0.5f,feet,static_cast<float>(z)+0.5f,r|1U);
  }
@@ -335,10 +340,10 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
    continue;
   }
   const bool spiderMob=mob.kind==HostileKind::Spider||mob.kind==HostileKind::CaveSpider;
-  const float range=spiderMob?1.5f:1.25f;
+  const float range=mob.kind==HostileKind::Slime?0.8f+0.2f*static_cast<float>(mob.size):(spiderMob?1.5f:1.25f);
   if(distance<=range){
    if(mob.attackCooldown<=0.0f){
-    const int damage=spiderMob?2:3;
+    const int damage=mob.kind==HostileKind::Slime?static_cast<int>(mob.size):(spiderMob?2:3);
     SurvivalSystem::damage(survival,damage,&inventory,false,true);
     if(mob.kind==HostileKind::CaveSpider)SurvivalSystem::applyEffect(survival,StatusEffectKind::Poison,5.0f,0);
     if(mob.kind==HostileKind::Husk)SurvivalSystem::drainHunger(survival,2);
@@ -363,7 +368,8 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
    continue;
   }
   if(distance>0.001f){
-   const float speed=spiderMob?2.8f:((mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Stray)?1.8f:(witch?1.6f:2.2f));
+   const float speed=mob.kind==HostileKind::Slime?1.2f+0.3f*static_cast<float>(mob.size):
+       (spiderMob?2.8f:((mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Stray)?1.8f:(witch?1.6f:2.2f)));
    static constexpr float steeringAngles[]={0.0f,0.7853981634f,-0.7853981634f,
      1.5707963268f,-1.5707963268f,2.3561944902f,-2.3561944902f,3.1415926536f};
    float bestScore=std::numeric_limits<float>::max();
@@ -435,7 +441,8 @@ bool EntityManager::hasHostileTarget(float ox,float oy,float oz,float dx,float d
   const float along=tx*dx+ty*dy+tz*dz;
   if(along<0.0f||along>reach)continue;
   const float px=tx-along*dx,py=ty-along*dy,pz=tz-along*dz;
-  if(px*px+py*py+pz*pz<=0.55f*0.55f)return true;
+  const float targetRadius=mob.kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(mob.size):0.55f;
+  if(px*px+py*py+pz*pz<=targetRadius*targetRadius)return true;
  }
  return false;
 }
@@ -453,6 +460,8 @@ void EntityManager::dropHostileLoot(HostileMob& mob)noexcept{
  else if(mob.kind==HostileKind::Witch){
   spawnDrop(items.find("minecraft:redstone"),count,mob.x,mob.y+0.2f,mob.z);
   if((nextRandom(mob.randomState)&1U)!=0U)spawnDrop(items.find("minecraft:glass_bottle"),1,mob.x,mob.y+0.25f,mob.z);
+ }else if(mob.kind==HostileKind::Slime){
+  spawnDrop(items.find("minecraft:slime_ball"),static_cast<std::uint16_t>(std::min<unsigned>(4U,mob.size)),mob.x,mob.y+0.2f,mob.z);
  }else{
   spawnDrop(items.find("minecraft:string"),count,mob.x,mob.y+0.2f,mob.z);
   if((nextRandom(mob.randomState)&3U)==0U)spawnDrop(items.find("minecraft:spider_eye"),1,mob.x,mob.y+0.25f,mob.z);
@@ -469,7 +478,8 @@ bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,floa
   const float along=tx*dx+ty*dy+tz*dz;
   if(along<0.0f||along>reach||along>=nearest)continue;
   const float px=tx-along*dx,py=ty-along*dy,pz=tz-along*dz;
-  if(px*px+py*py+pz*pz<=0.55f*0.55f){nearest=along;target=it;}
+  const float targetRadius=it->kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(it->size):0.55f;
+  if(px*px+py*py+pz*pz<=targetRadius*targetRadius){nearest=along;target=it;}
  }
  if(target==hostiles_.end())return false;
  const float awayX=target->x-ox,awayZ=target->z-oz;
@@ -480,8 +490,19 @@ bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,floa
  }
  target->health=std::max(0,target->health-damage);
  if(target->health==0){
-  dropHostileLoot(*target);
+  HostileMob defeated=*target;
   hostiles_.erase(target);
+  if(defeated.kind==HostileKind::Slime&&defeated.size>1U){
+   const std::uint8_t childSize=static_cast<std::uint8_t>(defeated.size/2U);
+   const std::uint32_t childCount=2U+(nextRandom(defeated.randomState)&1U);
+   for(std::uint32_t child=0;child<childCount&&hostiles_.size()<kMaxHostiles;++child){
+    const float offset=(child%2U==0U?0.35f:-0.35f);
+    if(spawnHostile(HostileKind::Slime,defeated.x+offset,defeated.y,defeated.z-offset,defeated.randomState+child+1U)){
+     hostiles_.back().size=childSize;
+     hostiles_.back().health=static_cast<int>(childSize*childSize);
+    }
+   }
+  }else dropHostileLoot(defeated);
  }
  return true;
 }
