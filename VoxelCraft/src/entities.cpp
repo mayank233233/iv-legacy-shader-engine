@@ -510,7 +510,8 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
    const bool wallAhead=BlockRegistry::defaults().get(wallBlock).solid;
    if(spiderMob&&wallAhead){
     const int climbHeadY=static_cast<int>(std::floor(mob.y+1.8f));
-    const BlockId above=world.getBlock(wallX,climbHeadY,wallZ);
+    const int currentX=static_cast<int>(std::floor(mob.x)),currentZ=static_cast<int>(std::floor(mob.z));
+    const BlockId above=world.getBlock(currentX,climbHeadY,currentZ);
     if(!BlockRegistry::defaults().get(above).solid&&
        world.findChunk({ChunkManager::chunkCoordinate(wallX),ChunkManager::chunkCoordinate(wallZ)})){
      mob.x+=forwardX*speed*dt*0.35f;
