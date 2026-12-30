@@ -38,7 +38,8 @@ constexpr float kPi=3.14159265358979323846f;
 HDC gDevice=nullptr; HGLRC gContext=nullptr; HWND gWindow=nullptr;
 float gYaw=0.0f,gPitch=0.0f;
 bool gKeys[256]{};
-bool gJumpPending=false,gMouseKnown=false;
+bool gJumpPending=false,gMouseKnown=false,gInventoryOpen=false;
+int gInventorySwapSource=-1;
 int gMouseX=0,gMouseY=0;
 PlayerState gPlayer;
 std::map<ChunkPos, Mesh> gMeshes;
@@ -222,6 +223,7 @@ void updatePlayer(float dt) {
     const float forwardX=-std::sin(yaw),forwardZ=-std::cos(yaw);
     const float rightX=std::cos(yaw),rightZ=-std::sin(yaw);
     const float speed=gKeys[VK_SHIFT]?7.0f:4.5f;
+    if(gInventoryOpen){forward=0.0f;strafe=0.0f;}
     gPlayer.velocityX=(forwardX*forward+rightX*strafe)*speed;
     gPlayer.velocityZ=(forwardZ*forward+rightZ*strafe)*speed;
     const bool jump=gJumpPending&&gPlayer.onGround&&gSurvival.alive();
@@ -252,6 +254,62 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.block)<<" x"<<hand.count
      <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
     const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
+}
+void renderInventory(int width,int height) {
+    constexpr float cell=38.0f,gap=5.0f;
+    const float gridW=9.0f*cell+8.0f*gap,gridH=4.0f*cell+3.0f*gap;
+    const float left=(static_cast<float>(width)-gridW)*0.5f;
+    const float top=(static_cast<float>(height)-gridH)*0.5f;
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0.0,width,height,0.0,-1.0,1.0);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);glDisable(GL_TEXTURE_2D);glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glColor4ub(12,15,20,225);glBegin(GL_QUADS);
+    glVertex2f(left-18,top-18);glVertex2f(left+gridW+18,top-18);
+    glVertex2f(left+gridW+18,top+gridH+18);glVertex2f(left-18,top+gridH+18);glEnd();
+    for(std::size_t i=0;i<kInventorySlots;++i){
+        const float x=left+static_cast<float>(i%9)*(cell+gap);
+        const float y=top+static_cast<float>(i/9)*(cell+gap);
+        const bool selected=i<kHotbarSlots&&i==gInventory.selectedSlot();
+        const bool pending=static_cast<int>(i)==gInventorySwapSource;
+        glColor4ub(32,37,44,245);glBegin(GL_QUADS);
+        glVertex2f(x,y);glVertex2f(x+cell,y);glVertex2f(x+cell,y+cell);glVertex2f(x,y+cell);glEnd();
+        if(selected)glColor4ub(255,224,105,255);
+        else if(pending)glColor4ub(105,220,255,255);
+        else glColor4ub(i<kHotbarSlots?155:105,i<kHotbarSlots?165:115,i<kHotbarSlots?180:130,255);
+        glLineWidth(selected||pending?3.0f:1.0f);glBegin(GL_LINE_LOOP);
+        glVertex2f(x+1,y+1);glVertex2f(x+cell-1,y+1);
+        glVertex2f(x+cell-1,y+cell-1);glVertex2f(x+1,y+cell-1);glEnd();
+        const InventorySlot& slot=gInventory.slot(i);
+        if(!slot.empty()){
+            const auto& color=BlockRegistry::defaults().get(slot.block).color;
+            glColor4ub(color[0],color[1],color[2],255);glBegin(GL_QUADS);
+            glVertex2f(x+8,y+8);glVertex2f(x+cell-8,y+8);
+            glVertex2f(x+cell-8,y+cell-8);glVertex2f(x+8,y+cell-8);glEnd();
+            const float fill=static_cast<float>(slot.count)/static_cast<float>(kMaximumStack)*(cell-10.0f);
+            glColor4ub(235,235,235,230);glBegin(GL_QUADS);
+            glVertex2f(x+5,y+cell-5);glVertex2f(x+5+fill,y+cell-5);
+            glVertex2f(x+5+fill,y+cell-3);glVertex2f(x+5,y+cell-3);glEnd();
+        }
+    }
+    glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);
+    glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+}
+void clickInventory(int x,int y,int width,int height){
+    constexpr float cell=38.0f,gap=5.0f;
+    const float gridW=9.0f*cell+8.0f*gap,gridH=4.0f*cell+3.0f*gap;
+    const float left=(static_cast<float>(width)-gridW)*0.5f;
+    const float top=(static_cast<float>(height)-gridH)*0.5f;
+    const float rx=static_cast<float>(x)-left,ry=static_cast<float>(y)-top;
+    if(rx<0||ry<0)return;
+    const int column=static_cast<int>(rx/(cell+gap)),row=static_cast<int>(ry/(cell+gap));
+    if(column<0||column>=9||row<0||row>=4)return;
+    const float inCellX=rx-static_cast<float>(column)*(cell+gap);
+    const float inCellY=ry-static_cast<float>(row)*(cell+gap);
+    if(inCellX>cell||inCellY>cell)return;
+    const int slot=row*9+column;
+    if(gInventorySwapSource<0)gInventorySwapSource=slot;
+    else{gInventory.swapSlots(static_cast<std::size_t>(gInventorySwapSource),static_cast<std::size_t>(slot));gInventorySwapSource=-1;}
 }
 void renderHotbar(int width,int height) {
     const float cell=36.0f,gap=4.0f,total=kHotbarSlots*cell+(kHotbarSlots-1)*gap;
@@ -376,32 +434,33 @@ void renderFrame(int width,int height) {
     glVertex2f(0.0f,-0.020f);glVertex2f(0.0f,0.020f);
     glEnd();glEnable(GL_DEPTH_TEST);
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
-    renderHotbar(width,height);
+    if(gInventoryOpen)renderInventory(width,height);else renderHotbar(width,height);
     SwapBuffers(gDevice);
 }
 LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam) {
     switch(message) {
     case WM_KEYDOWN:
         if(wParam<256)gKeys[wParam]=true;
-        if(wParam==VK_SPACE)gJumpPending=true;
+        if(wParam==VK_SPACE&&!gInventoryOpen)gJumpPending=true;
         if(!(lParam&(1L<<30))) {
+            if(wParam=='E'){gInventoryOpen=!gInventoryOpen;gInventorySwapSource=-1;gMouseKnown=false;}
             if(wParam=='C')CraftingSystem::craft(gInventory,CraftRecipe::OakPlanks);
             if(wParam=='V')CraftingSystem::craft(gInventory,CraftRecipe::Sticks);
             if(wParam=='F')SurvivalSystem::eatApple(gSurvival,gInventory);
             if(wParam=='G')gSurvival.creative=!gSurvival.creative;
             if(wParam=='R'&&!gSurvival.alive())SurvivalSystem::respawn(gSurvival);
         }
-        if(wParam>='1'&&wParam<='9')gInventory.selectHotbar(static_cast<std::size_t>(wParam-'1'));
+        if(!gInventoryOpen&&wParam>='1'&&wParam<='9')gInventory.selectHotbar(static_cast<std::size_t>(wParam-'1'));
         if(wParam==VK_OEM_4)gStreamer.setRenderDistance(gStreamer.renderDistance()-1); // [
         if(wParam==VK_OEM_6)gStreamer.setRenderDistance(gStreamer.renderDistance()+1); // ]
-        if(wParam==VK_ESCAPE)DestroyWindow(window);
+        if(wParam==VK_ESCAPE){if(gInventoryOpen){gInventoryOpen=false;gInventorySwapSource=-1;gMouseKnown=false;}else DestroyWindow(window);}
         return 0;
     case WM_KEYUP:
         if(wParam<256)gKeys[wParam]=false;
         return 0;
     case WM_MOUSEMOVE: {
         const int x=GET_X_LPARAM(lParam),y=GET_Y_LPARAM(lParam);
-        if(gMouseKnown) {
+        if(gMouseKnown&&!gInventoryOpen) {
             const int dx=x-gMouseX,dy=y-gMouseY;
             gYaw+=static_cast<float>(dx)*0.18f;
             gPitch=std::max(-89.0f,std::min(89.0f,gPitch-static_cast<float>(dy)*0.18f));
@@ -409,8 +468,12 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
         gMouseX=x;gMouseY=y;gMouseKnown=true;
         return 0;
     }
-    case WM_LBUTTONDOWN:SetFocus(window);interactWithBlock(false);return 0;
-    case WM_RBUTTONDOWN:SetFocus(window);interactWithBlock(true);return 0;
+    case WM_LBUTTONDOWN:
+        SetFocus(window);
+        if(gInventoryOpen){RECT r{};GetClientRect(window,&r);clickInventory(GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam),r.right-r.left,r.bottom-r.top);}
+        else interactWithBlock(false);
+        return 0;
+    case WM_RBUTTONDOWN:SetFocus(window);if(!gInventoryOpen)interactWithBlock(true);return 0;
     case WM_MOUSEWHEEL:gInventory.cycleHotbar(GET_WHEEL_DELTA_WPARAM(wParam)>0?-1:1);return 0;
     case WM_KILLFOCUS:
         for(bool& key:gKeys)key=false;
@@ -426,7 +489,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
     wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=kWindowClass;
     if(!RegisterClassA(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 1;
     RECT rect{0,0,960,540};AdjustWindowRect(&rect,WS_OVERLAPPEDWINDOW,FALSE);
-    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.5.1",WS_OVERLAPPEDWINDOW,
+    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.5.2",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,rect.right-rect.left,rect.bottom-rect.top,
         nullptr,nullptr,instance,nullptr);
     if(!gWindow||!createContext(gWindow)){
