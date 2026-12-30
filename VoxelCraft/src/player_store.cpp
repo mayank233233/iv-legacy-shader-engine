@@ -40,10 +40,10 @@ ItemId legacyItem(std::uint16_t id) noexcept {
 bool PlayerStore::save(const std::filesystem::path& path,const PlayerState& p,const Inventory& inv,
                       const SurvivalState& s,std::string* error){
  try{
-  if(path.empty()||!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.z)){fail(error,"Invalid player save path or position.");return false;}
-  std::vector<std::uint8_t> b;b.insert(b.end(),magic.begin(),magic.end());u32(b,4);
+  if(path.empty()||!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.z)||!std::isfinite(s.saturation)||s.saturation<0.0f||s.saturation>static_cast<float>(s.hunger)){fail(error,"Invalid player save path or position.");return false;}
+  std::vector<std::uint8_t> b;b.insert(b.end(),magic.begin(),magic.end());u32(b,5);
   f32(b,p.x);f32(b,p.y);f32(b,p.z);u16(b,static_cast<std::uint16_t>(s.health));u16(b,static_cast<std::uint16_t>(s.hunger));
-  u16(b,static_cast<std::uint16_t>(inv.selectedSlot()));u16(b,s.creative?1U:0U);
+  f32(b,s.saturation);u16(b,static_cast<std::uint16_t>(inv.selectedSlot()));u16(b,s.creative?1U:0U);
   const auto& registry=ItemRegistry::defaults();
   const auto appendSlot=[&](const InventorySlot& slot)->bool{
    const char* identifier=slot.empty()?"":registry.get(slot.item).identifier;
@@ -81,15 +81,20 @@ bool PlayerStore::load(const std::filesystem::path& path,PlayerState& p,Inventor
    fail(error,"Player save signature or checksum failed.");return false;
   }
   const std::uint32_t version=r32(b,8);
-  if(version<1||version>4){fail(error,"Unsupported player-save version.");return false;}
+  if(version<1||version>5){fail(error,"Unsupported player-save version.");return false;}
   if(version==1&&b.size()!=8+4+12+8+36*4+4){fail(error,"Legacy player save has an invalid length.");return false;}
   PlayerState cp=p;Inventory ci;ci.clear();SurvivalState cs=s;
   cp.x=rf32(b,12);cp.y=rf32(b,16);cp.z=rf32(b,20);
-  cs.health=static_cast<int>(r16(b,24));cs.hunger=static_cast<int>(r16(b,26));const auto selected=r16(b,28);const auto flags=r16(b,30);
-  if(!std::isfinite(cp.x)||!std::isfinite(cp.y)||!std::isfinite(cp.z)||cs.health>20||cs.hunger>20||selected>=kHotbarSlots||(flags&~1U)){
+  cs.health=static_cast<int>(r16(b,24));cs.hunger=static_cast<int>(r16(b,26));
+  const float saturation=version>=5?rf32(b,28):std::min(5.0f,static_cast<float>(cs.hunger));
+  const std::size_t stateOffset=version>=5?32U:28U;
+  const auto selected=r16(b,stateOffset);const auto flags=r16(b,stateOffset+2U);
+  if(!std::isfinite(cp.x)||!std::isfinite(cp.y)||!std::isfinite(cp.z)||cs.health>20||cs.hunger>20||
+     !std::isfinite(saturation)||saturation<0.0f||saturation>static_cast<float>(cs.hunger)||
+     selected>=kHotbarSlots||(flags&~1U)){
    fail(error,"Player save contains invalid state.");return false;
   }
-  cs.creative=(flags&1U)!=0;std::size_t pos=32;
+  cs.saturation=saturation;cs.creative=(flags&1U)!=0;std::size_t pos=version>=5?36U:32U;
   for(std::size_t i=0;i<kInventorySlots;++i){
    ItemId id=kInvalidItem;std::uint16_t count=0,damage=0;
    if(version==1){
