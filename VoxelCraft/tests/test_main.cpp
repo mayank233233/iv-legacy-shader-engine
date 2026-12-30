@@ -1442,7 +1442,8 @@ void testEntityStoreLegacyVersionCompatibility(){
  put32(versionFive,5);put32(versionFive,0);put32(versionFive,0);put32(versionFive,1);put32(versionFive,0);
  putFloat(versionFive,5.0f);putFloat(versionFive,1.0f);putFloat(versionFive,6.0f);putFloat(versionFive,180.0f);
  put32(versionFive,20);putFloat(versionFive,0.75f);putFloat(versionFive,0.0f);
- putFloat(versionFive,0.0f);putFloat(versionFive,0.0f);put32(versionFive,0xABCDEF01U);
+ putFloat(versionFive,0.0f);putFloat(versionFive,0.0f);putFloat(versionFive,0.0f);
+ put32(versionFive,0xABCDEF01U);
  versionFive.push_back(static_cast<std::uint8_t>(HostileKind::Zombie));versionFive.push_back(0U);
  put32(versionFive,testCrc32(versionFive.data(),versionFive.size()));
  {std::ofstream out(path,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(versionFive.data()),static_cast<std::streamsize>(versionFive.size()));}
