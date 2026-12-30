@@ -102,9 +102,23 @@ bool EntityManager::collectNearbyDrops(Inventory& inventory,float x,float y,floa
  return collected;
 }
 bool EntityManager::spawnDrop(ItemId item,std::uint16_t count,float x,float y,float z,float velocityY)noexcept{
- if(item==kInvalidItem||count==0||!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||!std::isfinite(velocityY))return false;
+ const auto& definition=ItemRegistry::defaults().get(item);
+ if(definition.id==kInvalidItem||count==0||count>definition.maxStackSize||
+    !std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||!std::isfinite(velocityY))return false;
  try{drops_.push_back({x,y,z,item,count,0.5f,velocityY,0.0f});return true;}
  catch(...){return false;}
+}
+bool EntityManager::restoreDrops(const std::vector<ItemDrop>& drops)noexcept{
+ if(drops.size()>4096U)return false;
+ for(const auto& drop:drops){
+  const auto& definition=ItemRegistry::defaults().get(drop.item);
+  if(definition.id==kInvalidItem||drop.count==0||drop.count>definition.maxStackSize||
+     !std::isfinite(drop.x)||!std::isfinite(drop.y)||!std::isfinite(drop.z)||
+     !std::isfinite(drop.pickupDelay)||drop.pickupDelay<0.0f||drop.pickupDelay>3600.0f||
+     !std::isfinite(drop.velocityY)||drop.velocityY < -18.0f||drop.velocityY > 18.0f||
+     !std::isfinite(drop.rotation)||drop.rotation<0.0f||drop.rotation>=360.0f)return false;
+ }
+ try{drops_=drops;return true;}catch(...){return false;}
 }
 void EntityManager::update(const ChunkManager& world,float dt){
  spawnForChunks(world);
