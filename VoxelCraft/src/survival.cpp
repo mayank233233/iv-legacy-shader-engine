@@ -97,6 +97,14 @@ float SurvivalSystem::movementMultiplier(const SurvivalState& s)noexcept{
  }
  return 1.0f;
 }
+int SurvivalSystem::modifyAttackDamage(const SurvivalState& s,int baseDamage)noexcept{
+ if(baseDamage<=0)return 0;
+ for(const auto& effect:s.effects)if(effect.active()&&effect.kind==StatusEffectKind::Weakness){
+  const int reduction=4*(static_cast<int>(effect.amplifier)+1);
+  return std::max(0,baseDamage-reduction);
+ }
+ return baseDamage;
+}
 bool SurvivalSystem::eatSelectedFood(SurvivalState& s,Inventory& inv)noexcept{
  if(s.creative||s.hunger>=20||!s.alive())return false;
  const InventorySlot slot=inv.selected();if(slot.empty())return false;
