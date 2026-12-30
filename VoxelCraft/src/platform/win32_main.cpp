@@ -352,7 +352,7 @@ void renderInventory(int width,int height) {
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glColor4ub(12,15,20,225);glBegin(GL_QUADS);
     glVertex2f(left-18,top-18);glVertex2f(left+gridW+18,top-18);
-    glVertex2f(left+gridW+18,top+gridH+18);glVertex2f(left-18,top+gridH+18);glEnd();
+    glVertex2f(left+gridW+18,top+gridH+gap+cell+18);glVertex2f(left-18,top+gridH+gap+cell+18);glEnd();
     for(std::size_t i=0;i<kInventorySlots;++i){
         const float x=left+static_cast<float>(i%9)*(cell+gap);
         const float y=top+static_cast<float>(i/9)*(cell+gap);
@@ -379,6 +379,24 @@ void renderInventory(int width,int height) {
             glVertex2f(x+5+fill,y+cell-3);glVertex2f(x+5,y+cell-3);glEnd();
         }
     }
+    const std::array<EquipmentSlot,5> equipmentSlots{{EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet,EquipmentSlot::Offhand}};
+    const float equipmentY=top+gridH+gap;
+    for(std::size_t i=0;i<equipmentSlots.size();++i){
+        const float x=left+static_cast<float>(i)*(cell+gap);
+        glColor4ub(39,48,59,245);glBegin(GL_QUADS);
+        glVertex2f(x,equipmentY);glVertex2f(x+cell,equipmentY);
+        glVertex2f(x+cell,equipmentY+cell);glVertex2f(x,equipmentY+cell);glEnd();
+        glColor4ub(115,174,205,255);glLineWidth(1.0f);glBegin(GL_LINE_LOOP);
+        glVertex2f(x+1,equipmentY+1);glVertex2f(x+cell-1,equipmentY+1);
+        glVertex2f(x+cell-1,equipmentY+cell-1);glVertex2f(x+1,equipmentY+cell-1);glEnd();
+        const InventorySlot& equipped=gInventory.equipment(equipmentSlots[i]);
+        if(!equipped.empty()){
+            glColor4ub(equipmentSlots[i]==EquipmentSlot::Offhand?190:175,
+                       equipmentSlots[i]==EquipmentSlot::Offhand?175:185,205,255);
+            glBegin(GL_QUADS);glVertex2f(x+8,equipmentY+8);glVertex2f(x+cell-8,equipmentY+8);
+            glVertex2f(x+cell-8,equipmentY+cell-8);glVertex2f(x+8,equipmentY+cell-8);glEnd();
+        }
+    }
     glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
@@ -389,6 +407,16 @@ void clickInventory(int x,int y,int width,int height){
     const float top=(static_cast<float>(height)-gridH)*0.5f;
     const float rx=static_cast<float>(x)-left,ry=static_cast<float>(y)-top;
     if(rx<0||ry<0)return;
+    const float equipmentY=gridH+gap;
+    if(ry>=equipmentY&&ry<=equipmentY+cell){
+        const int equipmentIndex=static_cast<int>(rx/(cell+gap));
+        if(equipmentIndex<0||equipmentIndex>=5||rx-static_cast<float>(equipmentIndex)*(cell+gap)>cell)return;
+        const std::array<EquipmentSlot,5> equipmentSlots{{EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet,EquipmentSlot::Offhand}};
+        const EquipmentSlot equipment=equipmentSlots[static_cast<std::size_t>(equipmentIndex)];
+        if(gInventorySwapSource>=0){gInventory.equipFromSlot(static_cast<std::size_t>(gInventorySwapSource),equipment);gInventorySwapSource=-1;}
+        else for(std::size_t i=0;i<kInventorySlots;++i)if(gInventory.slot(i).empty()&&gInventory.unequipToSlot(equipment,i))break;
+        return;
+    }
     const int column=static_cast<int>(rx/(cell+gap)),row=static_cast<int>(ry/(cell+gap));
     if(column<0||column>=9||row<0||row>=4)return;
     const float inCellX=rx-static_cast<float>(column)*(cell+gap);
