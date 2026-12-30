@@ -29,6 +29,7 @@ public:
  static bool applyEffect(SurvivalState& state,StatusEffectKind kind,float duration,std::uint8_t amplifier=0)noexcept;
  static bool hasEffect(const SurvivalState& state,StatusEffectKind kind)noexcept;
  static float movementMultiplier(const SurvivalState& state)noexcept;
+ static int modifyAttackDamage(const SurvivalState& state,int baseDamage)noexcept;
  static bool eatApple(SurvivalState& state,Inventory& inventory)noexcept;
  static bool eatSelectedFood(SurvivalState& state,Inventory& inventory)noexcept;
  static void respawn(SurvivalState& state)noexcept;
