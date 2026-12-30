@@ -44,6 +44,38 @@ void EntityManager::spawnForChunks(const ChunkManager& world){
   animals_.push_back(animal);
  }
 }
+bool EntityManager::hasTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach)const noexcept{
+ if(!std::isfinite(ox)||!std::isfinite(oy)||!std::isfinite(oz)||!std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(dz)||!std::isfinite(reach)||reach<=0.0f)return false;
+ const float length=std::sqrt(dx*dx+dy*dy+dz*dz);if(length<0.0001f)return false;
+ dx/=length;dy/=length;dz/=length;
+ float nearest=reach+1.0f;
+ for(const auto& a:animals_){
+  const float tx=a.x-ox,ty=(a.y+0.55f)-oy,tz=a.z-oz;
+  const float along=tx*dx+ty*dy+tz*dz;
+  if(along<0.0f||along>reach||along>=nearest)continue;
+  const float px=tx-along*dx,py=ty-along*dy,pz=tz-along*dz;
+  if(px*px+py*py+pz*pz<=0.48f*0.48f)nearest=along;
+ }
+ return nearest<=reach;
+}
+bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach,int damage)noexcept{
+ if(damage<=0)return false;
+ if(!std::isfinite(ox)||!std::isfinite(oy)||!std::isfinite(oz)||!std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(dz)||!std::isfinite(reach)||reach<=0.0f)return false;
+ const float length=std::sqrt(dx*dx+dy*dy+dz*dz);if(length<0.0001f)return false;
+ dx/=length;dy/=length;dz/=length;
+ auto target=animals_.end();float nearest=reach+1.0f;
+ for(auto it=animals_.begin();it!=animals_.end();++it){
+  const float tx=it->x-ox,ty=(it->y+0.55f)-oy,tz=it->z-oz;
+  const float along=tx*dx+ty*dy+tz*dz;
+  if(along<0.0f||along>reach||along>=nearest)continue;
+  const float px=tx-along*dx,py=ty-along*dy,pz=tz-along*dz;
+  if(px*px+py*py+pz*pz<=0.48f*0.48f){nearest=along;target=it;}
+ }
+ if(target==animals_.end())return false;
+ target->health=std::max(0,target->health-damage);
+ if(target->health==0)animals_.erase(target);
+ return true;
+}
 void EntityManager::update(const ChunkManager& world,float dt){
  spawnForChunks(world);
  for(auto it=considered_.begin();it!=considered_.end();){
