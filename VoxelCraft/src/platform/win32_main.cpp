@@ -779,7 +779,7 @@ void renderFrame(int width,int height) {
         glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     }
 
-    if (gMultiDrawReady && gMultiDrawEnabled && !gCombinedVertices.empty() && !gCombinedRanges.empty()) {
+    if (gMultiDrawReady && gMultiDrawEnabled && !gCombinedDirty && !gCombinedVertices.empty() && !gCombinedRanges.empty()) {
         gVisibleFirst.clear();
         gVisibleDrawCounts.clear();
         for (const auto& entry : gMeshes) {
@@ -922,11 +922,13 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
                         if (entry.second && gVboReady) pglDeleteBuffers(1, &entry.second);
                     }
                     gMeshBuffers.clear();
-                    if (gCombinedBuffer && gVboReady) pglDeleteBuffers(1, &gCombinedBuffer);
-                    gCombinedBuffer=0;
                 } else if (gVboReady && gVboEnabled) {
                     for (const auto& entry : gMeshes) uploadChunkBuffer(entry.first, entry.second);
                 }
+                if (gCombinedBuffer && gVboReady) pglDeleteBuffers(1, &gCombinedBuffer);
+                gCombinedBuffer=0;
+                gCombinedVertices.clear();
+                gCombinedRanges.clear();
                 gCombinedDirty=true;
                 gCombinedQuietFrames=0;
             }
