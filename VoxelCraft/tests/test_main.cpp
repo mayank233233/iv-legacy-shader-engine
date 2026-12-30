@@ -1137,6 +1137,25 @@ void testHostileMobCombatAndAI(){
  CHECK(skeleton.projectiles().size()<=128);
  CHECK(skeletonSurvival.health==arrowHealth-2);
  CHECK(skeleton.projectiles().empty());
+
+ EntityManager caveSpider;
+ PlayerState cavePlayer;cavePlayer.x=8.5f;cavePlayer.y=1.0f;cavePlayer.z=8.5f;
+ SurvivalState caveSurvival;Inventory caveInventory;
+ CHECK(caveSpider.spawnHostile(HostileKind::CaveSpider,9.8f,1.0f,8.5f,9U));
+ for(int i=0;i<20;++i)caveSpider.updateHostiles(world,0.1f,cavePlayer,caveSurvival,caveInventory);
+ CHECK(SurvivalSystem::hasEffect(caveSurvival,StatusEffectKind::Poison));
+
+ EntityManager witch;
+ PlayerState witchPlayer;witchPlayer.x=8.5f;witchPlayer.y=1.0f;witchPlayer.z=8.5f;
+ SurvivalState witchSurvival;Inventory witchInventory;
+ CHECK(witch.spawnHostile(HostileKind::Witch,13.0f,1.0f,8.5f,91U));
+ for(int i=0;i<15;++i)witch.updateHostiles(world,0.1f,witchPlayer,witchSurvival,witchInventory);
+ bool poisonPotionSpawned=false;
+ for(const auto& projectile:witch.projectiles())poisonPotionSpawned=poisonPotionSpawned||projectile.kind==ProjectileKind::PoisonPotion;
+ CHECK(poisonPotionSpawned||SurvivalSystem::hasEffect(witchSurvival,StatusEffectKind::Poison));
+ for(int i=0;i<5;++i)witch.updateHostiles(world,0.1f,witchPlayer,witchSurvival,witchInventory);
+ CHECK(SurvivalSystem::hasEffect(witchSurvival,StatusEffectKind::Poison));
+ CHECK(witch.projectiles().empty());
 }
 void testNaturalHostileSpawnLightConditions(){
  using namespace voxelcraft;
@@ -1201,6 +1220,9 @@ void testHostileEntityPersistence(){
  SurvivalState rangedSurvival;Inventory rangedInventory;
  for(int i=0;i<15;++i)ranged.updateHostiles(world,0.1f,rangedPlayer,rangedSurvival,rangedInventory);
  CHECK(!ranged.projectiles().empty());
+ auto persistedProjectiles=ranged.projectiles();
+ persistedProjectiles.push_back({6.0f,2.2f,8.5f,0.0f,0.5f,0.0f,1.5f,ProjectileKind::PoisonPotion});
+ CHECK(ranged.restoreProjectiles(persistedProjectiles));
  for(const auto& mob:ranged.hostiles())CHECK(source.spawnHostile(mob.kind,mob.x,mob.y,mob.z,mob.randomState));
  if(!ranged.projectiles().empty())CHECK(source.restoreProjectiles(ranged.projectiles()));
  HostileMob burningMob;burningMob.kind=HostileKind::Zombie;burningMob.x=12.5f;burningMob.y=1.0f;burningMob.z=12.5f;burningMob.burningTimer=0.55f;
