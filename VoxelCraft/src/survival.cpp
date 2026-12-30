@@ -36,8 +36,13 @@ void SurvivalSystem::update(SurvivalState& s,float dt,bool moving)noexcept{
  if(s.hunger>=18&&s.health<20&&s.healthTimer>=8.0f){s.healthTimer=0.0f;++s.health;}
  else if(s.hunger==0&&s.health>0&&s.healthTimer>=4.0f){s.healthTimer=0.0f;--s.health;}
 }
-void SurvivalSystem::damage(SurvivalState& s,int amount,Inventory* inventory)noexcept{
+void SurvivalSystem::damage(SurvivalState& s,int amount,Inventory* inventory,bool shieldBlocking,bool incomingFromFront)noexcept{
  if(s.creative||amount<=0||!s.alive())return;
+ if(inventory&&shieldBlocking&&incomingFromFront&&
+    inventory->equipment(EquipmentSlot::Offhand).item==ItemRegistry::defaults().find("minecraft:shield")){
+  inventory->damageEquipment(EquipmentSlot::Offhand,static_cast<std::uint16_t>(std::min(amount,65535)));
+  return;
+ }
  int applied=amount;
  if(inventory){
   const float armor=static_cast<float>(inventory->armorPoints());
