@@ -45,6 +45,8 @@ jobs:
             [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
             [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
             [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
             [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
             [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
@@ -79,6 +81,24 @@ jobs:
             $index++
           }
           if ($proc.HasExited) { throw "VoxelCraft exited before screenshot capture." }
+          # Exercise the inventory toggle and capture the actual overlay.
+          [WindowCapture]::SetForegroundWindow($windows[0]) | Out-Null
+          [WindowCapture]::keybd_event(0x45, 0, 0, [UIntPtr]::Zero) # E down
+          [WindowCapture]::keybd_event(0x45, 0, 2, [UIntPtr]::Zero) # E up
+          Start-Sleep -Seconds 1
+          $inventoryRect = New-Object WindowCapture+RECT
+          [WindowCapture]::GetWindowRect($windows[0], [ref]$inventoryRect) | Out-Null
+          $inventoryWidth = [Math]::Max(1, $inventoryRect.Right - $inventoryRect.Left)
+          $inventoryHeight = [Math]::Max(1, $inventoryRect.Bottom - $inventoryRect.Top)
+          $inventoryBitmap = New-Object System.Drawing.Bitmap($inventoryWidth, $inventoryHeight)
+          $inventoryGraphics = [System.Drawing.Graphics]::FromImage($inventoryBitmap)
+          $inventoryHdc = $inventoryGraphics.GetHdc()
+          $inventoryCaptured = [WindowCapture]::PrintWindow($windows[0], $inventoryHdc, 2)
+          $inventoryGraphics.ReleaseHdc($inventoryHdc)
+          $inventoryBitmap.Save((Join-Path $PWD "captures/inventory-open.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+          "InventoryToggleKey=E PrintWindow=$inventoryCaptured" | Add-Content captures/run-status.txt
+          $inventoryGraphics.Dispose()
+          $inventoryBitmap.Dispose()
 
       - name: Upload real Windows screenshot and run status
         if: always()
