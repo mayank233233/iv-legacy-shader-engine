@@ -76,7 +76,7 @@ bool validHostile(const HostileMob& mob) noexcept {
         std::isfinite(mob.yaw)&&std::isfinite(mob.attackCooldown)&&std::isfinite(mob.fuseTimer)&&std::isfinite(mob.burningTimer)&&
         std::isfinite(mob.knockbackX)&&std::isfinite(mob.knockbackZ)&&
         std::fabs(mob.x)<=10000000.0f&&std::fabs(mob.y)<=10000000.0f&&std::fabs(mob.z)<=10000000.0f&&
-        mob.yaw>=0.0f&&mob.yaw<360.0f&&mob.health>=1&&mob.health<=20&&
+        mob.yaw>=0.0f&&mob.yaw<360.0f&&mob.health>=1&&mob.health<=26&&
         mob.attackCooldown>=0.0f&&mob.attackCooldown<=30.0f&&mob.fuseTimer>=0.0f&&mob.fuseTimer<=2.0f&&mob.burningTimer>=0.0f&&mob.burningTimer<1.0f&&
         std::fabs(mob.knockbackX)<=8.0f&&std::fabs(mob.knockbackZ)<=8.0f&&mob.randomState!=0U&&
         static_cast<std::uint8_t>(mob.kind)<=static_cast<std::uint8_t>(HostileKind::Slime)&&
