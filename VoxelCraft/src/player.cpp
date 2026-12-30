@@ -73,16 +73,12 @@ void PlayerPhysics::step(PlayerState& player,const ChunkManager& world,float del
 RaycastHit PlayerPhysics::raycast(const ChunkManager& world,
     float ox,float oy,float oz,float dx,float dy,float dz,float maxDistance){
     RaycastHit result{};
-    if(!std::isfinite(maxDistance)||maxDistance<0.0f) return result;
+    if(!std::isfinite(ox)||!std::isfinite(oy)||!std::isfinite(oz)||
+       !std::isfinite(maxDistance)||maxDistance<0.0f) return result;
     const float length=std::sqrt(dx*dx+dy*dy+dz*dz);
     if(!std::isfinite(length)||length<1.0e-6f) return result;
     dx/=length;dy/=length;dz/=length;
     int x=static_cast<int>(std::floor(ox)),y=static_cast<int>(std::floor(oy)),z=static_cast<int>(std::floor(oz));
-    const BlockId initial=world.getBlock(x,y,z);
-    if(initial!=kAir){
-        result.hit=true;result.block=initial;result.x=x;result.y=y;result.z=z;
-        result.previousX=x;result.previousY=y;result.previousZ=z;return result;
-    }
     const int stepX=dx>0.0f?1:(dx<0.0f?-1:0);
     const int stepY=dy>0.0f?1:(dy<0.0f?-1:0);
     const int stepZ=dz>0.0f?1:(dz<0.0f?-1:0);
@@ -93,20 +89,52 @@ RaycastHit PlayerPhysics::raycast(const ChunkManager& world,
     float maxX=stepX>0?(static_cast<float>(x+1)-ox)/dx:(stepX<0?(ox-static_cast<float>(x))/(-dx):inf);
     float maxY=stepY>0?(static_cast<float>(y+1)-oy)/dy:(stepY<0?(oy-static_cast<float>(y))/(-dy):inf);
     float maxZ=stepZ>0?(static_cast<float>(z+1)-oz)/dz:(stepZ<0?(oz-static_cast<float>(z))/(-dz):inf);
+    const auto& registry=BlockRegistry::defaults();
+    auto testCell=[&](int bx,int by,int bz,float entry,int px,int py,int pz,
+                      int faceX,int faceY,int faceZ)->bool{
+        const BlockId id=world.getBlock(bx,by,bz);
+        const auto& block=registry.get(id);
+        if(!block.hasSelectionShape) return false;
+        const auto& s=block.selectionShape;
+        const float boundsMin[3]={bx+s.minX,by+s.minY,bz+s.minZ};
+        const float boundsMax[3]={bx+s.maxX,by+s.maxY,bz+s.maxZ};
+        const float origin[3]={ox,oy,oz},direction[3]={dx,dy,dz};
+        float nearT=-inf,farT=inf;
+        int nearAxis=-1,nearSign=0;
+        for(int axis=0;axis<3;++axis){
+            if(std::fabs(direction[axis])<1.0e-8f){
+                if(origin[axis]<boundsMin[axis]||origin[axis]>boundsMax[axis]) return false;
+                continue;
+            }
+            float a=(boundsMin[axis]-origin[axis])/direction[axis];
+            float b=(boundsMax[axis]-origin[axis])/direction[axis];
+            int sign=-1;
+            if(a>b){const float swap=a;a=b;b=swap;sign=1;}
+            if(a>nearT){nearT=a;nearAxis=axis;nearSign=sign;}
+            farT=std::min(farT,b);
+            if(nearT>farT) return false;
+        }
+        const float hitT=nearT>=0.0f?nearT:farT;
+        if(hitT<entry-1.0e-4f||hitT>maxDistance||hitT<0.0f) return false;
+        result.hit=true;result.block=id;result.x=bx;result.y=by;result.z=bz;
+        result.previousX=px;result.previousY=py;result.previousZ=pz;
+        result.normalX=0;result.normalY=0;result.normalZ=0;
+        if(nearAxis==0)result.normalX=nearSign;
+        else if(nearAxis==1)result.normalY=nearSign;
+        else if(nearAxis==2)result.normalZ=nearSign;
+        if(nearAxis<0){result.normalX=faceX;result.normalY=faceY;result.normalZ=faceZ;}
+        result.distance=hitT;
+        return true;
+    };
+    if(testCell(x,y,z,0.0f,x,y,z,0,0,0)) return result;
     for(;;){
         const int px=x,py=y,pz=z;
-        int nx=0,ny=0,nz=0;float distance=0.0f;
-        if(maxX<=maxY&&maxX<=maxZ){distance=maxX;maxX+=deltaX;x+=stepX;nx=-stepX;}
-        else if(maxY<=maxZ){distance=maxY;maxY+=deltaY;y+=stepY;ny=-stepY;}
-        else{distance=maxZ;maxZ+=deltaZ;z+=stepZ;nz=-stepZ;}
-        if(distance>maxDistance) break;
-        const BlockId id=world.getBlock(x,y,z);
-        if(id!=kAir){
-            result.hit=true;result.block=id;result.x=x;result.y=y;result.z=z;
-            result.previousX=px;result.previousY=py;result.previousZ=pz;
-            result.normalX=nx;result.normalY=ny;result.normalZ=nz;result.distance=distance;
-            return result;
-        }
+        int nx=0,ny=0,nz=0;float entry=0.0f;
+        if(maxX<=maxY&&maxX<=maxZ){entry=maxX;maxX+=deltaX;x+=stepX;nx=-stepX;}
+        else if(maxY<=maxZ){entry=maxY;maxY+=deltaY;y+=stepY;ny=-stepY;}
+        else{entry=maxZ;maxZ+=deltaZ;z+=stepZ;nz=-stepZ;}
+        if(entry>maxDistance||!std::isfinite(entry)) break;
+        if(testCell(x,y,z,entry,px,py,pz,nx,ny,nz)) return result;
     }
     return result;
 }
