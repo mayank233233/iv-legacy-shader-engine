@@ -1,7 +1,6 @@
 #include "voxelcraft/entities.hpp"
 #include "voxelcraft/block.hpp"
 #include "voxelcraft/item_catalog.hpp"
-#include "voxelcraft/player.hpp"
 #include <algorithm>
 #include <cmath>
 namespace voxelcraft {
@@ -104,16 +103,6 @@ bool EntityManager::spawnDrop(ItemId item,std::uint16_t count,float x,float y,fl
  try{drops_.push_back({x,y,z,item,count,0.5f,velocityY,0.0f});return true;}
  catch(...){return false;}
 }
-bool EntityManager::spawnProjectile(ItemId item,float x,float y,float z,float dx,float dy,float dz,float speed,int damage)noexcept{
- if(item==kInvalidItem||damage<=0||!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||
-    !std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(dz)||!std::isfinite(speed)||speed<=0.0f)return false;
- const float length=std::sqrt(dx*dx+dy*dy+dz*dz);
- if(length<0.0001f)return false;
- try{
-  projectiles_.push_back({x,y,z,dx/length*speed,dy/length*speed,dz/length*speed,0.0f,damage,item});
-  return true;
- }catch(...){return false;}
-}
 void EntityManager::update(const ChunkManager& world,float dt){
  spawnForChunks(world);
  for(auto it=considered_.begin();it!=considered_.end();){
@@ -133,22 +122,6 @@ void EntityManager::update(const ChunkManager& world,float dt){
    const float floorY=static_cast<float>(by)+1.12f;
    if(drop.y<floorY){drop.y=floorY;drop.velocityY=0.0f;}
   }
- }
- for(auto it=projectiles_.begin();it!=projectiles_.end();){
-  it->age+=dt;
-  it->velocityY-=3.0f*dt;
-  const float nx=it->x+it->velocityX*dt,ny=it->y+it->velocityY*dt,nz=it->z+it->velocityZ*dt;
-  const float dx=nx-it->x,dy=ny-it->y,dz=nz-it->z;
-  const float distance=std::sqrt(dx*dx+dy*dy+dz*dz);
-  bool remove=it->age>10.0f;
-  if(!remove&&distance>0.0001f){
-   const float inv=1.0f/distance;
-   const RaycastHit obstruction=PlayerPhysics::raycast(world,it->x,it->y,it->z,dx*inv,dy*inv,dz*inv,distance);
-   if(obstruction.hit&&obstruction.distance<=distance)remove=true;
-   else if(attackTarget(it->x,it->y,it->z,dx*inv,dy*inv,dz*inv,distance+0.35f,it->damage))remove=true;
-  }
-  if(remove)it=projectiles_.erase(it);
-  else{it->x=nx;it->y=ny;it->z=nz;++it;}
  }
  for(auto& animal:animals_){
   animal.thinkTimer-=dt;
