@@ -17,7 +17,7 @@
 namespace voxelcraft {
 namespace {
 constexpr std::array<std::uint8_t,8> kMagic{{'V','X','E','N','T','I','T','Y'}};
-constexpr std::uint32_t kVersion=2;
+constexpr std::uint32_t kVersion=3;
 constexpr std::uint32_t kMaxDrops=4096;
 constexpr std::uint32_t kMaxAnimals=24;
 constexpr std::uint64_t kMaxBytes=1024ULL*1024ULL;
@@ -60,6 +60,8 @@ std::uint32_t checksum(const std::uint8_t* data,std::size_t size){
 bool validAnimal(const AnimalEntity& animal) noexcept {
     return std::isfinite(animal.x)&&std::isfinite(animal.y)&&std::isfinite(animal.z)&&
         std::isfinite(animal.yaw)&&std::isfinite(animal.thinkTimer)&&std::isfinite(animal.walkTimer)&&
+        std::isfinite(animal.knockbackX)&&std::isfinite(animal.knockbackZ)&&
+        std::fabs(animal.knockbackX)<=5.0f&&std::fabs(animal.knockbackZ)<=5.0f&&
         std::fabs(animal.x)<=10000000.0f&&std::fabs(animal.y)<=10000000.0f&&std::fabs(animal.z)<=10000000.0f&&
         animal.yaw>=0.0f&&animal.yaw<360.0f&&animal.health>=1&&animal.health<=10&&
         animal.thinkTimer>=0.0f&&animal.thinkTimer<=60.0f&&
@@ -109,6 +111,7 @@ bool EntityStore::save(const EntityManager& entities,const std::filesystem::path
             putFloat(bytes,animal.x);putFloat(bytes,animal.y);putFloat(bytes,animal.z);
             putFloat(bytes,animal.yaw);put32(bytes,static_cast<std::uint32_t>(animal.health));
             putFloat(bytes,animal.thinkTimer);putFloat(bytes,animal.walkTimer);
+            putFloat(bytes,animal.knockbackX);putFloat(bytes,animal.knockbackZ);
             put32(bytes,animal.randomState);put8(bytes,static_cast<std::uint8_t>(animal.kind));
             if(bytes.size()+4U>kMaxBytes){fail(error,"Entities exceed the save-size limit.");return false;}
         }
@@ -156,7 +159,7 @@ bool EntityStore::load(EntityManager& entities,const std::filesystem::path& path
             fail(error,"Entity save signature or checksum failed.");return false;
         }
         const std::uint32_t version=get32(bytes,8U),count=get32(bytes,12U);
-        if((version!=1U&&version!=kVersion)||count>kMaxDrops){
+        if((version<1U||version>kVersion)||count>kMaxDrops){
             fail(error,"Entity save version or drop count is unsupported.");return false;
         }
         const std::uint32_t animalCount=version>=2U?get32(bytes,16U):0U;
@@ -182,7 +185,7 @@ bool EntityStore::load(EntityManager& entities,const std::filesystem::path& path
         }
         std::vector<AnimalEntity> animals;animals.reserve(animalCount);
         for(std::uint32_t i=0;i<animalCount;++i){
-            if(offset+33U>bytes.size()-4U){fail(error,"Entity save contains a truncated animal.");return false;}
+            if(offset+(version>=3U?41U:33U)>bytes.size()-4U){fail(error,"Entity save contains a truncated animal.");return false;}
             AnimalEntity animal;
             animal.x=getFloat(bytes,offset);offset+=4U;
             animal.y=getFloat(bytes,offset);offset+=4U;
@@ -191,6 +194,11 @@ bool EntityStore::load(EntityManager& entities,const std::filesystem::path& path
             animal.health=static_cast<int>(get32(bytes,offset));offset+=4U;
             animal.thinkTimer=getFloat(bytes,offset);offset+=4U;
             animal.walkTimer=getFloat(bytes,offset);offset+=4U;
+            if(version>=3U){
+                if(offset+8U>bytes.size()-4U){fail(error,"Entity save contains truncated animal knockback state.");return false;}
+                animal.knockbackX=getFloat(bytes,offset);offset+=4U;
+                animal.knockbackZ=getFloat(bytes,offset);offset+=4U;
+            }
             animal.randomState=get32(bytes,offset);offset+=4U;
             animal.kind=static_cast<AnimalKind>(bytes[offset++]);
             if(!validAnimal(animal)){fail(error,"Entity save contains invalid animal state.");return false;}
