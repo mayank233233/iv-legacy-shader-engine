@@ -33,6 +33,17 @@ ToolType ItemRegistry::toolFor(ItemId id) const noexcept {
     if (name == "minecraft:shears" || ends("_shears")) return ToolType::Shears;
     return ToolType::None;
 }
+float ItemRegistry::miningSpeed(ItemId id) const noexcept {
+ const auto& item=get(id);const std::string_view name(item.identifier?item.identifier:"");
+ const auto ends=[&name](std::string_view suffix){return name.size()>=suffix.size()&&name.substr(name.size()-suffix.size())==suffix;};
+ if(!(ends("_pickaxe")||ends("_axe")||ends("_shovel")||ends("_hoe")||name=="minecraft:shears"))return 1.0f;
+ if(name.find("golden_")!=std::string_view::npos)return 12.0f;
+ if(name.find("netherite_")!=std::string_view::npos)return 9.0f;
+ if(name.find("diamond_")!=std::string_view::npos)return 8.0f;
+ if(name.find("iron_")!=std::string_view::npos)return 6.0f;
+ if(name.find("stone_")!=std::string_view::npos)return 4.0f;
+ return 2.0f;
+}
 int ItemRegistry::attackDamage(ItemId id) const noexcept {
  const auto& item=get(id);const std::string_view name(item.identifier?item.identifier:"");
  const auto ends=[&name](std::string_view suffix){return name.size()>=suffix.size()&&name.substr(name.size()-suffix.size())==suffix;};
