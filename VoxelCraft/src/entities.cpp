@@ -128,7 +128,7 @@ bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,fl
   const ItemId item=registry.find(meat);
   if(item!=kInvalidItem){
    const std::uint16_t count=static_cast<std::uint16_t>(1U+(nextRandom(target->randomState)&1U));
-   drops_.push_back({target->x,target->y+0.15f,target->z,item,count,0.5f});
+   spawnDrop(item,count,target->x,target->y+0.15f,target->z,0.0f);
   }
   animals_.erase(target);
  }
