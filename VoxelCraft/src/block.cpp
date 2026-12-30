@@ -15,7 +15,7 @@ const std::array<BlockDefinition,12> kBlocks{{
  {kWater,"water",false,false,RenderLayer::Translucent,0,2,{{65,123,194,150}},{{12,12,12,12,12,12}},100.0f,100.0f,0.6f,ToolType::None,false,{}, {},false,true},
  {kCoalOre,"coal_ore",true,true,RenderLayer::Opaque,0,15,{{74,74,76,255}},{{13,13,13,13,13,13}},3.0f,3.0f,0.6f,ToolType::Pickaxe,true},
 }};
-const BlockDefinition kFallback{kAir,"unknown",false,false,RenderLayer::Translucent,0,0,{{255,0,255,255}},{{0,0,0,0,0,0}}};
+const BlockDefinition kFallback{kAir,"unknown",false,false,RenderLayer::Translucent,0,0,{{255,0,255,255}},{{0,0,0,0,0,0}},0.0f,0.0f,0.6f,ToolType::None,false,{}, {},false,false};
 }
 const BlockDefinition& BlockRegistry::get(BlockId id)const noexcept{return id<kBlocks.size()?kBlocks[id]:kFallback;}
 bool BlockRegistry::shouldRenderFace(BlockId own,BlockId neighbour)const noexcept{
