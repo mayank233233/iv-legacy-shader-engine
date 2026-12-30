@@ -35,9 +35,19 @@ void SurvivalSystem::update(SurvivalState& s,float dt,bool moving)noexcept{
  if(s.hunger>=18&&s.health<20&&s.healthTimer>=8.0f){s.healthTimer=0.0f;++s.health;}
  else if(s.hunger==0&&s.health>0&&s.healthTimer>=4.0f){s.healthTimer=0.0f;--s.health;}
 }
-void SurvivalSystem::damage(SurvivalState& s,int amount)noexcept{
+void SurvivalSystem::damage(SurvivalState& s,int amount,Inventory* inventory)noexcept{
  if(s.creative||amount<=0||!s.alive())return;
- s.health=std::max(0,s.health-amount);
+ int applied=amount;
+ if(inventory){
+  const float armor=static_cast<float>(inventory->armorPoints());
+  if(armor>0.0f){
+   const float effective=std::min(20.0f,std::max(armor/5.0f,armor-static_cast<float>(amount)/2.0f));
+   applied=std::max(1,static_cast<int>(std::ceil(static_cast<float>(amount)*(1.0f-effective/25.0f))));
+   for(EquipmentSlot slot:{EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet})
+    inventory->damageEquipment(slot,1);
+  }
+ }
+ s.health=std::max(0,s.health-applied);
 }
 bool SurvivalSystem::eatSelectedFood(SurvivalState& s,Inventory& inv)noexcept{
  if(s.creative||s.hunger>=20||!s.alive())return false;
