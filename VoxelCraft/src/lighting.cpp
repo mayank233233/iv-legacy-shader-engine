@@ -59,7 +59,8 @@ std::size_t LightingEngine::step(ChunkManager& world,std::size_t budget){
             if(columnCursor_>=256){++chunkCursor_;columnCursor_=0;skyY_=-1;skyLevel_=15;continue;}
             if(skyY_<0){skyY_=c->height()-1;skyLevel_=15;}
             const int x=static_cast<int>(columnCursor_%16U),z=static_cast<int>(columnCursor_/16U);
-            const auto opacity=BlockRegistry::defaults().get(c->getLocal(x,skyY_,z)).lightOpacity;
+            const auto* section=c->section(static_cast<std::size_t>(skyY_/16));
+            const auto opacity=BlockRegistry::defaults().get(section->get(x,skyY_&15,z)).lightOpacity;
             if(skyLevel_){
                 if(opacity>=15)skyLevel_=0;
                 else{
@@ -78,7 +79,7 @@ std::size_t LightingEngine::step(ChunkManager& world,std::size_t budget){
             // Empty sections cannot contain emissive blocks; skip 4096 air cells.
             if(c->section(s)->nonAirBlockCount()==0){voxelCursor_=(s+1)*kSectionVolume;continue;}
             const int x=static_cast<int>(i%16U),z=static_cast<int>((i/16U)%16U),y=static_cast<int>(s)*16+static_cast<int>(i/256U);
-            const auto emission=BlockRegistry::defaults().get(c->getLocal(x,y,z)).lightEmission;
+            const auto emission=BlockRegistry::defaults().get(c->section(s)->blocks()[i%kSectionVolume]).lightEmission;
             if(emission){std::int32_t wx=0,wz=0;if(getWorldPosition(c->position(),x,z,wx,wz)&&emission>world.getBlockLight(wx,y,wz)){
                 world.setBlockLight(wx,y,wz,emission);queue_.push_back({wx,wz,static_cast<std::uint16_t>(y),emission,1});++lightWrites_;}}
             ++voxelCursor_;++ops;continue;
