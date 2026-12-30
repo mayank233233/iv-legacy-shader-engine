@@ -228,7 +228,8 @@ void updateMining(float dt) {
     }
     const RaycastHit hit=PlayerPhysics::raycast(gWorld,gPlayer.x,eyeY,gPlayer.z,dx,dy,dz,6.0f);
     const ToolType heldTool=ItemRegistry::defaults().toolFor(gInventory.selected().item);
-    const MiningResult result=gMining.update(hit,dt,gSurvival.creative,heldTool);
+    const float heldSpeed=ItemRegistry::defaults().miningSpeed(gInventory.selected().item);
+    const MiningResult result=gMining.update(hit,dt,gSurvival.creative,heldTool,heldSpeed);
     if(!result.completed)return;
     const ItemId drop=result.shouldDrop?dropForBlock(result.block):kInvalidItem;
     if(drop!=kInvalidItem&&!gInventory.add(drop,1))return;
