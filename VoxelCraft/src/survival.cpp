@@ -76,7 +76,7 @@ void SurvivalSystem::damage(SurvivalState& s,int amount,Inventory* inventory,boo
  s.health=std::max(0,s.health-applied);
 }
 bool SurvivalSystem::applyEffect(SurvivalState& s,StatusEffectKind kind,float duration,std::uint8_t amplifier)noexcept{
- if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(StatusEffectKind::Wither)||
+ if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(StatusEffectKind::Levitation)||
     !std::isfinite(duration)||duration<=0.0f||duration>3600.0f||amplifier>3||s.creative||!s.alive())return false;
  for(auto& effect:s.effects)if(effect.active()&&effect.kind==kind){
   effect.duration=std::max(effect.duration,duration);
