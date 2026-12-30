@@ -1460,6 +1460,27 @@ void testEndermanTeleportAndDrops(){
  CHECK(!lethal.restoreHostiles({invalidEnderman}));
  CHECK(lethal.hostiles().empty());
 }
+void testMagmaCubeSplittingAndDamage(){
+ using namespace voxelcraft;
+ EntityManager large;
+ CHECK(large.spawnHostile(HostileKind::MagmaCube,10.5f,1.0f,8.5f,0x6A6A1U));
+ CHECK(large.hostiles()[0].size==2&&large.hostiles()[0].health==4);
+ CHECK(large.attackHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f,4));
+ CHECK(large.hostiles().size()>=2&&large.hostiles().size()<=3);
+ for(const auto& child:large.hostiles()){
+  CHECK(child.kind==HostileKind::MagmaCube);
+  CHECK(child.size==1&&child.health==1);
+ }
+ EntityManager small;
+ CHECK(small.spawnHostile(HostileKind::MagmaCube,10.5f,1.0f,8.5f,0x6A6A2U));
+ HostileMob tiny=small.hostiles()[0];tiny.size=1;tiny.health=1;
+ CHECK(small.restoreHostiles({tiny}));
+ CHECK(small.attackHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f,1));
+ CHECK(small.hostiles().empty());
+ bool cream=false;
+ for(const auto& drop:small.drops())cream=cream||drop.item==itemId("minecraft:magma_cream");
+ CHECK(cream);
+}
 void testSlimeSplittingAndSmallLoot(){
  using namespace voxelcraft;
  EntityManager large;
@@ -1636,6 +1657,7 @@ void testHostileEntityPersistence(){
  HostileMob drownedMob;drownedMob.kind=HostileKind::Drowned;drownedMob.x=11.5f;drownedMob.y=2.0f;drownedMob.z=12.5f;
  HostileMob strayMob;strayMob.kind=HostileKind::Stray;strayMob.x=13.5f;strayMob.y=1.0f;strayMob.z=12.5f;
  HostileMob largeSlime;largeSlime.kind=HostileKind::Slime;largeSlime.size=4;largeSlime.health=16;largeSlime.x=10.5f;largeSlime.y=1.0f;largeSlime.z=12.5f;
+ HostileMob largeMagma;largeMagma.kind=HostileKind::MagmaCube;largeMagma.size=4;largeMagma.health=16;largeMagma.x=10.5f;largeMagma.y=1.0f;largeMagma.z=13.5f;
  HostileMob savedEnderman;savedEnderman.kind=HostileKind::Enderman;savedEnderman.health=40;savedEnderman.x=14.5f;savedEnderman.y=1.0f;savedEnderman.z=12.5f;savedEnderman.primed=true;
  HostileMob savedPhantom;savedPhantom.kind=HostileKind::Phantom;savedPhantom.health=20;savedPhantom.x=14.0f;savedPhantom.y=8.0f;savedPhantom.z=10.5f;savedPhantom.fuseTimer=4.2f;
  HostileMob savedPillager;savedPillager.kind=HostileKind::Pillager;savedPillager.health=24;savedPillager.x=13.5f;savedPillager.y=1.0f;savedPillager.z=12.5f;
@@ -1649,7 +1671,7 @@ void testHostileEntityPersistence(){
  HostileMob savedGhast;savedGhast.kind=HostileKind::Ghast;savedGhast.health=10;savedGhast.x=6.5f;savedGhast.y=8.0f;savedGhast.z=9.5f;savedGhast.fuseTimer=3.5f;
  HostileMob savedWarden;savedWarden.kind=HostileKind::Warden;savedWarden.health=500;savedWarden.x=7.5f;savedWarden.y=1.0f;savedWarden.z=9.5f;
  HostileMob savedBreeze;savedBreeze.kind=HostileKind::Breeze;savedBreeze.health=30;savedBreeze.x=7.0f;savedBreeze.y=1.0f;savedBreeze.z=9.5f;
- mobsWithBurningState.push_back(savedVex);mobsWithBurningState.push_back(savedBlaze);mobsWithBurningState.push_back(savedGhast);mobsWithBurningState.push_back(savedWarden);mobsWithBurningState.push_back(savedBreeze);mobsWithBurningState.push_back(drownedMob);mobsWithBurningState.push_back(strayMob);mobsWithBurningState.push_back(largeSlime);mobsWithBurningState.push_back(savedEnderman);mobsWithBurningState.push_back(savedPhantom);mobsWithBurningState.push_back(savedPillager);mobsWithBurningState.push_back(savedVindicator);mobsWithBurningState.push_back(savedEvoker);mobsWithBurningState.push_back(savedGuardian);mobsWithBurningState.push_back(savedElderGuardian);mobsWithBurningState.push_back(savedRavager);
+ mobsWithBurningState.push_back(savedVex);mobsWithBurningState.push_back(savedBlaze);mobsWithBurningState.push_back(savedGhast);mobsWithBurningState.push_back(savedWarden);mobsWithBurningState.push_back(savedBreeze);mobsWithBurningState.push_back(drownedMob);mobsWithBurningState.push_back(strayMob);mobsWithBurningState.push_back(largeSlime);mobsWithBurningState.push_back(largeMagma);mobsWithBurningState.push_back(savedEnderman);mobsWithBurningState.push_back(savedPhantom);mobsWithBurningState.push_back(savedPillager);mobsWithBurningState.push_back(savedVindicator);mobsWithBurningState.push_back(savedEvoker);mobsWithBurningState.push_back(savedGuardian);mobsWithBurningState.push_back(savedElderGuardian);mobsWithBurningState.push_back(savedRavager);
  CHECK(source.restoreHostiles(mobsWithBurningState));
  const auto beforeMobs=source.hostiles();const auto beforeProjectiles=source.projectiles();
  std::string error;CHECK(EntityStore::save(source,path,&error));CHECK(error.empty());
