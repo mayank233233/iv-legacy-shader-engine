@@ -228,7 +228,7 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   const int lightX=static_cast<int>(std::floor(mob.x));
   const int lightY=static_cast<int>(std::floor(mob.y+1.0f));
   const int lightZ=static_cast<int>(std::floor(mob.z));
-  const bool sunExposed=(mob.kind==HostileKind::Zombie||mob.kind==HostileKind::Skeleton)&&
+  const bool sunExposed=(mob.kind==HostileKind::Zombie||mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Stray)&&
       world.getSkyLight(lightX,lightY,lightZ)>=12U&&world.getBlock(lightX,lightY,lightZ)!=kWater;
   if(sunExposed){
    mob.burningTimer+=dt;
@@ -409,8 +409,11 @@ bool EntityManager::hasHostileTarget(float ox,float oy,float oz,float dx,float d
 void EntityManager::dropHostileLoot(HostileMob& mob)noexcept{
  const auto& items=ItemRegistry::defaults();
  const std::uint16_t count=static_cast<std::uint16_t>(1U+(nextRandom(mob.randomState)&1U));
- if(mob.kind==HostileKind::Zombie)spawnDrop(items.find("minecraft:rotten_flesh"),count,mob.x,mob.y+0.2f,mob.z);
- else if(mob.kind==HostileKind::Skeleton){
+ if(mob.kind==HostileKind::Zombie||mob.kind==HostileKind::Husk||mob.kind==HostileKind::Drowned){
+  spawnDrop(items.find("minecraft:rotten_flesh"),count,mob.x,mob.y+0.2f,mob.z);
+  if(mob.kind==HostileKind::Drowned&&(nextRandom(mob.randomState)&3U)==0U)
+   spawnDrop(items.find("minecraft:copper_ingot"),1,mob.x,mob.y+0.25f,mob.z);
+ }else if(mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Stray){
   spawnDrop(items.find("minecraft:bone"),count,mob.x,mob.y+0.2f,mob.z);
   if((nextRandom(mob.randomState)&1U)!=0U)spawnDrop(items.find("minecraft:arrow"),1,mob.x,mob.y+0.25f,mob.z);
  }else if(mob.kind==HostileKind::Creeper)spawnDrop(items.find("minecraft:gunpowder"),count,mob.x,mob.y+0.2f,mob.z);
