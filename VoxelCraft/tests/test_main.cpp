@@ -77,6 +77,13 @@ void testVanillaItemRegistry(){
  CHECK(items.attackDamage(items.find("minecraft:diamond_axe"))==9);
  CHECK(items.attackDamage(items.find("minecraft:trident"))==9);
  CHECK(items.attackDamage(items.find("minecraft:apple"))==1);
+ CHECK(items.miningSpeed(items.find("minecraft:wooden_pickaxe"))==2.0f);
+ CHECK(items.miningSpeed(items.find("minecraft:stone_pickaxe"))==4.0f);
+ CHECK(items.miningSpeed(items.find("minecraft:iron_pickaxe"))==6.0f);
+ CHECK(items.miningSpeed(items.find("minecraft:diamond_pickaxe"))==8.0f);
+ CHECK(items.miningSpeed(items.find("minecraft:netherite_pickaxe"))==9.0f);
+ CHECK(items.miningSpeed(items.find("minecraft:golden_pickaxe"))==12.0f);
+ CHECK(items.miningSpeed(items.find("minecraft:apple"))==1.0f);
     CHECK(items.find("minecraft:not_a_real_item")==kInvalidItem);
     CHECK(items.get(kInvalidItem).id==kInvalidItem);
 }
@@ -130,6 +137,10 @@ void testMiningProgressAndToolRules(){
     const MiningResult fast=pickaxe.update(stone,0.1f,false,ToolType::Pickaxe);
     CHECK(fast.active&&!fast.completed);
     CHECK(fast.progress>slow.progress*3.9f&&fast.progress<slow.progress*4.1f);
+    MiningSystem woodTier,diamondTier;
+    const MiningResult wood=woodTier.update(stone,0.1f,false,ToolType::Pickaxe,2.0f);
+    const MiningResult diamond=diamondTier.update(stone,0.1f,false,ToolType::Pickaxe,8.0f);
+    CHECK(diamond.progress>wood.progress*3.9f&&diamond.progress<wood.progress*4.1f);
 
     MiningSystem wrongTool;
     MiningResult result{};
