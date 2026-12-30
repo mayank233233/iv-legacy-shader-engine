@@ -198,7 +198,7 @@ void EntityManager::spawnHostilesNear(const ChunkManager& world,float px,float p
   spawnHostile(kind,static_cast<float>(x)+0.5f,feet,static_cast<float>(z)+0.5f,r|1U);
  }
 }
-void EntityManager::updateHostiles(const ChunkManager& world,float dt,PlayerState& player,
+void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& player,
                                    SurvivalState& survival,Inventory& inventory)noexcept{
  if(!std::isfinite(dt)||dt<=0.0f||!survival.alive())return;
  dt=std::min(dt,0.1f);
@@ -246,6 +246,27 @@ void EntityManager::updateHostiles(const ChunkManager& world,float dt,PlayerStat
       const float inv=distance>0.001f?1.0f/distance:0.0f;
       player.velocityX+=(distance>0.001f?dx*inv:0.0f)*5.0f*falloff;
       player.velocityZ+=(distance>0.001f?dz*inv:1.0f)*5.0f*falloff;
+     }
+     const int centerX=static_cast<int>(std::floor(mob.x));
+     const int centerY=static_cast<int>(std::floor(mob.y+0.5f));
+     const int centerZ=static_cast<int>(std::floor(mob.z));
+     for(int by=centerY-3;by<=centerY+3;++by){
+      for(int bz=centerZ-3;bz<=centerZ+3;++bz){
+       for(int bx=centerX-3;bx<=centerX+3;++bx){
+        const float ox=static_cast<float>(bx-centerX)+0.5f;
+        const float oy=static_cast<float>(by-centerY)+0.5f;
+        const float oz=static_cast<float>(bz-centerZ)+0.5f;
+        const float distanceSquared=ox*ox+oy*oy+oz*oz;
+        if(distanceSquared>12.25f)continue;
+        const BlockId block=world.getBlock(bx,by,bz);
+        const auto& definition=BlockRegistry::defaults().get(block);
+        if(block==kAir||!definition.solid)continue;
+        const float distance=std::sqrt(distanceSquared);
+        const float remaining=3.5f-distance-definition.blastResistance*0.20f;
+        const float random=static_cast<float>(nextRandom(mob.randomState)&0xffffU)/65535.0f*0.65f;
+        if(remaining>random)world.setBlock(bx,by,bz,kAir);
+       }
+      }
      }
      const ItemId powder=ItemRegistry::defaults().find("minecraft:gunpowder");
      if(powder!=kInvalidItem)spawnDrop(powder,static_cast<std::uint16_t>(1U+(nextRandom(mob.randomState)&1U)),mob.x,mob.y+0.2f,mob.z);
