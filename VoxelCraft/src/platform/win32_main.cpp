@@ -131,6 +131,7 @@ PFNGLDELETEBUFFERSPROC pglDeleteBuffers = nullptr;
 PFNGLGETBUFFERPARAMETERIVPROC pglGetBufferParameteriv = nullptr;
 PFNGLMULTIDRAWARRAYSPROC pglMultiDrawArrays = nullptr;
 bool gMultiDrawReady = false;
+bool gMultiDrawOperationTestPassed = false;
 bool gMultiDrawEnabled = true;
 bool gVboReady = false;
 bool gVboOperationTestPassed = false;
@@ -156,7 +157,29 @@ void initializeVboFunctions() {
     if (gOpenGL.multiDrawArrays) {
         pglMultiDrawArrays = reinterpret_cast<PFNGLMULTIDRAWARRAYSPROC>(
             loadGLProc("glMultiDrawArrays", "glMultiDrawArraysEXT"));
-        gMultiDrawReady = pglMultiDrawArrays != nullptr;
+        if (pglMultiDrawArrays) {
+            // Function loading alone does not prove that the driver's entry
+            // point accepts a valid MultiDrawArrays request. Submit two tiny
+            // client-array point ranges and require a clean GL error state.
+            const GLfloat probeVertices[6] = { -0.5f, -0.5f, 0.0f, 0.5f, 0.5f, 0.0f };
+            const GLint probeFirsts[2] = { 0, 1 };
+            const GLsizei probeCounts[2] = { 1, 1 };
+            for (int i = 0; i < 16; ++i) {
+                if (glGetError() == GL_NO_ERROR) break;
+            }
+            glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+            glEnableClientState(GL_VERTEX_ARRAY);
+            glVertexPointer(3, GL_FLOAT, 0, probeVertices);
+            pglMultiDrawArrays(GL_POINTS, probeFirsts, probeCounts, 2);
+            const GLenum drawError = glGetError();
+            glPopClientAttrib();
+            const GLenum restoreError = glGetError();
+            gMultiDrawOperationTestPassed =
+                drawError == GL_NO_ERROR && restoreError == GL_NO_ERROR;
+            gMultiDrawReady = gMultiDrawOperationTestPassed;
+        }
+        if (!gMultiDrawReady) pglMultiDrawArrays = nullptr;
     }
     if (!gOpenGL.vertexBufferObjects) return;
     pglGenBuffers = reinterpret_cast<PFNGLGENBUFFERSPROC>(loadGLProc("glGenBuffers", "glGenBuffersARB"));
@@ -314,6 +337,8 @@ void writeOpenGLCapabilitiesLog() {
         << "Parsed version: " << gOpenGL.major << '.' << gOpenGL.minor << '\n'
         << "OpenGL 1.4 core: " << (atLeastOpenGL(1, 4) ? "yes" : "no") << '\n'
         << "MultiDrawArrays advertised: " << (gOpenGL.multiDrawArrays ? "yes" : "no") << '\n'
+        << "MultiDrawArrays function loaded: " << (pglMultiDrawArrays ? "yes" : "no") << '\n'
+        << "MultiDrawArrays operation self-test: " << (gMultiDrawOperationTestPassed ? "passed" : "not passed") << '\n'
         << "MultiDrawArrays active: " << (gMultiDrawReady ? "yes" : "no") << '\n'
         << "Maximum texture size: " << gOpenGL.maxTextureSize << '\n'
         << "Fixed-function texture units: " << gOpenGL.maxTextureUnits << '\n'
