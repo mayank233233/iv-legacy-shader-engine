@@ -35,6 +35,7 @@
 #include <iomanip>
 #include <fstream>
 #include <cstddef>
+#include <limits>
 #include <map>
 #include <set>
 
@@ -323,8 +324,10 @@ void rebuildCombinedMeshIfNeeded() {
     for (const auto& entry : gMeshes) {
         const Mesh& mesh = entry.second;
         if (mesh.vertices.empty()) continue;
-        if (combined.size() > static_cast<std::size_t>(std::numeric_limits<GLint>::max()) ||
-            mesh.vertices.size() > static_cast<std::size_t>(std::numeric_limits<GLsizei>::max())) {
+        const std::size_t maxFirst = static_cast<std::size_t>(std::numeric_limits<GLint>::max());
+        const std::size_t maxCount = static_cast<std::size_t>(std::numeric_limits<GLsizei>::max());
+        if (combined.size() > maxFirst || mesh.vertices.size() > maxCount ||
+            mesh.vertices.size() > maxFirst - combined.size()) {
             return;
         }
         ChunkDrawRange range;
