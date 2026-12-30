@@ -84,6 +84,8 @@ int maxHostileHealth(HostileKind kind,std::uint8_t size) noexcept {
     case HostileKind::Ghast:return 10;
     case HostileKind::Warden:return 500;
     case HostileKind::Breeze:return 30;
+    case HostileKind::Bogged:return 16;
+    case HostileKind::WitherSkeleton:return 20;
     case HostileKind::Slime:case HostileKind::MagmaCube:return static_cast<int>(size)*static_cast<int>(size);
     default:return 20;
     }
@@ -96,10 +98,10 @@ bool validHostile(const HostileMob& mob) noexcept {
         mob.yaw>=0.0f&&mob.yaw<360.0f&&mob.health>=1&&mob.health<=maxHostileHealth(mob.kind,mob.size)&&
         mob.attackCooldown>=0.0f&&mob.attackCooldown<=30.0f&&mob.fuseTimer>=0.0f&&((mob.kind==HostileKind::Phantom||mob.kind==HostileKind::Vex||mob.kind==HostileKind::Blaze||mob.kind==HostileKind::Ghast)?mob.fuseTimer<=6.2833f:mob.fuseTimer<=2.0f)&&mob.burningTimer>=0.0f&&mob.burningTimer<1.0f&&
         std::fabs(mob.knockbackX)<=8.0f&&std::fabs(mob.knockbackZ)<=8.0f&&mob.randomState!=0U&&
-        static_cast<std::uint8_t>(mob.kind)<=static_cast<std::uint8_t>(HostileKind::MagmaCube)&&
+        static_cast<std::uint8_t>(mob.kind)<=static_cast<std::uint8_t>(HostileKind::WitherSkeleton)&&
         (mob.size==1U||mob.size==2U||mob.size==4U)&&
-        (mob.kind==HostileKind::Slime||mob.kind==HostileKind::MagmaCube||mob.size==1U)&&
-        ((mob.kind!=HostileKind::Slime&&mob.kind!=HostileKind::MagmaCube)||mob.health<=static_cast<int>(mob.size*mob.size));
+        ((mob.kind==HostileKind::Slime||mob.kind==HostileKind::MagmaCube)||mob.size==1U)&&
+        (((mob.kind==HostileKind::Slime||mob.kind==HostileKind::MagmaCube)&&mob.health<=static_cast<int>(mob.size*mob.size))||((mob.kind!=HostileKind::Slime&&mob.kind!=HostileKind::MagmaCube)&&mob.size==1U));
 }
 bool validProjectile(const MobProjectile& p) noexcept {
     return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z)&&
@@ -107,7 +109,7 @@ bool validProjectile(const MobProjectile& p) noexcept {
         std::isfinite(p.lifetime)&&std::fabs(p.x)<=10000000.0f&&std::fabs(p.y)<=10000000.0f&&
         std::fabs(p.z)<=10000000.0f&&std::fabs(p.velocityX)<=30.0f&&std::fabs(p.velocityY)<=30.0f&&
         std::fabs(p.velocityZ)<=30.0f&&p.lifetime>=0.0f&&p.lifetime<=10.0f&&
-        static_cast<std::uint8_t>(p.kind)<=static_cast<std::uint8_t>(ProjectileKind::WindCharge);
+        static_cast<std::uint8_t>(p.kind)<=static_cast<std::uint8_t>(ProjectileKind::PoisonArrow);
 }
 bool validDrop(const ItemDrop& drop) noexcept {
     if(!std::isfinite(drop.x)||!std::isfinite(drop.y)||!std::isfinite(drop.z)||
