@@ -16,6 +16,7 @@
 #include "voxelcraft/player_store.hpp"
 #include "voxelcraft/entities.hpp"
 #include "voxelcraft/item_catalog.hpp"
+#include <algorithm>
 #include <cstdlib>
 #include <cmath>
 #include <filesystem>
