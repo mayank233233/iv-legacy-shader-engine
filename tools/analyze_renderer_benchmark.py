@@ -73,7 +73,8 @@ def analyze_rows(rows: list[dict[str, str]], warmup_frames: int = 120) -> list[d
         if int(row["frame"]) < warmup_frames or int(row["mesh_queue"]) != 0:
             continue
         if row["renderer_path"] not in {
-            "per_chunk", "combined_multidraw_client", "combined_multidraw_vbo"
+            "per_chunk_client", "per_chunk_vbo", "per_chunk_mixed",
+            "combined_multidraw_client", "combined_multidraw_vbo"
         }:
             continue
         eligible.append(row)
@@ -121,7 +122,7 @@ def self_test() -> None:
     rows[150]["mesh_queue"] = "1"
     rows[200]["yaw"] = "90"
     result = analyze_rows(rows, warmup_frames=0)
-    assert len(result) == 1 and result[0]["path"] == "per_chunk"
+    assert len(result) == 1 and result[0]["path"] == "per_chunk_client"
     assert result[0]["frames"] == 398
     assert result[0]["excluded_unstable_scene_rows"] == 1
     assert result[0]["p99_frame_ms"] == 20.0
