@@ -21,6 +21,7 @@
 #include "voxelcraft/entities.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <map>
 #include <utility>
 #include <cstdlib>
