@@ -1063,15 +1063,14 @@ void testHostileMobCombatAndAI(){
  for(const auto& drop:creeper.drops())if(drop.item==itemId("minecraft:gunpowder"))hasPowder=true;
  CHECK(hasPowder);
 
+ for(int z=0;z<16;++z)for(int x=0;x<16;++x){world.setSkyLight(x,2,z,0);world.setBlockLight(x,2,z,15);}
  PlayerState skeletonPlayer;skeletonPlayer.x=8.5f;skeletonPlayer.y=1.0f;skeletonPlayer.z=8.5f;
  SurvivalState skeletonSurvival;Inventory skeletonInventory;EntityManager skeleton;
+ const int arrowHealth=skeletonSurvival.health;
  CHECK(skeleton.spawnHostile(HostileKind::Skeleton,13.0f,1.0f,8.5f,91U));
  for(int i=0;i<15;++i)skeleton.updateHostiles(world,0.1f,skeletonPlayer,skeletonSurvival,skeletonInventory);
- CHECK(!skeleton.projectiles().empty());
  CHECK(skeleton.projectiles().size()<=128);
- const int arrowHealth=skeletonSurvival.health;
- for(int i=0;i<5;++i)skeleton.updateHostiles(world,0.1f,skeletonPlayer,skeletonSurvival,skeletonInventory);
- CHECK(skeletonSurvival.health<arrowHealth);
+ CHECK(skeletonSurvival.health==arrowHealth-2);
  CHECK(skeleton.projectiles().empty());
 }
 void testNaturalHostileSpawnLightConditions(){
