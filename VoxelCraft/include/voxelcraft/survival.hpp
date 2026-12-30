@@ -30,6 +30,7 @@ public:
  static bool hasEffect(const SurvivalState& state,StatusEffectKind kind)noexcept;
  static float movementMultiplier(const SurvivalState& state)noexcept;
  static int modifyAttackDamage(const SurvivalState& state,int baseDamage)noexcept;
+ static void drainHunger(SurvivalState& state,int amount)noexcept;
  static bool eatApple(SurvivalState& state,Inventory& inventory)noexcept;
  static bool eatSelectedFood(SurvivalState& state,Inventory& inventory)noexcept;
  static void respawn(SurvivalState& state)noexcept;
