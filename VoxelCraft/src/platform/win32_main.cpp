@@ -121,15 +121,18 @@ using PFNGLGENBUFFERSPROC = void (APIENTRY *)(GLsizei, GLuint*);
 using PFNGLBINDBUFFERPROC = void (APIENTRY *)(GLenum, GLuint);
 using PFNGLBUFFERDATAPROC = void (APIENTRY *)(GLenum, GLsizeiptrCompat, const void*, GLenum);
 using PFNGLDELETEBUFFERSPROC = void (APIENTRY *)(GLsizei, const GLuint*);
+using PFNGLGETBUFFERPARAMETERIVPROC = void (APIENTRY *)(GLenum, GLenum, GLint*);
 using PFNGLMULTIDRAWARRAYSPROC = void (APIENTRY *)(GLenum, const GLint*, const GLsizei*, GLsizei);
 PFNGLGENBUFFERSPROC pglGenBuffers = nullptr;
 PFNGLBINDBUFFERPROC pglBindBuffer = nullptr;
 PFNGLBUFFERDATAPROC pglBufferData = nullptr;
 PFNGLDELETEBUFFERSPROC pglDeleteBuffers = nullptr;
+PFNGLGETBUFFERPARAMETERIVPROC pglGetBufferParameteriv = nullptr;
 PFNGLMULTIDRAWARRAYSPROC pglMultiDrawArrays = nullptr;
 bool gMultiDrawReady = false;
 bool gMultiDrawEnabled = true;
 bool gVboReady = false;
+bool gVboOperationTestPassed = false;
 bool gVboEnabled = true;
 
 PROC loadGLProc(const char* coreName, const char* arbName) {
@@ -156,12 +159,50 @@ void initializeVboFunctions() {
     pglBindBuffer = reinterpret_cast<PFNGLBINDBUFFERPROC>(loadGLProc("glBindBuffer", "glBindBufferARB"));
     pglBufferData = reinterpret_cast<PFNGLBUFFERDATAPROC>(loadGLProc("glBufferData", "glBufferDataARB"));
     pglDeleteBuffers = reinterpret_cast<PFNGLDELETEBUFFERSPROC>(loadGLProc("glDeleteBuffers", "glDeleteBuffersARB"));
-    gVboReady = pglGenBuffers && pglBindBuffer && pglBufferData && pglDeleteBuffers;
+    pglGetBufferParameteriv = reinterpret_cast<PFNGLGETBUFFERPARAMETERIVPROC>(
+        loadGLProc("glGetBufferParameteriv", "glGetBufferParameterivARB"));
+    gVboReady = pglGenBuffers && pglBindBuffer && pglBufferData &&
+        pglDeleteBuffers && pglGetBufferParameteriv;
+    if (gVboReady) {
+        // Function-pointer availability is not proof that the driver can create
+        // and allocate a VBO. Exercise the ARB/core API once before enabling it.
+        constexpr GLenum kGlBufferSize = 0x8764;
+        const std::uint32_t probeData[4] = {0x56424F31u, 1u, 2u, 3u};
+        GLuint probeBuffer = 0;
+        for (int i = 0; i < 16; ++i) {
+            if (glGetError() == GL_NO_ERROR) break;
+        }
+        pglGenBuffers(1, &probeBuffer);
+        GLenum probeError = glGetError();
+        if (probeBuffer && probeError == GL_NO_ERROR) {
+            pglBindBuffer(GL_ARRAY_BUFFER, probeBuffer);
+            probeError = glGetError();
+        }
+        if (probeBuffer && probeError == GL_NO_ERROR) {
+            pglBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptrCompat>(sizeof(probeData)),
+                          probeData, GL_STATIC_DRAW);
+            probeError = glGetError();
+        }
+        GLint allocatedBytes = 0;
+        if (probeBuffer && probeError == GL_NO_ERROR) {
+            pglGetBufferParameteriv(GL_ARRAY_BUFFER, kGlBufferSize, &allocatedBytes);
+            probeError = glGetError();
+        }
+        pglBindBuffer(GL_ARRAY_BUFFER, 0);
+        const GLenum unbindError = glGetError();
+        if (probeBuffer) pglDeleteBuffers(1, &probeBuffer);
+        const GLenum deleteError = glGetError();
+        gVboOperationTestPassed = probeError == GL_NO_ERROR &&
+            unbindError == GL_NO_ERROR && deleteError == GL_NO_ERROR &&
+            allocatedBytes == static_cast<GLint>(sizeof(probeData));
+        gVboReady = gVboOperationTestPassed;
+    }
     if (!gVboReady) {
         pglGenBuffers = nullptr;
         pglBindBuffer = nullptr;
         pglBufferData = nullptr;
         pglDeleteBuffers = nullptr;
+        pglGetBufferParameteriv = nullptr;
     }
 }
 
@@ -275,6 +316,7 @@ void writeOpenGLCapabilitiesLog() {
         << "Multitexture: " << (gOpenGL.multitexture ? "yes" : "no") << '\n'
         << "Texture compression: " << (gOpenGL.textureCompression ? "yes" : "no") << '\n'
         << "Vertex buffer objects advertised: " << (gOpenGL.vertexBufferObjects ? "yes" : "no") << '\n'
+        << "VBO operation self-test: " << (gVboOperationTestPassed ? "passed" : "not passed") << '\n'
         << "Vertex buffer objects active: " << (gVboReady ? "yes" : "no") << '\n'
         << "Extensions: " << gOpenGL.extensions << '\n'
         << "Note: capability detection does not benchmark performance or prove GPU execution.\n";
