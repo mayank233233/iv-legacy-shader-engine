@@ -1,4 +1,5 @@
 #include "voxelcraft/survival.hpp"
+#include "voxelcraft/item_catalog.hpp"
 #include <algorithm>
 namespace voxelcraft {
 void SurvivalSystem::update(SurvivalState& s,float dt,bool moving)noexcept{
@@ -15,7 +16,8 @@ void SurvivalSystem::damage(SurvivalState& s,int amount)noexcept{
  s.health=std::max(0,s.health-amount);
 }
 bool SurvivalSystem::eatApple(SurvivalState& s,Inventory& inv)noexcept{
- if(s.creative||s.hunger>=20||!inv.remove(kAppleItem,1))return false;
+ const ItemId apple=ItemRegistry::defaults().find("minecraft:apple");
+ if(s.creative||s.hunger>=20||apple==kInvalidItem||!inv.remove(apple,1))return false;
  s.hunger=std::min(20,s.hunger+4);s.healthTimer=0.0f;return true;
 }
 void SurvivalSystem::respawn(SurvivalState& s)noexcept{s.health=20;s.hunger=20;s.hungerTimer=0.0f;s.healthTimer=0.0f;}
