@@ -131,7 +131,7 @@ void testNibbleStorage(){
     CHECK(n.get(0)==3);CHECK(n.get(1)==12);CHECK(n.get(4095)==15);CHECK(n.get(4096)==0);
     CHECK(n.nonZeroCount()==3);n.set(1,0);CHECK(n.nonZeroCount()==2);
     n.set(0,0);CHECK(n.nonZeroCount()==1);n.set(0,3);CHECK(n.nonZeroCount()==2);
-    std::array<std::uint8_t,kSectionVolume/2> packed{};packed[4]=0xA0;packed[5]=0x01;
+    std::array<std::uint8_t,voxelcraft::kSectionVolume/2> packed{};packed[4]=0xA0;packed[5]=0x01;
     n.setBytes(packed);CHECK(n.nonZeroCount()==2);CHECK(n.get(9)==10&&n.get(10)==1);
 }
 void testInventorySlotSwap(){
