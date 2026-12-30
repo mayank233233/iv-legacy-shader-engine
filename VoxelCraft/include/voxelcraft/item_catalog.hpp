@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include "voxelcraft/block.hpp"
 namespace voxelcraft {
 using ItemId = std::uint16_t;
 constexpr ItemId kInvalidItem = 0xffffu;
@@ -38,7 +39,10 @@ public:
     const ItemDefinition& at(std::size_t index) const noexcept;
     const ItemDefinition& get(ItemId id) const noexcept;
     ItemId find(const char* namespacedIdentifier) const noexcept;
+    ToolType toolFor(ItemId id) const noexcept;
 private:
     ItemRegistry() = default;
 };
+BlockId blockForItem(ItemId id) noexcept;
+ItemId itemForBlock(BlockId id) noexcept;
 } // namespace voxelcraft
