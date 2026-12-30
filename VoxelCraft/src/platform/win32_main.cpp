@@ -220,7 +220,7 @@ void updateMining(float dt) {
             const int damage=ItemRegistry::defaults().attackDamage(gInventory.selected().item);
             if(gEntities.attackTarget(gPlayer.x,eyeY,gPlayer.z,dx,dy,dz,3.2f,damage)){
                 gAttackCooldown=0.5f;
-                if(!gSurvival.creative)gInventory.damageSelected(1);
+                if(!gSurvival.creative&&ItemRegistry::defaults().get(gInventory.selected().item).maxDamage>0)gInventory.damageSelected(1);
             }
         }
         gMining.reset();
