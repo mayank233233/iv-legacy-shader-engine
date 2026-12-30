@@ -3,6 +3,7 @@
 #include "voxelcraft/item_catalog.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 namespace voxelcraft {
 namespace { constexpr std::size_t kMaxAnimals=24,kMaxHostiles=32,kMaxProjectiles=128; }
@@ -323,10 +324,29 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   }
   if(distance>0.001f){
    const float speed=spiderMob?2.8f:(mob.kind==HostileKind::Skeleton?1.8f:(mob.kind==HostileKind::Witch?1.6f:2.2f));
-   const float nx=mob.x+dx/distance*speed*dt;
-   const float nz=mob.z+dz/distance*speed*dt;float ny=0.0f;
-   if(findSolidSurface(world,static_cast<int>(std::floor(nx)),static_cast<int>(std::floor(nz)),ny)&&
-      std::fabs(ny-mob.y)<=1.05f){mob.x=nx;mob.z=nz;mob.y=ny;}
+   static constexpr float steeringAngles[]={0.0f,0.7853981634f,-0.7853981634f,
+     1.5707963268f,-1.5707963268f,2.3561944902f,-2.3561944902f,3.1415926536f};
+   float bestScore=std::numeric_limits<float>::max();
+   float bestX=mob.x,bestZ=mob.z,bestY=mob.y;
+   for(float angle:steeringAngles){
+    const float cosine=std::cos(angle),sine=std::sin(angle);
+    const float dirX=(dx*cosine-dz*sine)/distance;
+    const float dirZ=(dx*sine+dz*cosine)/distance;
+    const float nx=mob.x+dirX*speed*dt,nz=mob.z+dirZ*speed*dt;
+    const int bx=static_cast<int>(std::floor(nx)),bz=static_cast<int>(std::floor(nz));
+    const ChunkPos destination{ChunkManager::chunkCoordinate(bx),ChunkManager::chunkCoordinate(bz)};
+    if(!world.findChunk(destination))continue;
+    float ny=0.0f;
+    if(!findSolidSurface(world,bx,bz,ny)||std::fabs(ny-mob.y)>1.05f)continue;
+    const float remainingX=player.x-nx,remainingZ=player.z-nz;
+    const float distanceScore=remainingX*remainingX+remainingZ*remainingZ;
+    const float steeringPenalty=std::fabs(angle)*0.025f;
+    const float score=distanceScore+steeringPenalty;
+    if(score<bestScore){bestScore=score;bestX=nx;bestZ=nz;bestY=ny;}
+   }
+   if(bestScore<std::numeric_limits<float>::max()){
+    mob.x=bestX;mob.z=bestZ;mob.y=bestY;
+   }
   }
  }
  hostiles_.erase(std::remove_if(hostiles_.begin(),hostiles_.end(),[](const HostileMob& mob){return mob.health<=0;}),hostiles_.end());
