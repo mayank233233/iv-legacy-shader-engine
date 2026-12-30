@@ -71,12 +71,24 @@ bool validAnimal(const AnimalEntity& animal) noexcept {
         animal.walkTimer>=0.0f&&animal.walkTimer<=60.0f&&animal.randomState!=0U&&
         static_cast<std::uint8_t>(animal.kind)<=static_cast<std::uint8_t>(AnimalKind::Cow);
 }
+int maxHostileHealth(HostileKind kind,std::uint8_t size) noexcept {
+    switch(kind){
+    case HostileKind::Spider:case HostileKind::CaveSpider:return 16;
+    case HostileKind::Witch:case HostileKind::Pillager:case HostileKind::Vindicator:case HostileKind::Evoker:return 24;
+    case HostileKind::Guardian:return 30;
+    case HostileKind::Enderman:return 40;
+    case HostileKind::ElderGuardian:return 80;
+    case HostileKind::Ravager:return 60;
+    case HostileKind::Slime:return static_cast<int>(size)*static_cast<int>(size);
+    default:return 20;
+    }
+}
 bool validHostile(const HostileMob& mob) noexcept {
     return std::isfinite(mob.x)&&std::isfinite(mob.y)&&std::isfinite(mob.z)&&
         std::isfinite(mob.yaw)&&std::isfinite(mob.attackCooldown)&&std::isfinite(mob.fuseTimer)&&std::isfinite(mob.burningTimer)&&
         std::isfinite(mob.knockbackX)&&std::isfinite(mob.knockbackZ)&&
         std::fabs(mob.x)<=10000000.0f&&std::fabs(mob.y)<=10000000.0f&&std::fabs(mob.z)<=10000000.0f&&
-        mob.yaw>=0.0f&&mob.yaw<360.0f&&mob.health>=1&&mob.health<=80&&
+        mob.yaw>=0.0f&&mob.yaw<360.0f&&mob.health>=1&&mob.health<=maxHostileHealth(mob.kind,mob.size)&&
         mob.attackCooldown>=0.0f&&mob.attackCooldown<=30.0f&&mob.fuseTimer>=0.0f&&(mob.kind==HostileKind::Phantom?mob.fuseTimer<=6.2833f:mob.fuseTimer<=2.0f)&&mob.burningTimer>=0.0f&&mob.burningTimer<1.0f&&
         std::fabs(mob.knockbackX)<=8.0f&&std::fabs(mob.knockbackZ)<=8.0f&&mob.randomState!=0U&&
         static_cast<std::uint8_t>(mob.kind)<=static_cast<std::uint8_t>(HostileKind::Ravager)&&
