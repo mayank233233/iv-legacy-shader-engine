@@ -79,7 +79,7 @@ bool validHostile(const HostileMob& mob) noexcept {
         mob.yaw>=0.0f&&mob.yaw<360.0f&&mob.health>=1&&mob.health<=40&&
         mob.attackCooldown>=0.0f&&mob.attackCooldown<=30.0f&&mob.fuseTimer>=0.0f&&mob.fuseTimer<=2.0f&&mob.burningTimer>=0.0f&&mob.burningTimer<1.0f&&
         std::fabs(mob.knockbackX)<=8.0f&&std::fabs(mob.knockbackZ)<=8.0f&&mob.randomState!=0U&&
-        static_cast<std::uint8_t>(mob.kind)<=static_cast<std::uint8_t>(HostileKind::Enderman)&&
+        static_cast<std::uint8_t>(mob.kind)<=static_cast<std::uint8_t>(HostileKind::Phantom)&&
         (mob.size==1U||mob.size==2U||mob.size==4U)&&
         (mob.kind==HostileKind::Slime||mob.size==1U)&&
         (mob.kind!=HostileKind::Slime||mob.health<=static_cast<int>(mob.size*mob.size));
