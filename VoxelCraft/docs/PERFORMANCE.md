@@ -51,7 +51,7 @@ These values are smoke-test telemetry from a hosted CI machine, not a controlled
 
 ## Legacy renderer optimization branch
 
-The renderer branch adds conservative CPU-side horizontal chunk-frustum rejection before issuing legacy OpenGL client-array draws. It uses the existing camera yaw, the 45-degree vertical field-of-view projection, the current viewport aspect ratio, and a 16x16 chunk half-diagonal padding term. The padding is intentionally conservative: chunks intersecting the view boundary should remain visible. No OpenGL API newer than 1.1 is introduced.
+The renderer branch adds conservative CPU-side horizontal chunk-frustum rejection, optional OpenGL 1.4 MultiDrawArrays, and optional VBOs. The OpenGL 1.1 client-array path remains the mandatory fallback. VBOs are enabled only when OpenGL 1.5 core or GL_ARB_vertex_buffer_object is advertised, the entry points load, and a startup buffer-operation self-test passes. Frustum rejection uses camera yaw, the 45-degree vertical field-of-view projection, the current viewport aspect ratio and a conservative 16x16 chunk half-diagonal padding term.
 
 The window title now reports `DrawChunks` and `Culled` counts for the most recent rendered frame interval's last frame. These counters are diagnostic counts, not timing measurements.
 
@@ -89,3 +89,8 @@ Loading the VBO entry points is not treated as sufficient. Startup now attempts 
 The renderer also has a MultiDrawArrays path. F9 switches MultiDraw on/off and F8 switches VBO use on/off when available. These switches allow same-scene comparisons on the target PC. Allow the combined mesh to settle after changing a mode, then record several repeated runs with the same seed, camera, resolution and render distance. Compare frame-time telemetry as well as FPS; discard runs with chunk streaming or mesh rebuild activity. There is no controlled VBO-versus-client-array benchmark result yet.
 
 The latest hosted GUI smoke run used Microsoft GDI Generic OpenGL 1.1, not Intel hardware. Its capability log correctly showed no VBO or MultiDraw support and exercised the compatibility fallback. The hosted runner's reported FPS is not a target-hardware benchmark.
+
+
+## Repeatable frame capture
+
+Press F10 to start recording or stop recording. The executable writes renderer_benchmark.csv beside the executable, with one row per frame: frame duration, update/streaming/lighting/meshing/render stage durations, VBO and MultiDraw readiness/selection, resident/visible/culled chunks, draw calls, submitted vertices and pending mesh queue. The file is overwritten when a new capture is started. Start recording only after the world has settled; stop before changing camera or render settings. For a comparison, use the same save/world, fixed camera position and direction, window size and render distance. Capture each available mode for at least 30 seconds, repeat each mode three times, and compare median frame time and 99th-percentile frame time. Exclude captures with nonzero mesh queue or substantial chunk streaming. This produces comparable data but does not automatically control the player camera or freeze world simulation.
