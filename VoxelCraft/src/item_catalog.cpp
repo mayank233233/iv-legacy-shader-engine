@@ -55,6 +55,20 @@ float ItemRegistry::miningSpeed(ItemId id) const noexcept {
  if(name.find("stone_")!=std::string_view::npos)return 4.0f;
  return 2.0f;
 }
+ItemCombatProfile ItemRegistry::combatProfile(ItemId id) const noexcept {
+ const auto& item=get(id);const std::string_view name(item.identifier?item.identifier:"");
+ const auto ends=[&name](std::string_view suffix){return name.size()>=suffix.size()&&name.substr(name.size()-suffix.size())==suffix;};
+ ItemCombatProfile profile;
+ profile.damage=attackDamage(id);
+ if(ends("_sword")){profile.attackInterval=0.625f;profile.reach=3.0f;profile.knockback=3.0f;}
+ else if(ends("_axe")){profile.attackInterval=1.0f;profile.reach=3.0f;profile.knockback=3.6f;}
+ else if(name=="minecraft:trident"){profile.attackInterval=1.1f;profile.reach=3.5f;profile.knockback=3.8f;}
+ else if(name=="minecraft:mace"){profile.attackInterval=1.0f;profile.reach=3.0f;profile.knockback=4.0f;}
+ else if(ends("_pickaxe")||ends("_shovel")||ends("_hoe")||name=="minecraft:shears"){
+  profile.attackInterval=0.75f;profile.reach=2.8f;profile.knockback=2.4f;
+ }else{profile.attackInterval=0.5f;profile.reach=2.8f;profile.knockback=2.0f;}
+ return profile;
+}
 int ItemRegistry::attackDamage(ItemId id) const noexcept {
  const auto& item=get(id);const std::string_view name(item.identifier?item.identifier:"");
  const auto ends=[&name](std::string_view suffix){return name.size()>=suffix.size()&&name.substr(name.size()-suffix.size())==suffix;};
