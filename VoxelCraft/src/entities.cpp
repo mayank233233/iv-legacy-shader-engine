@@ -1,5 +1,6 @@
 #include "voxelcraft/entities.hpp"
 #include "voxelcraft/block.hpp"
+#include "voxelcraft/item_catalog.hpp"
 #include <algorithm>
 #include <cmath>
 namespace voxelcraft {
@@ -73,8 +74,29 @@ bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,fl
  }
  if(target==animals_.end())return false;
  target->health=std::max(0,target->health-damage);
- if(target->health==0)animals_.erase(target);
+ if(target->health==0){
+  const auto& registry=ItemRegistry::defaults();
+  const char* meat=target->kind==AnimalKind::Sheep?"minecraft:mutton":
+                   target->kind==AnimalKind::Pig?"minecraft:porkchop":"minecraft:beef";
+  const ItemId item=registry.find(meat);
+  if(item!=kInvalidItem){
+   const std::uint16_t count=static_cast<std::uint16_t>(1U+(nextRandom(target->randomState)&1U));
+   drops_.push_back({target->x,target->y+0.15f,target->z,item,count,0.5f});
+  }
+  animals_.erase(target);
+ }
  return true;
+}
+bool EntityManager::collectNearbyDrops(Inventory& inventory,float x,float y,float z,float radius)noexcept{
+ if(!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||!std::isfinite(radius)||radius<=0.0f)return false;
+ bool collected=false;const float radius2=radius*radius;
+ for(auto it=drops_.begin();it!=drops_.end();){
+  const float dx=it->x-x,dy=it->y-y,dz=it->z-z;
+  if(it->pickupDelay<=0.0f&&dx*dx+dy*dy+dz*dz<=radius2&&inventory.add(it->item,it->count)){
+   collected=true;it=drops_.erase(it);
+  }else ++it;
+ }
+ return collected;
 }
 void EntityManager::update(const ChunkManager& world,float dt){
  spawnForChunks(world);
@@ -82,6 +104,7 @@ void EntityManager::update(const ChunkManager& world,float dt){
   if(!world.findChunk(*it))it=considered_.erase(it);else ++it;
  }
  dt=std::max(0.0f,std::min(dt,0.1f));
+ for(auto& drop:drops_)drop.pickupDelay=std::max(0.0f,drop.pickupDelay-dt);
  for(auto& animal:animals_){
   animal.thinkTimer-=dt;
   if(animal.thinkTimer<=0.0f){
