@@ -62,3 +62,19 @@ The window title now reports `DrawChunks` and `Culled` counts for the most recen
 - The Windows x86 workflow must compile this branch before the change is considered build-verified.
 - Compare the same seed, player position, yaw, pitch, resolution and render distance before/after. Record average FPS, 1% low, frame-time percentiles, visible chunk count, culled chunk count and total draw calls.
 - The culling test must include looking north/east/south/west, diagonal views, chunk-boundary positions and a low render distance. Verify there are no missing terrain strips at the screen edges.
+
+
+## Renderer telemetry update — 2026-12-30
+
+The legacy renderer optimization branch now reports the following additional values in the Win32 window title (updated approximately once per second):
+
+- `DrawCalls`: number of chunk `glDrawArrays` submissions in the most recently rendered frame.
+- `Verts`: total chunk vertices submitted in that frame.
+- `ms F/U/S/L/M/R`: exponentially smoothed frame, player/update, chunk-streaming, lighting, mesh-rebuild and render-stage durations, respectively.
+- `MeshQ`: pending deduplicated chunk mesh rebuild queue length.
+
+The timing values are smoothed stage durations, not percentiles. `FPS` remains the average over the title-update interval; it is not a 1% low. `DrawCalls` and `Verts` are sampled from one frame when the title refreshes, not interval totals. `DrawChunks` is the number of visible chunk meshes submitted, while `Culled` counts chunk meshes rejected by the horizontal CPU frustum test.
+
+Use the counters diagnostically: high draw-call count with modest vertex count suggests CPU/driver submission overhead; high vertex count suggests geometry volume; high `M` indicates mesh rebuild cost; high `R` indicates render-stage cost (including driver calls and buffer swap behavior in the current loop). These are hypotheses to investigate, not automatic diagnoses.
+
+The counters do not provide GPU timing, 1% lows, frame-time percentiles, or a controlled benchmark. Hosted CI measurements remain non-representative of the E5200 / GMA 3100 target. Record target-PC measurements under a fixed seed, camera, resolution and render distance before claiming a performance gain.
