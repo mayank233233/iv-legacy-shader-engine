@@ -40,6 +40,27 @@ def nearest_rank(values: list[float], percentile: float) -> float:
     return ordered[index]
 
 
+def warn_on_scene_mismatch(
+    results: list[dict[str, object]],
+    reference_signatures: dict[str, dict[str, str]],
+) -> list[str]:
+    warnings = []
+    for item in results:
+        path = str(item["path"])
+        signature = item["scene_signature"]
+        if not isinstance(signature, dict):
+            raise ValueError("internal error: scene signature is not a mapping")
+        reference = reference_signatures.get(path)
+        if reference is None:
+            reference_signatures[path] = signature
+        elif signature != reference:
+            warnings.append(
+                f"{path}: fixed-scene signature differs from its previous capture; "
+                "this is not a controlled A/B comparison."
+            )
+    return warnings
+
+
 def analyze_rows(rows: list[dict[str, str]], warmup_frames: int = 120) -> list[dict[str, object]]:
     if not rows:
         raise ValueError("CSV contains no data rows")
@@ -104,6 +125,20 @@ def self_test() -> None:
     assert result[0]["frames"] == 398
     assert result[0]["excluded_unstable_scene_rows"] == 1
     assert result[0]["p99_frame_ms"] == 20.0
+
+    # Multiple renderer paths in one file must not be compared against each
+    # other as though they were separate captures of the same path.
+    combined_rows = [dict(row, renderer_path="combined_multidraw_client") for row in rows]
+    combined = analyze_rows(combined_rows, warmup_frames=0)
+    references = {}
+    assert warn_on_scene_mismatch(result, references) == []
+    assert warn_on_scene_mismatch(combined, references) == []
+    changed = [dict(row) for row in combined_rows]
+    for row in changed:
+        row["width"] = "1280"
+    changed_result = analyze_rows(changed, warmup_frames=0)
+    warnings = warn_on_scene_mismatch(changed_result, references)
+    assert len(warnings) == 1 and "combined_multidraw_client" in warnings[0]
     print("renderer benchmark analyzer self-test: PASS")
 
 
@@ -123,7 +158,7 @@ def main() -> int:
         parser.error("warmup and minimum duration must be non-negative")
 
     failed = False
-    reference_signature = None
+    reference_signatures: dict[str, dict[str, str]] = {}
     for path in args.csv_files:
         try:
             with path.open(newline="", encoding="utf-8-sig") as handle:
@@ -131,15 +166,9 @@ def main() -> int:
             if not results:
                 raise ValueError("no stable, supported renderer-path rows remain")
             print(f"\n{path}:")
+            for warning in warn_on_scene_mismatch(results, reference_signatures):
+                print(f"  WARNING: {warning}")
             for item in results:
-                signature = item["scene_signature"]
-                if reference_signature is None:
-                    reference_signature = signature
-                elif signature != reference_signature:
-                    print(
-                        "  WARNING: fixed-scene signature differs from the previous capture; "
-                        "this is not a controlled A/B comparison."
-                    )
                 print(
                     f"  {item['path']}: n={item['frames']} "
                     f"duration={item['duration_seconds']:.2f}s "
