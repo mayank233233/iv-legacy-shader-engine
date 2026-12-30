@@ -219,7 +219,10 @@ void updateMining(float dt) {
     if(!result.completed)return;
     const ItemId drop=result.shouldDrop?itemForBlock(result.block):kInvalidItem;
     if(drop!=kInvalidItem&&!gInventory.add(drop,1))return;
-    if(gWorld.setBlock(result.x,result.y,result.z,kAir))rebuildDirtyMeshes();
+    if(gWorld.setBlock(result.x,result.y,result.z,kAir)){
+        if(!gSurvival.creative&&heldTool!=ToolType::None)gInventory.damageSelected(1);
+        rebuildDirtyMeshes();
+    }
 }
 void updatePlayer(float dt) {
     float forward=(gKeys['W']?1.0f:0.0f)-(gKeys['S']?1.0f:0.0f);
