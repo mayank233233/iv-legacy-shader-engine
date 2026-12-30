@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 — legacy OpenGL runtime fallback
+- Lowered the runtime minimum to OpenGL 1.1 because the current renderer uses only OpenGL 1.1 fixed-function entry points; OpenGL 1.4+ remains recommended for the target GMA 3100.
+- Added an automated Windows GUI launch-and-capture smoke test for changes on the isolated VoxelCraft branch.
+- Corrected architecture and hardware documentation to match the implemented lighting and OpenGL paths.
+
 ## 0.3.2 — chunk persistence and resource-pack texture pipeline
 - Added independently checksummed per-chunk files with atomic replacement and transactional loading.
 - Added incremental edited-chunk autosave and safe eviction/reload after persistence.
