@@ -502,8 +502,26 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
     return findSolidSurface(world,bx,bz,feetY)&&std::fabs(feetY-mob.y)<=1.05f;
    };
    float probeY=0.0f;
-   if(canStand(mob.x+forwardX*probeDistance,mob.z+forwardZ*probeDistance,probeY)){
-    const float nx=mob.x+forwardX*speed*dt,nz=mob.z+forwardZ*speed*dt;
+   const float nx=mob.x+forwardX*speed*dt,nz=mob.z+forwardZ*speed*dt;
+   const int wallX=static_cast<int>(std::floor(mob.x+forwardX*0.55f));
+   const int wallZ=static_cast<int>(std::floor(mob.z+forwardZ*0.55f));
+   const int wallY=static_cast<int>(std::floor(mob.y+0.8f));
+   const BlockId wallBlock=world.getBlock(wallX,wallY,wallZ);
+   const bool wallAhead=BlockRegistry::defaults().get(wallBlock).solid;
+   if(spiderMob&&wallAhead){
+    const int climbHeadY=static_cast<int>(std::floor(mob.y+1.8f));
+    const BlockId above=world.getBlock(wallX,climbHeadY,wallZ);
+    if(!BlockRegistry::defaults().get(above).solid&&
+       world.findChunk({ChunkManager::chunkCoordinate(wallX),ChunkManager::chunkCoordinate(wallZ)})){
+     mob.x+=forwardX*speed*dt*0.35f;
+     mob.z+=forwardZ*speed*dt*0.35f;
+     mob.y+=speed*dt*0.85f;
+     continue;
+    }
+   }
+   if(spiderMob&&findSolidSurface(world,static_cast<int>(std::floor(nx)),static_cast<int>(std::floor(nz)),probeY)&&probeY<mob.y-1.05f){
+    mob.y=std::max(probeY,mob.y-speed*dt*1.5f);
+   }else if(canStand(mob.x+forwardX*probeDistance,mob.z+forwardZ*probeDistance,probeY)){
     float ny=0.0f;
     if(canStand(nx,nz,ny)){mob.x=nx;mob.z=nz;mob.y=ny;}
    }else{
@@ -512,9 +530,9 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
     for(float side:sideSigns){
      const float sideX=-forwardZ*side,sideZ=forwardX*side;
      if(!canStand(mob.x+sideX*probeDistance,mob.z+sideZ*probeDistance,probeY))continue;
-     const float nx=mob.x+sideX*speed*dt,nz=mob.z+sideZ*speed*dt;
+     const float sx=mob.x+sideX*speed*dt,sz=mob.z+sideZ*speed*dt;
      float ny=0.0f;
-     if(canStand(nx,nz,ny)){mob.x=nx;mob.z=nz;mob.y=ny;break;}
+     if(canStand(sx,sz,ny)){mob.x=sx;mob.z=sz;mob.y=ny;break;}
     }
    }
   }
