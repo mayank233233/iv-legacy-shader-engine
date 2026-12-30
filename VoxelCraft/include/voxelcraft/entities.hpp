@@ -1,11 +1,13 @@
 #pragma once
 #include "voxelcraft/world.hpp"
+#include "voxelcraft/inventory.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <set>
 #include <vector>
 namespace voxelcraft {
 enum class AnimalKind:std::uint8_t{Sheep=0,Pig=1,Cow=2};
+struct ItemDrop{float x=0.0f,y=0.0f,z=0.0f;ItemId item=kInvalidItem;std::uint16_t count=0;float pickupDelay=0.5f;};
 struct AnimalEntity{
  float x=0.0f,y=0.0f,z=0.0f;
  float yaw=0.0f;
@@ -22,12 +24,13 @@ public:
  bool attackTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach,int damage)noexcept;
  const std::vector<AnimalEntity>& animals()const noexcept{return animals_;}
  std::size_t size()const noexcept{return animals_.size();}
- void clear()noexcept{animals_.clear();considered_.clear();}
+ void clear()noexcept{animals_.clear();drops_.clear();considered_.clear();}
 private:
  static std::uint32_t nextRandom(std::uint32_t& state)noexcept;
  bool findGrassSurface(const ChunkManager& world,int x,int z,float& feetY)const noexcept;
  void spawnForChunks(const ChunkManager& world);
  std::vector<AnimalEntity> animals_;
+ std::vector<ItemDrop> drops_;
  std::set<ChunkPos> considered_;
 };
 } // namespace voxelcraft
