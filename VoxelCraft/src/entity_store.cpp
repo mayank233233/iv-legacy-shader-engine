@@ -17,9 +17,11 @@
 namespace voxelcraft {
 namespace {
 constexpr std::array<std::uint8_t,8> kMagic{{'V','X','E','N','T','I','T','Y'}};
-constexpr std::uint32_t kVersion=3;
+constexpr std::uint32_t kVersion=4;
 constexpr std::uint32_t kMaxDrops=4096;
 constexpr std::uint32_t kMaxAnimals=24;
+constexpr std::uint32_t kMaxHostiles=32;
+constexpr std::uint32_t kMaxProjectiles=128;
 constexpr std::uint64_t kMaxBytes=1024ULL*1024ULL;
 
 void fail(std::string* error,const char* message){if(error)*error=message;}
@@ -68,6 +70,24 @@ bool validAnimal(const AnimalEntity& animal) noexcept {
         animal.walkTimer>=0.0f&&animal.walkTimer<=60.0f&&animal.randomState!=0U&&
         static_cast<std::uint8_t>(animal.kind)<=static_cast<std::uint8_t>(AnimalKind::Cow);
 }
+bool validHostile(const HostileMob& mob) noexcept {
+    return std::isfinite(mob.x)&&std::isfinite(mob.y)&&std::isfinite(mob.z)&&
+        std::isfinite(mob.yaw)&&std::isfinite(mob.attackCooldown)&&std::isfinite(mob.fuseTimer)&&
+        std::isfinite(mob.knockbackX)&&std::isfinite(mob.knockbackZ)&&
+        std::fabs(mob.x)<=10000000.0f&&std::fabs(mob.y)<=10000000.0f&&std::fabs(mob.z)<=10000000.0f&&
+        mob.yaw>=0.0f&&mob.yaw<360.0f&&mob.health>=1&&mob.health<=20&&
+        mob.attackCooldown>=0.0f&&mob.attackCooldown<=30.0f&&mob.fuseTimer>=0.0f&&mob.fuseTimer<=2.0f&&
+        std::fabs(mob.knockbackX)<=8.0f&&std::fabs(mob.knockbackZ)<=8.0f&&mob.randomState!=0U&&
+        static_cast<std::uint8_t>(mob.kind)<=static_cast<std::uint8_t>(HostileKind::Spider);
+}
+bool validProjectile(const MobProjectile& p) noexcept {
+    return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z)&&
+        std::isfinite(p.velocityX)&&std::isfinite(p.velocityY)&&std::isfinite(p.velocityZ)&&
+        std::isfinite(p.lifetime)&&std::fabs(p.x)<=10000000.0f&&std::fabs(p.y)<=10000000.0f&&
+        std::fabs(p.z)<=10000000.0f&&std::fabs(p.velocityX)<=30.0f&&std::fabs(p.velocityY)<=30.0f&&
+        std::fabs(p.velocityZ)<=30.0f&&p.lifetime>=0.0f&&p.lifetime<=10.0f&&
+        static_cast<std::uint8_t>(p.kind)<=static_cast<std::uint8_t>(ProjectileKind::Arrow);
+}
 bool validDrop(const ItemDrop& drop) noexcept {
     if(!std::isfinite(drop.x)||!std::isfinite(drop.y)||!std::isfinite(drop.z)||
        !std::isfinite(drop.pickupDelay)||!std::isfinite(drop.velocityY)||
@@ -86,13 +106,18 @@ bool EntityStore::save(const EntityManager& entities,const std::filesystem::path
         if(path.empty()){fail(error,"Entity save path is empty.");return false;}
         const auto& drops=entities.drops();
         const auto& animals=entities.animals();
+        const auto& hostiles=entities.hostiles();
+        const auto& projectiles=entities.projectiles();
         if(drops.size()>kMaxDrops){fail(error,"Too many dropped items to save.");return false;}
         if(animals.size()>kMaxAnimals){fail(error,"Too many animals to save.");return false;}
+        if(hostiles.size()>kMaxHostiles||projectiles.size()>kMaxProjectiles){fail(error,"Too many hostile entities to save.");return false;}
         std::vector<std::uint8_t> bytes;
-        bytes.reserve(16U+drops.size()*64U+4U);
+        bytes.reserve(28U+drops.size()*64U+animals.size()*48U+hostiles.size()*48U+projectiles.size()*32U+4U);
         bytes.insert(bytes.end(),kMagic.begin(),kMagic.end());
         put32(bytes,kVersion);put32(bytes,static_cast<std::uint32_t>(drops.size()));
         put32(bytes,static_cast<std::uint32_t>(animals.size()));
+        put32(bytes,static_cast<std::uint32_t>(hostiles.size()));
+        put32(bytes,static_cast<std::uint32_t>(projectiles.size()));
         const auto& registry=ItemRegistry::defaults();
         for(const auto& drop:drops){
             if(!validDrop(drop)){fail(error,"Dropped-item state is invalid.");return false;}
@@ -114,6 +139,23 @@ bool EntityStore::save(const EntityManager& entities,const std::filesystem::path
             putFloat(bytes,animal.knockbackX);putFloat(bytes,animal.knockbackZ);
             put32(bytes,animal.randomState);put8(bytes,static_cast<std::uint8_t>(animal.kind));
             if(bytes.size()+4U>kMaxBytes){fail(error,"Entities exceed the save-size limit.");return false;}
+        }
+        for(const auto& mob:hostiles){
+            if(!validHostile(mob)){fail(error,"Hostile-mob state is invalid.");return false;}
+            putFloat(bytes,mob.x);putFloat(bytes,mob.y);putFloat(bytes,mob.z);putFloat(bytes,mob.yaw);
+            put32(bytes,static_cast<std::uint32_t>(mob.health));
+            putFloat(bytes,mob.attackCooldown);putFloat(bytes,mob.fuseTimer);
+            putFloat(bytes,mob.knockbackX);putFloat(bytes,mob.knockbackZ);
+            put32(bytes,mob.randomState);put8(bytes,static_cast<std::uint8_t>(mob.kind));
+            put8(bytes,mob.primed?1U:0U);
+            if(bytes.size()+4U>kMaxBytes){fail(error,"Hostile mobs exceed the save-size limit.");return false;}
+        }
+        for(const auto& projectile:projectiles){
+            if(!validProjectile(projectile)){fail(error,"Projectile state is invalid.");return false;}
+            putFloat(bytes,projectile.x);putFloat(bytes,projectile.y);putFloat(bytes,projectile.z);
+            putFloat(bytes,projectile.velocityX);putFloat(bytes,projectile.velocityY);putFloat(bytes,projectile.velocityZ);
+            putFloat(bytes,projectile.lifetime);put8(bytes,static_cast<std::uint8_t>(projectile.kind));
+            if(bytes.size()+4U>kMaxBytes){fail(error,"Projectiles exceed the save-size limit.");return false;}
         }
         put32(bytes,checksum(bytes.data(),bytes.size()));
         const auto parent=path.parent_path();
@@ -163,8 +205,12 @@ bool EntityStore::load(EntityManager& entities,const std::filesystem::path& path
             fail(error,"Entity save version or drop count is unsupported.");return false;
         }
         const std::uint32_t animalCount=version>=2U?get32(bytes,16U):0U;
-        if(animalCount>kMaxAnimals){fail(error,"Entity save animal count is unsupported.");return false;}
-        std::size_t offset=version>=2U?20U:16U;
+        const std::uint32_t hostileCount=version>=4U?get32(bytes,20U):0U;
+        const std::uint32_t projectileCount=version>=4U?get32(bytes,24U):0U;
+        if(animalCount>kMaxAnimals||hostileCount>kMaxHostiles||projectileCount>kMaxProjectiles){
+            fail(error,"Entity save mob or animal counts are unsupported.");return false;
+        }
+        std::size_t offset=version>=4U?28U:(version>=2U?20U:16U);
         std::vector<ItemDrop> drops;drops.reserve(count);
         for(std::uint32_t i=0;i<count;++i){
             if(offset+25U>bytes.size()-4U){fail(error,"Entity save contains a truncated drop.");return false;}
@@ -204,9 +250,49 @@ bool EntityStore::load(EntityManager& entities,const std::filesystem::path& path
             if(!validAnimal(animal)){fail(error,"Entity save contains invalid animal state.");return false;}
             animals.push_back(animal);
         }
+        std::vector<HostileMob> hostiles;hostiles.reserve(hostileCount);
+        for(std::uint32_t i=0;i<hostileCount;++i){
+            if(offset+42U>bytes.size()-4U){fail(error,"Entity save contains a truncated hostile mob.");return false;}
+            HostileMob mob;
+            mob.x=getFloat(bytes,offset);offset+=4U;
+            mob.y=getFloat(bytes,offset);offset+=4U;
+            mob.z=getFloat(bytes,offset);offset+=4U;
+            mob.yaw=getFloat(bytes,offset);offset+=4U;
+            mob.health=static_cast<int>(get32(bytes,offset));offset+=4U;
+            mob.attackCooldown=getFloat(bytes,offset);offset+=4U;
+            mob.fuseTimer=getFloat(bytes,offset);offset+=4U;
+            mob.knockbackX=getFloat(bytes,offset);offset+=4U;
+            mob.knockbackZ=getFloat(bytes,offset);offset+=4U;
+            mob.randomState=get32(bytes,offset);offset+=4U;
+            mob.kind=static_cast<HostileKind>(bytes[offset++]);
+            const std::uint8_t primed=bytes[offset++];
+            if(primed>1U){fail(error,"Entity save contains invalid hostile state.");return false;}
+            mob.primed=primed!=0U;
+            if(!validHostile(mob)){fail(error,"Entity save contains invalid hostile state.");return false;}
+            hostiles.push_back(mob);
+        }
+        std::vector<MobProjectile> projectiles;projectiles.reserve(projectileCount);
+        for(std::uint32_t i=0;i<projectileCount;++i){
+            if(offset+29U>bytes.size()-4U){fail(error,"Entity save contains a truncated projectile.");return false;}
+            MobProjectile projectile;
+            projectile.x=getFloat(bytes,offset);offset+=4U;
+            projectile.y=getFloat(bytes,offset);offset+=4U;
+            projectile.z=getFloat(bytes,offset);offset+=4U;
+            projectile.velocityX=getFloat(bytes,offset);offset+=4U;
+            projectile.velocityY=getFloat(bytes,offset);offset+=4U;
+            projectile.velocityZ=getFloat(bytes,offset);offset+=4U;
+            projectile.lifetime=getFloat(bytes,offset);offset+=4U;
+            projectile.kind=static_cast<ProjectileKind>(bytes[offset++]);
+            if(!validProjectile(projectile)){fail(error,"Entity save contains invalid projectile state.");return false;}
+            projectiles.push_back(projectile);
+        }
         if(offset!=bytes.size()-4U){fail(error,"Entity save contains trailing data.");return false;}
-        if(!entities.restoreDrops(drops)){fail(error,"Could not restore dropped items.");return false;}
-        if(!entities.restoreAnimals(animals)){fail(error,"Could not restore animals.");return false;}
+        EntityManager restored;
+        if(!restored.restoreDrops(drops)||!restored.restoreAnimals(animals)||
+           !restored.restoreHostiles(hostiles)||!restored.restoreProjectiles(projectiles)){
+            fail(error,"Could not restore entity state.");return false;
+        }
+        entities=std::move(restored);
         if(error)error->clear();return true;
     }catch(...){fail(error,"Unexpected entity-load failure.");return false;}
 }
