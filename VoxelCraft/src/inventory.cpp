@@ -76,7 +76,69 @@ bool Inventory::restoreSlot(std::size_t i,ItemId id,std::uint16_t count,std::uin
     slots_[i]={id,count,damage};return true;
 }
 bool Inventory::swapSlots(std::size_t a,std::size_t b) noexcept {if(a>=kInventorySlots||b>=kInventorySlots)return false;if(a!=b)std::swap(slots_[a],slots_[b]);return true;}
+namespace {
+std::size_t equipmentIndex(EquipmentSlot slot) noexcept {
+    return static_cast<std::size_t>(slot);
+}
+std::uint8_t armorValue(ItemId id,EquipmentSlot slot) noexcept {
+    const auto& def=ItemRegistry::defaults().get(id);
+    const std::string name=def.identifier?def.identifier:"";
+    const bool leather=name.find("leather_")!=std::string::npos;
+    const bool iron=name.find("iron_")!=std::string::npos||name.find("chainmail_")!=std::string::npos||name.find("golden_")!=std::string::npos;
+    const bool diamond=name.find("diamond_")!=std::string::npos||name.find("netherite_")!=std::string::npos;
+    switch(slot){
+    case EquipmentSlot::Head:if(name=="minecraft:turtle_helmet")return 2;if(leather)return 1;if(iron)return 2;if(diamond)return 3;break;
+    case EquipmentSlot::Chest:if(leather)return 3;if(iron)return 5;if(diamond)return 8;break;
+    case EquipmentSlot::Legs:if(leather)return 2;if(iron)return 4;if(diamond)return 6;break;
+    case EquipmentSlot::Feet:if(leather)return 1;if(iron)return 1;if(diamond)return 3;break;
+    default:break;
+    }
+    return 0;
+}
+}
+bool Inventory::equipFromSlot(std::size_t index,EquipmentSlot slot) noexcept {
+    const std::size_t target=equipmentIndex(slot);
+    if(index>=kInventorySlots||target>=equipment_.size())return false;
+    const auto& source=slots_[index];
+    if(source.empty()||source.count!=1||ItemRegistry::defaults().equipmentSlotFor(source.item)!=slot)return false;
+    std::swap(slots_[index],equipment_[target]);return true;
+}
+bool Inventory::unequipToSlot(EquipmentSlot slot,std::size_t index) noexcept {
+    const std::size_t source=equipmentIndex(slot);
+    if(index>=kInventorySlots||source>=equipment_.size()||!slots_[index].empty()||equipment_[source].empty())return false;
+    slots_[index]=equipment_[source];equipment_[source]={};return true;
+}
+bool Inventory::restoreEquipmentSlot(EquipmentSlot slot,ItemId id,std::uint16_t count,std::uint16_t damage) noexcept {
+    const std::size_t index=equipmentIndex(slot);
+    if(index>=equipment_.size())return false;
+    if(count==0){if(id!=kInvalidItem||damage!=0)return false;equipment_[index]={};return true;}
+    const auto& def=ItemRegistry::defaults().get(id);
+    if(def.id==kInvalidItem||count!=1||ItemRegistry::defaults().equipmentSlotFor(id)!=slot||
+       damage>def.maxDamage||(damage!=0&&def.maxDamage==0))return false;
+    equipment_[index]={id,count,damage};return true;
+}
+bool Inventory::damageEquipment(EquipmentSlot slot,std::uint16_t amount) noexcept {
+    const std::size_t index=equipmentIndex(slot);
+    if(index>=equipment_.size()||amount==0)return false;
+    auto& item=equipment_[index];if(item.empty())return false;
+    const auto maximum=ItemRegistry::defaults().get(item.item).maxDamage;
+    if(maximum==0||item.damage>=maximum)return false;
+    const std::uint32_t next=static_cast<std::uint32_t>(item.damage)+amount;
+    if(next>=maximum)item={};else item.damage=static_cast<std::uint16_t>(next);
+    return true;
+}
+const InventorySlot& Inventory::equipment(EquipmentSlot slot) const noexcept {
+    static const InventorySlot empty{};const std::size_t index=equipmentIndex(slot);
+    return index<equipment_.size()?equipment_[index]:empty;
+}
+std::uint8_t Inventory::armorPoints() const noexcept {
+    unsigned total=0;
+    for(EquipmentSlot slot:{EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet}){
+        const auto& item=equipment(slot);if(!item.empty())total+=armorValue(item.item,slot);
+    }
+    return static_cast<std::uint8_t>(std::min(20U,total));
+}
 bool Inventory::restoreSelection(std::size_t i) noexcept {if(i>=kHotbarSlots)return false;selected_=i;return true;}
-void Inventory::clear() noexcept {slots_={};selected_=0;}
+void Inventory::clear() noexcept {slots_={};equipment_={};selected_=0;}
 const InventorySlot& Inventory::slot(std::size_t i) const noexcept {static const InventorySlot empty{};return i<slots_.size()?slots_[i]:empty;}
 } // namespace voxelcraft
