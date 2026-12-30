@@ -24,6 +24,7 @@
 #include <map>
 #include <utility>
 #include <cstdlib>
+#include <cstring>
 #include <sstream>
 #include <string>
 #include <cstdint>
@@ -76,6 +77,84 @@ double gLightingMs = 0.0;
 double gMeshingMs = 0.0;
 double gRenderMs = 0.0;
 bool gTimingInitialized = false;
+
+struct OpenGLCapabilities {
+    std::string version;
+    std::string vendor;
+    std::string renderer;
+    int major = 0;
+    int minor = 0;
+    bool multitexture = false;
+    bool textureCompression = false;
+    bool vertexBufferObjects = false;
+};
+OpenGLCapabilities gOpenGL;
+
+bool hasExtension(const char* extensions, const char* wanted) {
+    if (!extensions || !wanted || !*wanted || std::strchr(wanted, ' ')) return false;
+    const std::size_t length = std::strlen(wanted);
+    const char* current = extensions;
+    while ((current = std::strstr(current, wanted)) != nullptr) {
+        const bool leftBoundary = current == extensions || current[-1] == ' ';
+        const char after = current[length];
+        const bool rightBoundary = after == '\0' || after == ' ';
+        if (leftBoundary && rightBoundary) return true;
+        current += length;
+    }
+    return false;
+}
+
+bool parseOpenGLVersion(const std::string& version, int& major, int& minor) {
+    const char* begin = version.c_str();
+    while (*begin && (*begin < '0' || *begin > '9')) ++begin;
+    if (!*begin) return false;
+    char* end = nullptr;
+    const long parsedMajor = std::strtol(begin, &end, 10);
+    if (end == begin || *end != '.') return false;
+    const char* minorBegin = end + 1;
+    const long parsedMinor = std::strtol(minorBegin, &end, 10);
+    if (end == minorBegin || parsedMajor < 0 || parsedMinor < 0 ||
+        parsedMajor > 99 || parsedMinor > 99) return false;
+    major = static_cast<int>(parsedMajor);
+    minor = static_cast<int>(parsedMinor);
+    return true;
+}
+
+bool atLeastOpenGL(int major, int minor) {
+    return gOpenGL.major > major ||
+           (gOpenGL.major == major && gOpenGL.minor >= minor);
+}
+
+void captureOpenGLCapabilities() {
+    const auto* version = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+    const auto* vendor = reinterpret_cast<const char*>(glGetString(GL_VENDOR));
+    const auto* renderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+    const auto* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+    gOpenGL.version = version ? version : "unavailable";
+    gOpenGL.vendor = vendor ? vendor : "unavailable";
+    gOpenGL.renderer = renderer ? renderer : "unavailable";
+    parseOpenGLVersion(gOpenGL.version, gOpenGL.major, gOpenGL.minor);
+    gOpenGL.multitexture = atLeastOpenGL(1, 3) ||
+        hasExtension(extensions, "GL_ARB_multitexture");
+    gOpenGL.textureCompression = atLeastOpenGL(1, 3) ||
+        hasExtension(extensions, "GL_ARB_texture_compression");
+    gOpenGL.vertexBufferObjects = atLeastOpenGL(1, 5) ||
+        hasExtension(extensions, "GL_ARB_vertex_buffer_object");
+}
+
+void writeOpenGLCapabilitiesLog() {
+    std::ofstream log("renderer_capabilities.txt", std::ios::out | std::ios::trunc);
+    if (!log) return;
+    log << "OpenGL version: " << gOpenGL.version << '\n'
+        << "Vendor: " << gOpenGL.vendor << '\n'
+        << "Renderer: " << gOpenGL.renderer << '\n'
+        << "Parsed version: " << gOpenGL.major << '.' << gOpenGL.minor << '\n'
+        << "OpenGL 1.4 core: " << (atLeastOpenGL(1, 4) ? "yes" : "no") << '\n'
+        << "Multitexture: " << (gOpenGL.multitexture ? "yes" : "no") << '\n'
+        << "Texture compression: " << (gOpenGL.textureCompression ? "yes" : "no") << '\n'
+        << "Vertex buffer objects: " << (gOpenGL.vertexBufferObjects ? "yes" : "no") << '\n'
+        << "Note: capability detection does not benchmark performance or prove GPU execution.\n";
+}
 
 void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
     // Dirty notifications can arrive faster than this low-end CPU can mesh
