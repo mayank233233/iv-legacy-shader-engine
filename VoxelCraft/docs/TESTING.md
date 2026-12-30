@@ -1,4 +1,4 @@
-# Testing — 0.3.2
+# Testing — 0.5.1
 
 ## Automated coverage
 
@@ -34,8 +34,8 @@
 
 - Source authored: yes.
 - Windows x86 MSVC build: passed in GitHub Actions.
-- Previous core tests: passed; physics and persistence tests are in the next CI run.
-- Linux headless build and smoke test: added to CI; pending.
+- Windows x86 and Linux core test suites: passed, including physics, streaming, lighting, texture atlas, crafting, survival and persistence tests.
+- Linux headless build and world/meshing smoke test: passed.
 - Windows 8.1 runtime: not tested.
 - E5200 / GMA 3100 runtime: not tested.
 - Actual target-hardware performance: not measured.
@@ -79,3 +79,13 @@ CI run [52123540823](https://github.com/mayank233233/iv-legacy-shader-engine/act
 - Extracted source ZIP rebuilt locally with GCC 14.2; CTest passed and the headless executable completed.
 
 WIC PNG decoding and OpenGL texture upload are compile-verified, not yet runtime-verified on GMA 3100 hardware. The external CurseForge archive is not included in CI or the release.
+
+
+## 0.5.1 verification — legacy OpenGL fallback
+
+- Commit before version bump: `a14a352a8e10db613009d51720eab89604aff2c6`.
+- Windows x86 MSVC build and core tests: passed in GitHub Actions run [52711301910](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/52711301910).
+- Linux / GCC core build, CTest and headless smoke test: passed in the same run.
+- Windows GUI launch test: passed in run [52711295016](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/52711295016); the process remained alive, a visible game window was captured, and the title reported 25 chunks, 3 animals and 3983 mesh quads.
+- The runner's legacy OpenGL 1.1 path rendered the scene after the minimum-version correction. This validates the fallback on the CI runner only.
+- Physical Windows 8.1 / Pentium E5200 / GMA 3100 runtime and performance: not tested.
