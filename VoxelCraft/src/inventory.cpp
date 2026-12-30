@@ -8,6 +8,23 @@ std::uint16_t stackLimit(ItemId id) noexcept {
     return def.id==kInvalidItem?0:def.maxStackSize;
 }
 }
+std::uint16_t Inventory::addUpTo(ItemId id,std::uint16_t count) noexcept {
+    const std::uint16_t limit=stackLimit(id);
+    if(id==kInvalidItem||limit==0||count==0)return 0;
+    std::uint16_t left=count;
+    for(auto& s:slots_)if(s.item==id&&s.damage==0&&s.count<limit){
+        const auto moved=std::min<std::uint16_t>(static_cast<std::uint16_t>(limit-s.count),left);
+        s.count=static_cast<std::uint16_t>(s.count+moved);
+        left=static_cast<std::uint16_t>(left-moved);
+        if(!left)return count;
+    }
+    for(auto& s:slots_)if(s.empty()){
+        const auto moved=std::min<std::uint16_t>(limit,left);
+        s.item=id;s.count=moved;s.damage=0;left=static_cast<std::uint16_t>(left-moved);
+        if(!left)return count;
+    }
+    return static_cast<std::uint16_t>(count-left);
+}
 bool Inventory::add(ItemId id,std::uint16_t count) noexcept {
     if(count==0)return true;
     const std::uint16_t limit=stackLimit(id);
