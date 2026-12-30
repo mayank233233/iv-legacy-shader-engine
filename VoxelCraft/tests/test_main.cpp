@@ -893,16 +893,22 @@ void testPassiveAnimalSpawningAndWander(){
   const std::size_t before=entities.size();const int healthBefore=totalHealth();
   CHECK(entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,3));
   CHECK(totalHealth()==healthBefore-3);
-  bool receivedKnockback=false;
-  for(const auto& animal:entities.animals())
-   receivedKnockback=receivedKnockback||std::fabs(animal.knockbackX)+std::fabs(animal.knockbackZ)>0.1f;
-  CHECK(receivedKnockback);
-  const auto knockedBefore=entities.animals();
+  auto knocked=std::find_if(entities.animals().begin(),entities.animals().end(),[](const AnimalEntity& animal){return animal.health==7;});
+  CHECK(knocked!=entities.animals().end());
+  float knockedX=0.0f,knockedZ=0.0f,impulseX=0.0f,impulseZ=0.0f;
+  if(knocked!=entities.animals().end()){
+   knockedX=knocked->x;knockedZ=knocked->z;
+   impulseX=knocked->knockbackX;impulseZ=knocked->knockbackZ;
+   CHECK(std::fabs(impulseX)+std::fabs(impulseZ)>0.1f);
+  }
   for(int i=0;i<3;++i)entities.update(world,0.05f);
-  bool movedByKnockback=false;
-  for(const auto& animal:entities.animals())for(const auto& old:knockedBefore)
-   if(animal.kind==old.kind&&std::fabs(animal.x-old.x)+std::fabs(animal.z-old.z)>0.01f)movedByKnockback=true;
-  CHECK(movedByKnockback);
+  auto displaced=std::find_if(entities.animals().begin(),entities.animals().end(),[](const AnimalEntity& animal){return animal.health==7;});
+  CHECK(displaced!=entities.animals().end());
+  if(displaced!=entities.animals().end()){
+   const float moveX=displaced->x-knockedX,moveZ=displaced->z-knockedZ;
+   CHECK(moveX*impulseX+moveZ*impulseZ>0.001f);
+   CHECK(std::fabs(displaced->knockbackX)+std::fabs(displaced->knockbackZ)<std::fabs(impulseX)+std::fabs(impulseZ));
+  }
   CHECK(entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,7));
   CHECK(entities.size()==before-1);
   CHECK(totalHealth()==healthBefore-10);
