@@ -243,7 +243,7 @@ const char* itemName(BlockId id) {
 void setTitle(double fps,SIZE_T memoryBytes) {
     const InventorySlot& hand=gInventory.selected();
     std::ostringstream s;
-    s<<"VoxelCraft 0.5.1 | FPS "<<static_cast<int>(fps)
+    s<<"VoxelCraft 0.5.2 | FPS "<<static_cast<int>(fps)
      <<" | "<<(gSurvival.creative?"CREATIVE":"SURVIVAL")
      <<" HP "<<gSurvival.health<<" Hunger "<<gSurvival.hunger
      <<" | Light "<<(gLighting.busy()?"BUILD":"READY")
