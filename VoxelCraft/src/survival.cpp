@@ -97,6 +97,12 @@ float SurvivalSystem::movementMultiplier(const SurvivalState& s)noexcept{
  }
  return 1.0f;
 }
+void SurvivalSystem::drainHunger(SurvivalState& s,int amount)noexcept{
+ if(s.creative||amount<=0||!s.alive())return;
+ s.hunger=std::max(0,s.hunger-amount);
+ s.saturation=std::min(s.saturation,static_cast<float>(s.hunger));
+ s.healthTimer=0.0f;
+}
 int SurvivalSystem::modifyAttackDamage(const SurvivalState& s,int baseDamage)noexcept{
  if(baseDamage<=0)return 0;
  for(const auto& effect:s.effects)if(effect.active()&&effect.kind==StatusEffectKind::Weakness){
