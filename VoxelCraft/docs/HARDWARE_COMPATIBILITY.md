@@ -5,7 +5,7 @@
 - Windows 8.1, 32-bit x86.
 - Intel Pentium Dual-Core E5200 class CPU.
 - Intel GMA 3100 integrated graphics.
-- OpenGL 1.1 fixed-function minimum; OpenGL 1.4 is the target GMA 3100 capability.
+- OpenGL 1.1 fixed-function minimum; runtime reports whether the driver exposes OpenGL 1.4 or newer.
 - 3 GB system RAM.
 
 ## Enforced in this build
@@ -13,7 +13,7 @@
 - CI configures Visual Studio with -A Win32.
 - C++17 only; no AVX/AVX2 or explicit SSE4 intrinsics.
 - Renderer links system opengl32, gdi32, user32 and psapi.
-- Renderer uses legacy OpenGL entry points and checks the driver-reported version is at least 1.1; the renderer currently uses only OpenGL 1.1 entry points.
+- Renderer uses legacy OpenGL entry points and checks the driver-reported version is at least 1.1. It records GL_VERSION, GL_VENDOR and GL_RENDERER and reports the detected version and 1.4 capability in the window title. The renderer still issues only OpenGL 1.1 calls; no 1.4-only fast path is active.
 - No GLSL, VBO, VAO, FBO, compute or Vulkan dependency.
 - Chunk residency is bounded by a configured maximum.
 
