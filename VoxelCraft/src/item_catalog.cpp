@@ -30,7 +30,7 @@ ToolType ItemRegistry::toolFor(ItemId id) const noexcept {
     if (ends("_axe")) return ToolType::Axe;
     if (ends("_shovel")) return ToolType::Shovel;
     if (ends("_hoe")) return ToolType::Hoe;
-    if (ends("_shears")) return ToolType::Shears;
+    if (name == "minecraft:shears" || ends("_shears")) return ToolType::Shears;
     return ToolType::None;
 }
 BlockId blockForItem(ItemId id) noexcept {
