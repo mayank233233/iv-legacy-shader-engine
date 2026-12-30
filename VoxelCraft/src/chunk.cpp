@@ -10,9 +10,21 @@ std::uint8_t NibbleArray::get(std::size_t index) const noexcept {
 void NibbleArray::set(std::size_t index, std::uint8_t value) noexcept {
     if (index >= kSectionVolume) return;
     value &= 0x0FU;
+    const std::uint8_t previous = get(index);
+    if (previous == value) return;
+    if (previous == 0 && value != 0) ++nonZeroCount_;
+    else if (previous != 0 && value == 0) --nonZeroCount_;
     std::uint8_t& target = data_[index >> 1];
     if (index & 1U) target = static_cast<std::uint8_t>((target & 0x0FU) | (value << 4U));
     else target = static_cast<std::uint8_t>((target & 0xF0U) | value);
+}
+void NibbleArray::setBytes(const std::array<std::uint8_t, kSectionVolume / 2>& bytes) noexcept {
+    data_ = bytes;
+    nonZeroCount_ = 0;
+    for (const std::uint8_t value : data_) {
+        if ((value & 0x0FU) != 0) ++nonZeroCount_;
+        if ((value & 0xF0U) != 0) ++nonZeroCount_;
+    }
 }
 std::size_t ChunkSection::index(int x, int y, int z) noexcept {
     return static_cast<std::size_t>(y * 256 + z * 16 + x);
