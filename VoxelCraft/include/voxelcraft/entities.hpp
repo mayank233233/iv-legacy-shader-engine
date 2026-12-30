@@ -14,6 +14,8 @@ struct AnimalEntity{
  int health=10;
  float thinkTimer=0.0f;
  float walkTimer=0.0f;
+ float knockbackX=0.0f;
+ float knockbackZ=0.0f;
  std::uint32_t randomState=1;
  AnimalKind kind=AnimalKind::Sheep;
 };
