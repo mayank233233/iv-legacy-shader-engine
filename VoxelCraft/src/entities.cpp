@@ -405,7 +405,20 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
    it->x+=it->velocityX*step;it->y+=it->velocityY*step;it->z+=it->velocityZ*step;
    it->lifetime-=step;
    const BlockId block=world.getBlock(static_cast<int>(std::floor(it->x)),static_cast<int>(std::floor(it->y)),static_cast<int>(std::floor(it->z)));
-   if(BlockRegistry::defaults().get(block).solid){consumed=true;break;}
+   if(BlockRegistry::defaults().get(block).solid){
+    if(it->kind==ProjectileKind::PoisonPotion||it->kind==ProjectileKind::SlownessPotion||it->kind==ProjectileKind::WeaknessPotion){
+     const float splashX=it->x-player.x,splashY=it->y-(player.y+0.9f),splashZ=it->z-player.z;
+     const float splashDistance=std::sqrt(splashX*splashX+splashY*splashY+splashZ*splashZ);
+     if(splashDistance<3.5f){
+      const float strength=std::max(0.25f,1.0f-splashDistance/3.5f);
+      const float duration=7.0f*strength;
+      if(it->kind==ProjectileKind::PoisonPotion)SurvivalSystem::applyEffect(survival,StatusEffectKind::Poison,duration,0);
+      else if(it->kind==ProjectileKind::SlownessPotion)SurvivalSystem::applyEffect(survival,StatusEffectKind::Slowness,duration,0);
+      else SurvivalSystem::applyEffect(survival,StatusEffectKind::Weakness,duration,0);
+     }
+    }
+    consumed=true;break;
+   }
    const float tx=it->x-player.x,tz=it->z-player.z,ty=it->y-(player.y+0.9f);
    if(tx*tx+tz*tz<=0.45f*0.45f&&std::fabs(ty)<=1.0f){
     switch(it->kind){
