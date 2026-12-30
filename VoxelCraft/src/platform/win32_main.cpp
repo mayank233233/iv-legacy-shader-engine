@@ -345,7 +345,7 @@ void writeOpenGLCapabilitiesLog() {
         << "MultiDrawArrays operation self-test: " << (gMultiDrawOperationTestPassed ? "passed" : "not passed") << '\n'
         << "MultiDrawArrays operationally available: " << (gMultiDrawReady ? "yes" : "no") << '\n'
         << "MultiDrawArrays enabled: " << (gMultiDrawEnabled ? "yes" : "no") << '\n'
-        << "MultiDrawArrays active: " << ((gMultiDrawReady && gMultiDrawEnabled) ? "yes" : "no") << '\n'
+        << "MultiDrawArrays active: " << ((gMultiDrawReady && gMultiDrawEnabled && !gCombinedDirty && !gCombinedVertices.empty() && !gCombinedRanges.empty()) ? "yes" : "no") << '\n'
         << "Maximum texture size: " << gOpenGL.maxTextureSize << '\n'
         << "Fixed-function texture units: " << gOpenGL.maxTextureUnits << '\n'
         << "Multitexture: " << (gOpenGL.multitexture ? "yes" : "no") << '\n'
@@ -501,6 +501,7 @@ void rebuildCombinedMeshIfNeeded() {
     }
     gCombinedDirty = false;
     gCombinedQuietFrames = 0;
+    if (gMultiDrawEnabled) writeOpenGLCapabilitiesLog();
 }
 
 void smoothTiming(double& average, double sample) {
