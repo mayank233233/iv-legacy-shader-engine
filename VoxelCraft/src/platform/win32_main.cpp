@@ -738,7 +738,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             if(gCraftingOpen&&wParam==VK_DOWN)gCraftingSelection=(gCraftingSelection+1)%CraftingSystem::recipeCount();
             if(gCraftingOpen&&wParam==VK_RETURN&&gCraftingSelection<CraftingSystem::recipeCount())CraftingSystem::craft(gInventory,CraftingSystem::recipeAt(gCraftingSelection).id);
             if(wParam==VK_F3&&gOpenGL14BatchAvailable)gUseOpenGL14Batch=!gUseOpenGL14Batch;
-            if(wParam==VK_F5){gOpenGL11Perf=RendererPerf{};gOpenGL14Perf=RendererPerf{};}
+            if(wParam==VK_F5){if(gUseOpenGL14Batch)gOpenGL14Perf=RendererPerf{};else gOpenGL11Perf=RendererPerf{};}
             if(wParam=='F')SurvivalSystem::eatSelectedFood(gSurvival,gInventory);
             if(wParam=='Z')equipSelectedItem();
             if(wParam=='X')unequipAllEquipment();
