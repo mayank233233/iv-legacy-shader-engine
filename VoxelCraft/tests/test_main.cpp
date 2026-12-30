@@ -1161,7 +1161,30 @@ void testHostileMobCombatAndAI(){
  for(int i=0;i<5;++i)witch.updateHostiles(world,0.1f,witchPlayer,witchSurvival,witchInventory);
  CHECK(SurvivalSystem::hasEffect(witchSurvival,StatusEffectKind::Poison));
  CHECK(witch.projectiles().empty());
-}
+
+ EntityManager stray;
+ PlayerState strayPlayer;strayPlayer.x=8.5f;strayPlayer.y=1.0f;strayPlayer.z=8.5f;
+ SurvivalState straySurvival;Inventory strayInventory;
+ CHECK(stray.spawnHostile(HostileKind::Stray,13.0f,1.0f,8.5f,91U));
+ for(int i=0;i<15;++i)stray.updateHostiles(world,0.1f,strayPlayer,straySurvival,strayInventory);
+ CHECK(SurvivalSystem::hasEffect(straySurvival,StatusEffectKind::Slowness));
+
+ EntityManager husk;
+ PlayerState huskPlayer;huskPlayer.x=8.5f;huskPlayer.y=1.0f;huskPlayer.z=8.5f;
+ SurvivalState huskSurvival;Inventory huskInventory;
+ CHECK(husk.spawnHostile(HostileKind::Husk,9.8f,1.0f,8.5f,123U));
+ for(int i=0;i<30;++i)husk.updateHostiles(world,0.1f,huskPlayer,huskSurvival,huskInventory);
+ CHECK(huskSurvival.hunger<20);
+
+ ChunkManager waterWorld(2,4);Chunk* waterFloor=waterWorld.createChunk({0,0});CHECK(waterFloor!=nullptr);
+ if(waterFloor)for(int z=0;z<16;++z)for(int x=0;x<16;++x)waterFloor->setLocal(x,0,z,kStone);
+ for(int x=7;x<=15;++x)for(int y=1;y<=3;++y)CHECK(waterWorld.setBlock(x,y,8,kWater));
+ PlayerState drownedPlayer;drownedPlayer.x=8.5f;drownedPlayer.y=1.0f;drownedPlayer.z=8.5f;
+ SurvivalState drownedSurvival;Inventory drownedInventory;EntityManager drowned;
+ CHECK(drowned.spawnHostile(HostileKind::Drowned,14.0f,1.0f,8.5f,91U));
+ for(int i=0;i<15;++i)drowned.updateHostiles(waterWorld,0.1f,drownedPlayer,drownedSurvival,drownedInventory);
+ CHECK(drownedSurvival.health==16);
+ CHECK(drowned.projectiles().empty());
 void testHostileNavigationAroundObstacles(){
  using namespace voxelcraft;
  ChunkManager world(2,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
@@ -1245,11 +1268,18 @@ void testHostileEntityPersistence(){
  CHECK(!ranged.projectiles().empty());
  auto persistedProjectiles=ranged.projectiles();
  persistedProjectiles.push_back({6.0f,2.2f,8.5f,0.0f,0.5f,0.0f,1.5f,ProjectileKind::PoisonPotion});
+ persistedProjectiles.push_back({6.2f,2.3f,8.5f,0.1f,0.5f,0.0f,1.5f,ProjectileKind::SlownessArrow});
+ persistedProjectiles.push_back({6.4f,2.4f,8.5f,0.2f,0.5f,0.0f,1.5f,ProjectileKind::Trident});
+ persistedProjectiles.push_back({6.6f,2.5f,8.5f,0.3f,0.5f,0.0f,1.5f,ProjectileKind::SlownessPotion});
+ persistedProjectiles.push_back({6.8f,2.6f,8.5f,0.4f,0.5f,0.0f,1.5f,ProjectileKind::WeaknessPotion});
  CHECK(ranged.restoreProjectiles(persistedProjectiles));
  for(const auto& mob:ranged.hostiles())CHECK(source.spawnHostile(mob.kind,mob.x,mob.y,mob.z,mob.randomState));
  if(!ranged.projectiles().empty())CHECK(source.restoreProjectiles(ranged.projectiles()));
  HostileMob burningMob;burningMob.kind=HostileKind::Zombie;burningMob.x=12.5f;burningMob.y=1.0f;burningMob.z=12.5f;burningMob.burningTimer=0.55f;
  auto mobsWithBurningState=source.hostiles();mobsWithBurningState.push_back(burningMob);
+ HostileMob drownedMob;drownedMob.kind=HostileKind::Drowned;drownedMob.x=11.5f;drownedMob.y=2.0f;drownedMob.z=12.5f;
+ HostileMob strayMob;strayMob.kind=HostileKind::Stray;strayMob.x=13.5f;strayMob.y=1.0f;strayMob.z=12.5f;
+ mobsWithBurningState.push_back(drownedMob);mobsWithBurningState.push_back(strayMob);
  CHECK(source.restoreHostiles(mobsWithBurningState));
  const auto beforeMobs=source.hostiles();const auto beforeProjectiles=source.projectiles();
  std::string error;CHECK(EntityStore::save(source,path,&error));CHECK(error.empty());
