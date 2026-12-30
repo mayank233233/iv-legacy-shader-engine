@@ -45,6 +45,27 @@ void EntityManager::spawnForChunks(const ChunkManager& world){
   animals_.push_back(animal);
  }
 }
+bool EntityManager::restoreAnimals(const std::vector<AnimalEntity>& animals)noexcept{
+ if(animals.size()>kMaxAnimals)return false;
+ for(const auto& animal:animals){
+  if(!std::isfinite(animal.x)||!std::isfinite(animal.y)||!std::isfinite(animal.z)||
+     !std::isfinite(animal.yaw)||!std::isfinite(animal.thinkTimer)||!std::isfinite(animal.walkTimer)||
+     std::fabs(animal.x)>10000000.0f||std::fabs(animal.y)>10000000.0f||std::fabs(animal.z)>10000000.0f||
+     animal.yaw<0.0f||animal.yaw>=360.0f||animal.health<1||animal.health>10||
+     animal.thinkTimer<0.0f||animal.thinkTimer>60.0f||
+     animal.walkTimer<0.0f||animal.walkTimer>60.0f||animal.randomState==0U||
+     static_cast<std::uint8_t>(animal.kind)>static_cast<std::uint8_t>(AnimalKind::Cow))return false;
+ }
+ try{
+  animals_=animals;
+  for(const auto& animal:animals_){
+   const int x=static_cast<int>(std::floor(animal.x));
+   const int z=static_cast<int>(std::floor(animal.z));
+   considered_.insert({ChunkManager::chunkCoordinate(x),ChunkManager::chunkCoordinate(z)});
+  }
+  return true;
+ }catch(...){return false;}
+}
 bool EntityManager::hasTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach)const noexcept{
  if(!std::isfinite(ox)||!std::isfinite(oy)||!std::isfinite(oz)||!std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(dz)||!std::isfinite(reach)||reach<=0.0f)return false;
  const float length=std::sqrt(dx*dx+dy*dy+dz*dz);if(length<0.0001f)return false;
