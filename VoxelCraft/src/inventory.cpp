@@ -47,6 +47,7 @@ bool Inventory::restoreSlot(std::size_t i,BlockId id,std::uint16_t count)noexcep
  if(i>=kInventorySlots||count>kMaximumStack||(count==0)!=(id==kAir))return false;
  slots_[i]={id,count};return true;
 }
+bool Inventory::swapSlots(std::size_t a,std::size_t b)noexcept{if(a>=kInventorySlots||b>=kInventorySlots)return false;if(a!=b)std::swap(slots_[a],slots_[b]);return true;}
 bool Inventory::restoreSelection(std::size_t i)noexcept{if(i>=kHotbarSlots)return false;selected_=i;return true;}
 void Inventory::clear()noexcept{slots_={};selected_=0;}
 const InventorySlot& Inventory::slot(std::size_t i)const noexcept{static const InventorySlot empty{};return i<slots_.size()?slots_[i]:empty;}
