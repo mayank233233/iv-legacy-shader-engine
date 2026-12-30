@@ -45,4 +45,5 @@ private:
 };
 BlockId blockForItem(ItemId id) noexcept;
 ItemId itemForBlock(BlockId id) noexcept;
+ItemId dropForBlock(BlockId id) noexcept;
 } // namespace voxelcraft
