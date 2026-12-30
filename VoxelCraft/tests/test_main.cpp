@@ -722,6 +722,7 @@ void testStatusEffects(){
  CHECK(SurvivalSystem::modifyAttackDamage(state,7)==0);
  CHECK(SurvivalSystem::modifyAttackDamage(state,0)==0);
  CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Regeneration,2.0f,0));
+ CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Burning,3.0f,0));
  const int healthBefore=state.health;SurvivalSystem::update(state,0.5f,false);
  CHECK(state.health==healthBefore+1);
  state.effects={};state.health=1;CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Poison,2.0f));
@@ -907,6 +908,24 @@ void testPlayerStoreV5Migration(){
  CHECK(inventory.countOf(itemId("minecraft:stone"))==0);
  std::error_code ignored;std::filesystem::remove(path,ignored);
 }
+void testPlayerStoreV6Migration(){
+ using namespace voxelcraft;
+ const auto path=std::filesystem::temp_directory_path()/"voxelcraft-player-store-v6.vxp";
+ std::vector<std::uint8_t> bytes={'V','X','P','L','A','Y','R',0};
+ put32(bytes,6);putFloat(bytes,1.0f);putFloat(bytes,2.0f);putFloat(bytes,3.0f);
+ put16(bytes,17);put16(bytes,11);putFloat(bytes,4.0f);put16(bytes,0);put16(bytes,0);
+ bytes.push_back(static_cast<std::uint8_t>(StatusEffectKind::Poison));bytes.push_back(0);putFloat(bytes,3.0f);putFloat(bytes,0.5f);
+ for(std::size_t i=1;i<4;++i){bytes.push_back(0xffU);bytes.push_back(0);putFloat(bytes,0.0f);putFloat(bytes,0.0f);}
+ for(std::size_t i=0;i<kInventorySlots+5U;++i){bytes.push_back(0);put16(bytes,0);put16(bytes,0);}
+ put32(bytes,testCrc32(bytes.data(),bytes.size()));
+ {std::ofstream out(path,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));}
+ PlayerState player;Inventory inventory;SurvivalState state;std::string error;
+ CHECK(PlayerStore::load(path,player,inventory,state,&error));CHECK(error.empty());
+ CHECK(state.health==17&&state.hunger==11&&state.saturation==4.0f);
+ CHECK(SurvivalSystem::hasEffect(state,StatusEffectKind::Poison));
+ CHECK(!SurvivalSystem::hasEffect(state,StatusEffectKind::Burning));
+ std::error_code ignored;std::filesystem::remove(path,ignored);
+}
 void testPlayerStoreStatusEffectsRoundTrip(){
  using namespace voxelcraft;
  const auto path=std::filesystem::temp_directory_path()/"voxelcraft-player-store-effects.vxp";
@@ -923,13 +942,15 @@ void testPlayerStoreStatusEffectsRoundTrip(){
  CHECK(SurvivalSystem::hasEffect(loadedState,StatusEffectKind::Poison));
  CHECK(SurvivalSystem::hasEffect(loadedState,StatusEffectKind::Slowness));
  CHECK(SurvivalSystem::hasEffect(loadedState,StatusEffectKind::Regeneration));
+ CHECK(SurvivalSystem::hasEffect(loadedState,StatusEffectKind::Burning));
  CHECK(SurvivalSystem::movementMultiplier(loadedState)==0.45f);
- bool poisonTimer=false,regenTimer=false;
+ bool poisonTimer=false,regenTimer=false,burningTimer=false;
  for(const auto& effect:loadedState.effects){
   if(effect.kind==StatusEffectKind::Poison&&effect.active())poisonTimer=std::fabs(effect.tickTimer-0.4f)<0.0001f;
   if(effect.kind==StatusEffectKind::Regeneration&&effect.active())regenTimer=std::fabs(effect.tickTimer-0.4f)<0.0001f;
+  if(effect.kind==StatusEffectKind::Burning&&effect.active())burningTimer=std::fabs(effect.tickTimer-0.4f)<0.0001f;
  }
- CHECK(poisonTimer&&regenTimer);
+ CHECK(poisonTimer&&regenTimer&&burningTimer);
  std::filesystem::remove(path,ignored);
 }
 void testDroppedItemPersistence(){
@@ -1703,7 +1724,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testBurningStatusEffect();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testBlazeAndGhastFireballs();testVexFlyingMeleeAndWallPhasing();testGuardianAndRavagerCombat();testIllagerCombatVariants();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testBurningStatusEffect();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreV6Migration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testBlazeAndGhastFireballs();testVexFlyingMeleeAndWallPhasing();testGuardianAndRavagerCombat();testIllagerCombatVariants();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
