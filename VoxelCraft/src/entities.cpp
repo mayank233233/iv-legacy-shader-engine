@@ -63,7 +63,7 @@ bool EntityManager::findWaterSurface(const ChunkManager& world,int x,int z,float
   const BlockId id=world.getBlock(x,y,z);
   if(id==kAir||id==kWater)continue;
   const auto& definition=BlockRegistry::defaults().get(id);
-  if(!definition.solid||!definition.occludes)continue;
+  if(!definition.solid)continue;
   if(world.getBlock(x,y+1,z)!=kWater||world.getBlock(x,y+2,z)!=kWater)continue;
   feetY=static_cast<float>(y+1);
   return true;
