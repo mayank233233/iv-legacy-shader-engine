@@ -550,6 +550,25 @@ void testEquipmentSlotsAndArmor(){
  CHECK(netherite.restoreEquipmentSlot(EquipmentSlot::Legs,itemId("minecraft:netherite_leggings"),1));
  CHECK(netherite.restoreEquipmentSlot(EquipmentSlot::Feet,itemId("minecraft:netherite_boots"),1));
  CHECK(netherite.armorPoints()==20&&netherite.armorToughness()==12.0f);
+ Inventory leather;
+ CHECK(leather.restoreEquipmentSlot(EquipmentSlot::Head,itemId("minecraft:leather_helmet"),1));
+ CHECK(leather.restoreEquipmentSlot(EquipmentSlot::Chest,itemId("minecraft:leather_chestplate"),1));
+ CHECK(leather.restoreEquipmentSlot(EquipmentSlot::Legs,itemId("minecraft:leather_leggings"),1));
+ CHECK(leather.restoreEquipmentSlot(EquipmentSlot::Feet,itemId("minecraft:leather_boots"),1));
+ CHECK(leather.armorPoints()==7);
+ Inventory gold;
+ CHECK(gold.restoreEquipmentSlot(EquipmentSlot::Head,itemId("minecraft:golden_helmet"),1));
+ CHECK(gold.restoreEquipmentSlot(EquipmentSlot::Chest,itemId("minecraft:golden_chestplate"),1));
+ CHECK(gold.restoreEquipmentSlot(EquipmentSlot::Legs,itemId("minecraft:golden_leggings"),1));
+ CHECK(gold.restoreEquipmentSlot(EquipmentSlot::Feet,itemId("minecraft:golden_boots"),1));
+ CHECK(gold.armorPoints()==11);
+ Inventory chainmail;
+ CHECK(chainmail.restoreEquipmentSlot(EquipmentSlot::Head,itemId("minecraft:chainmail_helmet"),1));
+ CHECK(chainmail.restoreEquipmentSlot(EquipmentSlot::Chest,itemId("minecraft:chainmail_chestplate"),1));
+ CHECK(chainmail.restoreEquipmentSlot(EquipmentSlot::Legs,itemId("minecraft:chainmail_leggings"),1));
+ CHECK(chainmail.restoreEquipmentSlot(EquipmentSlot::Feet,itemId("minecraft:chainmail_boots"),1));
+ CHECK(chainmail.armorPoints()==12);
+ CHECK(items.equipmentSlotFor(itemId("minecraft:turtle_helmet"))==EquipmentSlot::Head);
 }
 void testWorldGenerationFeaturesAndDeterminism(){
  using namespace voxelcraft;
