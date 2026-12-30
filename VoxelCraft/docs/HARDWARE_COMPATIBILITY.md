@@ -13,7 +13,7 @@
 - CI configures Visual Studio with -A Win32.
 - C++17 only; no AVX/AVX2 or explicit SSE4 intrinsics.
 - Renderer links system opengl32, gdi32, user32 and psapi.
-- Renderer uses legacy OpenGL entry points and checks the driver-reported version is at least 1.1. It records GL_VERSION, GL_VENDOR and GL_RENDERER and reports the detected version and 1.4 capability in the window title. The renderer still issues only OpenGL 1.1 calls; no 1.4-only fast path is active.
+- Renderer checks the driver-reported version is at least 1.1 and records GL_VERSION, GL_VENDOR and GL_RENDERER. When OpenGL 1.4 and `glMultiDrawArrays` are available, visible chunk ranges are submitted through one multi-draw call; otherwise the renderer uses the 1.1 `glDrawArrays` fallback. Both paths use client-side vertex arrays. The window title identifies the detected driver and active path.
 - No GLSL, VBO, VAO, FBO, compute or Vulkan dependency.
 - Chunk residency is bounded by a configured maximum.
 
