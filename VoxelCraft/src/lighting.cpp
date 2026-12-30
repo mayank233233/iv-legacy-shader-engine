@@ -75,6 +75,8 @@ std::size_t LightingEngine::step(ChunkManager& world,std::size_t budget){
             const std::size_t total=static_cast<std::size_t>(c->sectionCount())*kSectionVolume;
             if(voxelCursor_>=total){++chunkCursor_;voxelCursor_=0;continue;}
             const std::size_t s=voxelCursor_/kSectionVolume,i=voxelCursor_%kSectionVolume;
+            // Empty sections cannot contain emissive blocks; skip 4096 air cells.
+            if(c->section(s)->nonAirBlockCount()==0){voxelCursor_=(s+1)*kSectionVolume;continue;}
             const int x=static_cast<int>(i%16U),z=static_cast<int>((i/16U)%16U),y=static_cast<int>(s)*16+static_cast<int>(i/256U);
             const auto emission=BlockRegistry::defaults().get(c->getLocal(x,y,z)).lightEmission;
             if(emission){std::int32_t wx=0,wz=0;if(getWorldPosition(c->position(),x,z,wx,wz)&&emission>world.getBlockLight(wx,y,wz)){
@@ -87,6 +89,8 @@ std::size_t LightingEngine::step(ChunkManager& world,std::size_t budget){
             const std::size_t total=static_cast<std::size_t>(c->sectionCount())*kSectionVolume;
             if(voxelCursor_>=total){++chunkCursor_;voxelCursor_=0;continue;}
             const std::size_t s=voxelCursor_/kSectionVolume,i=voxelCursor_%kSectionVolume;
+            // Fully dark sections have no sky-frontier propagation candidates.
+            if(c->section(s)->skyLights().nonZeroCount()==0){voxelCursor_=(s+1)*kSectionVolume;continue;}
             const int x=static_cast<int>(i%16U),z=static_cast<int>((i/16U)%16U),y=static_cast<int>(s)*16+static_cast<int>(i/256U);
             const auto level=c->section(s)->skyLight(x,y&15,z);
             if(level>1){
