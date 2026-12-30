@@ -283,6 +283,15 @@ void testChunkMesherNeighbourAndSectionBoundaries(){
     for(const auto& vertex:left.vertices) CHECK(vertex.x>=0.0f&&vertex.x<=16.0f);
     for(const auto& vertex:right.vertices) CHECK(vertex.x>=0.0f&&vertex.x<=16.0f);
 
+    ChunkManager zAdjacent(4,2);
+    CHECK(zAdjacent.createChunk({0,0})!=nullptr);
+    CHECK(zAdjacent.createChunk({0,1})!=nullptr);
+    for(int z=0;z<32;++z) CHECK(zAdjacent.setBlock(0,0,z,kStone));
+    const Mesh north=ChunkMesher::build(zAdjacent,{0,0});
+    const Mesh south=ChunkMesher::build(zAdjacent,{0,1});
+    CHECK(north.quadCount==5);
+    CHECK(south.quadCount==5);
+
     ChunkManager vertical(2,2);
     CHECK(vertical.createChunk({0,0})!=nullptr);
     CHECK(vertical.setBlock(0,15,0,kStone));
