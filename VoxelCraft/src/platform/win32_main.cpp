@@ -174,7 +174,7 @@ void deleteChunkBuffer(ChunkPos position) {
 
 void uploadChunkBuffer(ChunkPos position, const Mesh& mesh) {
     deleteChunkBuffer(position);
-    if (!gVboReady || gMultiDrawReady || mesh.vertices.empty()) return;
+    if (!gVboReady || (gMultiDrawReady && gMultiDrawEnabled) || mesh.vertices.empty()) return;
     GLuint buffer = 0;
     pglGenBuffers(1, &buffer);
     if (!buffer) return;
@@ -323,7 +323,7 @@ void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
 }
 
 void rebuildCombinedMeshIfNeeded() {
-    if (!gMultiDrawReady || !gCombinedDirty) return;
+    if (!gMultiDrawReady || !gMultiDrawEnabled || !gCombinedDirty) return;
     if (!gPendingMeshBuilds.empty()) {
         gCombinedQuietFrames = 0;
         return;
@@ -917,6 +917,16 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             }
             if(wParam==VK_F9&&gMultiDrawReady) {
                 gMultiDrawEnabled=!gMultiDrawEnabled;
+                if (gMultiDrawEnabled) {
+                    for (const auto& entry : gMeshBuffers) {
+                        if (entry.second && gVboReady) pglDeleteBuffers(1, &entry.second);
+                    }
+                    gMeshBuffers.clear();
+                    if (gCombinedBuffer && gVboReady) pglDeleteBuffers(1, &gCombinedBuffer);
+                    gCombinedBuffer=0;
+                } else if (gVboReady && gVboEnabled) {
+                    for (const auto& entry : gMeshes) uploadChunkBuffer(entry.first, entry.second);
+                }
                 gCombinedDirty=true;
                 gCombinedQuietFrames=0;
             }
