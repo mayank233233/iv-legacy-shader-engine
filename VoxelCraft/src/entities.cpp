@@ -580,7 +580,7 @@ bool EntityManager::hasHostileTarget(float ox,float oy,float oz,float dx,float d
   const float along=tx*dx+ty*dy+tz*dz;
   if(along<0.0f||along>reach)continue;
   const float px=tx-along*dx,py=ty-along*dy,pz=tz-along*dz;
-  const float targetRadius=(mob.kind==HostileKind::Enderman||mob.kind==HostileKind::Phantom)?0.75f:(mob.kind==HostileKind::Vex?0.65f:(mob.kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(mob.size):0.55f);
+  const float targetRadius=(mob.kind==HostileKind::Enderman||mob.kind==HostileKind::Phantom)?0.75f:(mob.kind==HostileKind::Vex?0.65f:(mob.kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(mob.size):0.55f));
   if(px*px+py*py+pz*pz<=targetRadius*targetRadius)return true;
  }
  return false;
@@ -635,7 +635,7 @@ bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,floa
   const float along=tx*dx+ty*dy+tz*dz;
   if(along<0.0f||along>reach||along>=nearest)continue;
   const float px=tx-along*dx,py=ty-along*dy,pz=tz-along*dz;
-  const float targetRadius=(it->kind==HostileKind::Enderman||it->kind==HostileKind::Phantom)?0.75f:(it->kind==HostileKind::Vex?0.65f:(it->kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(it->size):0.55f);
+  const float targetRadius=(it->kind==HostileKind::Enderman||it->kind==HostileKind::Phantom)?0.75f:(it->kind==HostileKind::Vex?0.65f:(it->kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(it->size):0.55f));
   if(px*px+py*py+pz*pz<=targetRadius*targetRadius){nearest=along;target=it;}
  }
  if(target==hostiles_.end())return false;
