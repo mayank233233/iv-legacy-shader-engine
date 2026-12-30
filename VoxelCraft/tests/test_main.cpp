@@ -283,6 +283,34 @@ void testChunkMesherNeighbourAndSectionBoundaries(){
     for(const auto& vertex:acrossSections.vertices) if(vertex.y>=16.0f) upperVertex=true;
     CHECK(upperVertex);
 }
+void testChunkMeshBatcherWorldCoordinates(){
+    using namespace voxelcraft;
+    Mesh negative;
+    MeshVertex a{};a.x=1.0f;a.y=2.0f;a.z=3.0f;a.r=17;a.g=23;a.b=31;a.a=255;a.u=0.25f;a.v=0.75f;
+    MeshVertex b=a;b.x=3.0f;b.z=4.0f;
+    negative.vertices={a,b};negative.quadCount=0;
+    Mesh positive;
+    MeshVertex c{};c.x=1.5f;c.y=5.0f;c.z=2.5f;c.r=91;c.u=0.5f;c.v=0.125f;
+    positive.vertices={c};
+    Mesh empty;
+    std::map<ChunkPos,Mesh> chunks;
+    chunks.emplace(ChunkPos{-1,3},negative);
+    chunks.emplace(ChunkPos{2,-1},positive);
+    chunks.emplace(ChunkPos{0,0},empty);
+
+    const CombinedChunkMesh combined=ChunkMeshBatcher::build(chunks);
+    CHECK(combined.vertices.size()==3);
+    CHECK(combined.ranges.size()==2);
+    const auto left=combined.ranges.find({-1,3});
+    const auto right=combined.ranges.find({2,-1});
+    CHECK(left!=combined.ranges.end()&&left->second.firstVertex==0&&left->second.vertexCount==2);
+    CHECK(right!=combined.ranges.end()&&right->second.firstVertex==2&&right->second.vertexCount==1);
+    CHECK(combined.vertices[0].x==-15.0f&&combined.vertices[0].z==51.0f);
+    CHECK(combined.vertices[1].x==-13.0f&&combined.vertices[1].z==52.0f);
+    CHECK(combined.vertices[2].x==33.5f&&combined.vertices[2].z==-13.5f);
+    CHECK(combined.vertices[0].r==17&&combined.vertices[0].u==0.25f&&combined.vertices[0].v==0.75f);
+    CHECK(combined.vertices[2].r==91&&combined.vertices[2].u==0.5f&&combined.vertices[2].v==0.125f);
+}
 void testChunkUnloadPreservesPlayerEdits(){
     using namespace voxelcraft;
     ChunkManager world(4,2);
@@ -600,7 +628,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedyMesherAppendMatchesBuild();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkMeshBatcherWorldCoordinates();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
