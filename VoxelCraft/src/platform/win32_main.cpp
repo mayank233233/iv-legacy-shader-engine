@@ -32,6 +32,7 @@
 #include <array>
 #include <deque>
 #include <iomanip>
+#include <fstream>
 #include <map>
 #include <set>
 
@@ -220,17 +221,9 @@ bool createContext(HWND window) {
     return gContext&&wglMakeCurrent(gDevice,gContext);
 }
 bool supportsOpenGL11() {
-    const char* version=reinterpret_cast<const char*>(glGetString(GL_VERSION));
-    if(!version) return false;
-    char* endMajor=nullptr;
-    const long major=std::strtol(version,&endMajor,10);
-    if(endMajor==version||*endMajor!='.') return false;
-    char* endMinor=nullptr;
-    const long minor=std::strtol(endMajor+1,&endMinor,10);
-    if(endMinor==endMajor+1||major<0||minor<0) return false;
-    // Every OpenGL call used by this renderer is part of the OpenGL 1.1
-    // fixed-function API. Newer versions are welcome, but not required.
-    return major>1||(major==1&&minor>=1);
+    // OpenGL 1.1 remains the compatibility floor; newer driver capabilities
+    // are captured separately and will be selected by optional render paths.
+    return gOpenGL.major > 1 || (gOpenGL.major == 1 && gOpenGL.minor >= 1);
 }
 void interactWithBlock(bool place) {
     if(!place)return;
@@ -303,6 +296,8 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
      <<" | DrawChunks "<<gVisibleChunkCount<<" | Culled "<<gFrustumCulledChunkCount
+     <<" | GL "<<gOpenGL.version.substr(0, std::min<std::size_t>(gOpenGL.version.size(), 12))
+     <<" | VBO "<<(gOpenGL.vertexBufferObjects?"yes":"no")
      <<" | DrawCalls "<<gChunkDrawCalls<<" | Verts "<<gSubmittedVertices
      <<" | MeshQ "<<gPendingMeshBuilds.size()
      <<" | ms F:"<<std::fixed<<std::setprecision(1)<<gFrameMs
@@ -596,11 +591,13 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
     if(!gWindow||!createContext(gWindow)){
         MessageBoxA(gWindow,"Could not create a Win32/WGL OpenGL context.","VoxelCraft",MB_ICONERROR);return 2;
     }
+    captureOpenGLCapabilities();
     if(!supportsOpenGL11()){
         MessageBoxA(gWindow,"VoxelCraft requires an OpenGL 1.1 compatible driver.","Unsupported OpenGL",MB_ICONERROR);
         wglMakeCurrent(nullptr,nullptr);wglDeleteContext(gContext);ReleaseDC(gWindow,gDevice);return 3;
     }
     setWorkingDirectoryToExecutable();
+    writeOpenGLCapabilitiesLog();
     loadTextureAtlas();initializeWorld();ShowWindow(gWindow,showCommand);UpdateWindow(gWindow);
     LARGE_INTEGER frequency{},last{},now{};QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&last);
     double frames=0.0;MSG message{};bool running=true;
