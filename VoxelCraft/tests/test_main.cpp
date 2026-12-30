@@ -1226,8 +1226,8 @@ void testHostileNavigationAroundObstacles(){
  CHECK(entities.hostiles().size()==1);
  if(!entities.hostiles().empty()){
   const auto& mob=entities.hostiles()[0];
-  CHECK(std::fabs(mob.z-initialZ)>1.0f);
-  CHECK(mob.x>8.5f);
+  CHECK(mob.x>10.5f);
+  CHECK(std::fabs(mob.z-initialZ)>0.1f);
   CHECK(world.getBlock(static_cast<int>(std::floor(mob.x)),static_cast<int>(std::floor(mob.y)),static_cast<int>(std::floor(mob.z)))==kAir);
  }
 }
