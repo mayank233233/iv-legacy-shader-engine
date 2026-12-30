@@ -168,7 +168,7 @@ bool EntityManager::restoreHostiles(const std::vector<HostileMob>& hostiles)noex
      !std::isfinite(mob.yaw)||!std::isfinite(mob.attackCooldown)||!std::isfinite(mob.fuseTimer)||!std::isfinite(mob.burningTimer)||
      !std::isfinite(mob.knockbackX)||!std::isfinite(mob.knockbackZ)||
      std::fabs(mob.x)>10000000.0f||std::fabs(mob.y)>10000000.0f||std::fabs(mob.z)>10000000.0f||
-     mob.yaw<0.0f||mob.yaw>=360.0f||mob.health<1||mob.health>26||
+     mob.yaw<0.0f||mob.yaw>=360.0f||mob.health<1||mob.health>40||
      mob.attackCooldown<0.0f||mob.attackCooldown>30.0f||mob.fuseTimer<0.0f||mob.fuseTimer>2.0f||mob.burningTimer<0.0f||mob.burningTimer>=1.0f||
      std::fabs(mob.knockbackX)>8.0f||std::fabs(mob.knockbackZ)>8.0f||mob.randomState==0U||
      static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Enderman)||
@@ -476,7 +476,7 @@ bool EntityManager::hasHostileTarget(float ox,float oy,float oz,float dx,float d
   const float along=tx*dx+ty*dy+tz*dz;
   if(along<0.0f||along>reach)continue;
   const float px=tx-along*dx,py=ty-along*dy,pz=tz-along*dz;
-  const float targetRadius=mob.kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(mob.size):0.55f;
+  const float targetRadius=mob.kind==HostileKind::Enderman?0.75f:(mob.kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(mob.size):0.55f);
   if(px*px+py*py+pz*pz<=targetRadius*targetRadius)return true;
  }
  return false;
@@ -497,6 +497,8 @@ void EntityManager::dropHostileLoot(HostileMob& mob)noexcept{
   if((nextRandom(mob.randomState)&1U)!=0U)spawnDrop(items.find("minecraft:glass_bottle"),1,mob.x,mob.y+0.25f,mob.z);
  }else if(mob.kind==HostileKind::Slime){
   spawnDrop(items.find("minecraft:slime_ball"),static_cast<std::uint16_t>(std::min<unsigned>(4U,mob.size)),mob.x,mob.y+0.2f,mob.z);
+ }else if(mob.kind==HostileKind::Enderman){
+  spawnDrop(items.find("minecraft:ender_pearl"),1,mob.x,mob.y+0.2f,mob.z);
  }else{
   spawnDrop(items.find("minecraft:string"),count,mob.x,mob.y+0.2f,mob.z);
   if((nextRandom(mob.randomState)&3U)==0U)spawnDrop(items.find("minecraft:spider_eye"),1,mob.x,mob.y+0.25f,mob.z);
@@ -513,15 +515,20 @@ bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,floa
   const float along=tx*dx+ty*dy+tz*dz;
   if(along<0.0f||along>reach||along>=nearest)continue;
   const float px=tx-along*dx,py=ty-along*dy,pz=tz-along*dz;
-  const float targetRadius=it->kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(it->size):0.55f;
+  const float targetRadius=it->kind==HostileKind::Enderman?0.75f:(it->kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(it->size):0.55f);
   if(px*px+py*py+pz*pz<=targetRadius*targetRadius){nearest=along;target=it;}
  }
  if(target==hostiles_.end())return false;
- const float awayX=target->x-ox,awayZ=target->z-oz;
- const float horizontal=std::sqrt(awayX*awayX+awayZ*awayZ);
- if(horizontal>0.001f){
-  target->knockbackX=std::max(-8.0f,std::min(8.0f,target->knockbackX+awayX/horizontal*knockback));
-  target->knockbackZ=std::max(-8.0f,std::min(8.0f,target->knockbackZ+awayZ/horizontal*knockback));
+ if(target->kind==HostileKind::Enderman){
+  target->primed=true;
+  target->knockbackX=0.0f;target->knockbackZ=0.0f;
+ }else{
+  const float awayX=target->x-ox,awayZ=target->z-oz;
+  const float horizontal=std::sqrt(awayX*awayX+awayZ*awayZ);
+  if(horizontal>0.001f){
+   target->knockbackX=std::max(-8.0f,std::min(8.0f,target->knockbackX+awayX/horizontal*knockback));
+   target->knockbackZ=std::max(-8.0f,std::min(8.0f,target->knockbackZ+awayZ/horizontal*knockback));
+  }
  }
  target->health=std::max(0,target->health-damage);
  if(target->health==0){
