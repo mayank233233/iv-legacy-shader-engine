@@ -893,6 +893,16 @@ void testPassiveAnimalSpawningAndWander(){
   const std::size_t before=entities.size();const int healthBefore=totalHealth();
   CHECK(entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,3));
   CHECK(totalHealth()==healthBefore-3);
+  bool receivedKnockback=false;
+  for(const auto& animal:entities.animals())
+   receivedKnockback=receivedKnockback||std::fabs(animal.knockbackX)+std::fabs(animal.knockbackZ)>0.1f;
+  CHECK(receivedKnockback);
+  const auto knockedBefore=entities.animals();
+  for(int i=0;i<3;++i)entities.update(world,0.05f);
+  bool movedByKnockback=false;
+  for(const auto& animal:entities.animals())for(const auto& old:knockedBefore)
+   if(animal.kind==old.kind&&std::fabs(animal.x-old.x)+std::fabs(animal.z-old.z)>0.01f)movedByKnockback=true;
+  CHECK(movedByKnockback);
   CHECK(entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,7));
   CHECK(entities.size()==before-1);
   CHECK(totalHealth()==healthBefore-10);
@@ -954,7 +964,15 @@ void testAnimalEntityPersistence(){
  }
  EntityManager source;source.update(world,0.016f);
  CHECK(source.size()>0&&source.size()<=24);
+ const std::vector<AnimalEntity> spawned=source.animals();
+ CHECK(!spawned.empty());
+ AnimalEntity persisted=spawned.empty()?AnimalEntity{}:spawned.front();
+ source.clear();
+ CHECK(source.restoreAnimals({persisted}));
+ CHECK(source.attackTarget(persisted.x-2.0f,persisted.y+0.55f,persisted.z,1.0f,0.0f,0.0f,3.0f,1));
  const std::vector<AnimalEntity> before=source.animals();
+ CHECK(before.size()==1);
+ if(!before.empty())CHECK(before[0].knockbackX>0.0f||before[0].knockbackZ!=0.0f);
  std::string error;
  CHECK(EntityStore::save(source,path,&error));CHECK(error.empty());
  EntityManager restored;
@@ -965,6 +983,7 @@ void testAnimalEntityPersistence(){
    const auto& a=before[i];const auto& b=restored.animals()[i];
    CHECK(a.x==b.x&&a.y==b.y&&a.z==b.z&&a.yaw==b.yaw);
    CHECK(a.health==b.health&&a.thinkTimer==b.thinkTimer&&a.walkTimer==b.walkTimer);
+   CHECK(a.knockbackX==b.knockbackX&&a.knockbackZ==b.knockbackZ);
    CHECK(a.randomState==b.randomState&&a.kind==b.kind);
   }
  }
