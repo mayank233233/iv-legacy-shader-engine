@@ -238,6 +238,16 @@ void updateMining(float dt) {
         rebuildDirtyMeshes();
     }
 }
+bool dropSelectedItem(bool wholeStack){
+    const InventorySlot selected=gInventory.selected();
+    if(selected.empty())return false;
+    const std::uint16_t count=wholeStack?selected.count:1;
+    const float yaw=gYaw*kPi/180.0f;
+    const float x=gPlayer.x-std::sin(yaw)*0.75f;
+    const float z=gPlayer.z-std::cos(yaw)*0.75f;
+    if(!gEntities.spawnDrop(selected.item,count,x,gPlayer.y+1.0f,z,2.5f))return false;
+    return gInventory.consumeSelected(count);
+}
 void equipSelectedItem(){
     const auto& selected=gInventory.selected();
     if(selected.empty())return;
@@ -522,6 +532,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             if(wParam=='F')SurvivalSystem::eatSelectedFood(gSurvival,gInventory);
             if(wParam=='Z')equipSelectedItem();
             if(wParam=='X')unequipAllEquipment();
+            if(wParam=='Q'&&!gInventoryOpen)dropSelectedItem((GetKeyState(VK_SHIFT)&0x8000)!=0);
             if(wParam=='G')gSurvival.creative=!gSurvival.creative;
             if(wParam=='R'&&!gSurvival.alive())SurvivalSystem::respawn(gSurvival);
         }
