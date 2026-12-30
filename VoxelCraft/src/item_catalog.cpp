@@ -33,6 +33,16 @@ ToolType ItemRegistry::toolFor(ItemId id) const noexcept {
     if (name == "minecraft:shears" || ends("_shears")) return ToolType::Shears;
     return ToolType::None;
 }
+EquipmentSlot ItemRegistry::equipmentSlotFor(ItemId id) const noexcept {
+ const auto& item=get(id);const std::string_view name(item.identifier?item.identifier:"");
+ const auto ends=[&name](std::string_view suffix){return name.size()>=suffix.size()&&name.substr(name.size()-suffix.size())==suffix;};
+ if(name=="minecraft:shield")return EquipmentSlot::Offhand;
+ if(ends("_helmet")||ends("_head")||ends("_skull")||name=="minecraft:carved_pumpkin")return EquipmentSlot::Head;
+ if(ends("_chestplate")||name=="minecraft:elytra")return EquipmentSlot::Chest;
+ if(ends("_leggings"))return EquipmentSlot::Legs;
+ if(ends("_boots"))return EquipmentSlot::Feet;
+ return EquipmentSlot::Invalid;
+}
 float ItemRegistry::miningSpeed(ItemId id) const noexcept {
  const auto& item=get(id);const std::string_view name(item.identifier?item.identifier:"");
  const auto ends=[&name](std::string_view suffix){return name.size()>=suffix.size()&&name.substr(name.size()-suffix.size())==suffix;};
