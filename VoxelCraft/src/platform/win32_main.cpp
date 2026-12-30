@@ -80,6 +80,7 @@ bool gPackTexturesLoaded = false;
 std::size_t gVisibleChunkCount = 0;
 std::size_t gFrustumCulledChunkCount = 0;
 std::size_t gChunkDrawCalls = 0;
+std::size_t gChunkVboDraws = 0;
 std::size_t gSubmittedVertices = 0;
 double gFrameMs = 0.0;
 double gUpdateMs = 0.0;
@@ -812,6 +813,7 @@ void renderFrame(int width,int height) {
     gVisibleChunkCount = 0;
     gFrustumCulledChunkCount = 0;
     gChunkDrawCalls = 0;
+    gChunkVboDraws = 0;
     gSubmittedVertices = 0;
 
     // Vertex-array and texture state is invariant across chunk submissions.
@@ -919,6 +921,7 @@ void renderFrame(int width,int height) {
         }
         glDrawArrays(GL_QUADS, 0, static_cast<GLsizei>(mesh.vertices.size()));
         ++gChunkDrawCalls;
+        if (useVbo) ++gChunkVboDraws;
         gSubmittedVertices += mesh.vertices.size();
         if (useVbo) pglBindBuffer(GL_ARRAY_BUFFER, 0);
         glPopMatrix();
@@ -970,7 +973,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
                             << "vbo_ready,vbo_enabled,multidraw_ready,multidraw_enabled,"
                             << "resident_chunks,visible_chunks,culled_chunks,draw_calls,vertices,mesh_queue,"
                             << "combined_mesh_ready,combined_vbo_buffer,chunk_vbo_buffers,"
-                            << "width,height,player_x,player_y,player_z,yaw,pitch,render_distance,renderer_path\n"
+                            << "chunk_vbo_draws,width,height,player_x,player_y,player_z,yaw,pitch,render_distance,renderer_path\n"
                             << std::setprecision(9);
                         gRendererBenchmarkFrame = 0;
                         gRendererBenchmarkRecording = true;
@@ -1123,7 +1126,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
                 << gSubmittedVertices << ',' << gPendingMeshBuilds.size() << ','
                 << ((!gCombinedDirty && !gCombinedRanges.empty()) ? 1 : 0) << ','
                 << (gCombinedBuffer != 0 ? 1 : 0) << ',' << gMeshBuffers.size() << ','
-                << width << ',' << height << ','
+                << gChunkVboDraws << ',' << width << ',' << height << ','
                 << gPlayer.x << ',' << gPlayer.y << ',' << gPlayer.z << ','
                 << gYaw << ',' << gPitch << ',' << gStreamer.renderDistance() << ','
                 << ((gMultiDrawReady && gMultiDrawEnabled && !gCombinedDirty &&
