@@ -84,14 +84,6 @@ jobs:
             $index++
           }
           if ($proc.HasExited) { throw "VoxelCraft exited before screenshot capture." }
-          $captureFiles = @("captures/window-0.png", "captures/inventory-open.png")
-          foreach ($captureFile in $captureFiles) {
-            if (-not (Test-Path $captureFile) -or (Get-Item $captureFile).Length -le 0) {
-              throw "Expected non-empty GUI capture was not produced: $captureFile"
-            }
-          }
-          "WindowCaptureBytes=$((Get-Item 'captures/window-0.png').Length)" | Add-Content captures/run-status.txt
-          "InventoryCaptureBytes=$((Get-Item 'captures/inventory-open.png').Length)" | Add-Content captures/run-status.txt
           $capabilityLog = "build-voxelcraft/Release/renderer_capabilities.txt"
           if (Test-Path $capabilityLog) {
             Copy-Item $capabilityLog "captures/renderer_capabilities.txt"
@@ -116,6 +108,14 @@ jobs:
           "InventoryToggleKey=E PrintWindow=$inventoryCaptured" | Add-Content captures/run-status.txt
           $inventoryGraphics.Dispose()
           $inventoryBitmap.Dispose()
+          $captureFiles = @("captures/window-0.png", "captures/inventory-open.png")
+          foreach ($captureFile in $captureFiles) {
+            if (-not (Test-Path $captureFile) -or (Get-Item $captureFile).Length -le 0) {
+              throw "Expected non-empty GUI capture was not produced: $captureFile"
+            }
+          }
+          "WindowCaptureBytes=$((Get-Item 'captures/window-0.png').Length)" | Add-Content captures/run-status.txt
+          "InventoryCaptureBytes=$((Get-Item 'captures/inventory-open.png').Length)" | Add-Content captures/run-status.txt
 
       - name: Upload real Windows screenshot and run status
         if: always()
