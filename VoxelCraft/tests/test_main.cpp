@@ -1435,6 +1435,24 @@ void testSlimeSplittingAndSmallLoot(){
  for(const auto& drop:small.drops())if(drop.item==itemId("minecraft:slime_ball"))slimeBall=true;
  CHECK(slimeBall);
 }
+void testSpiderWallClimbing(){
+ using namespace voxelcraft;
+ ChunkManager world(4,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
+ if(floor)for(int z=0;z<16;++z)for(int x=0;x<16;++x)floor->setLocal(x,0,z,kStone);
+ for(int y=1;y<=6;++y)CHECK(world.setBlock(10,y,8,kStone));
+ for(int z=0;z<64;++z)for(int x=0;x<64;++x)world.setSkyLight(x,2,z,15);
+ PlayerState player;player.x=13.0f;player.y=1.0f;player.z=8.5f;
+ SurvivalState survival;Inventory inventory;EntityManager spider;
+ CHECK(spider.spawnHostile(HostileKind::Spider,8.5f,1.0f,8.5f,0x5A1D3U));
+ for(int i=0;i<35;++i)spider.updateHostiles(world,0.1f,player,survival,inventory);
+ CHECK(spider.hostiles().size()==1);
+ if(!spider.hostiles().empty()){
+  CHECK(spider.hostiles()[0].y>2.0f);
+  CHECK(spider.hostiles()[0].x>9.0f);
+  CHECK(spider.hostiles()[0].y<8.0f);
+ }
+ CHECK(world.getBlock(10,3,8)==kStone);
+}
 void testHostileNavigationAroundObstacles(){
  using namespace voxelcraft;
  ChunkManager world(2,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
