@@ -416,6 +416,21 @@ void drawEntityBox(float x,float y,float z,float sx,float sy,float sz){
     glVertex3f(x0,y0,z1);glVertex3f(x0,y1,z1);glVertex3f(x1,y1,z1);glVertex3f(x1,y0,z1);
     glEnd();
 }
+void renderItemDrops(){
+    glDisable(GL_TEXTURE_2D);
+    for(const auto& drop:gEntities.drops()){
+        glPushMatrix();
+        glTranslatef(drop.x,drop.y+0.08f,drop.z);
+        glRotatef(drop.rotation,0.0f,1.0f,0.0f);
+        const char* id=ItemRegistry::defaults().get(drop.item).identifier;
+        if(std::strstr(id,"_beef")||std::strstr(id,"_porkchop")||std::strstr(id,"_mutton")||
+           std::strstr(id,"_chicken")||std::strstr(id,"_rabbit")||std::strstr(id,"_cod")||std::strstr(id,"_salmon"))
+            glColor3ub(176,92,66);
+        else glColor3ub(218,190,92);
+        drawEntityBox(0.0f,0.0f,0.0f,0.22f,0.16f,0.22f);
+        glPopMatrix();
+    }
+}
 void renderAnimals(){
     glDisable(GL_TEXTURE_2D);
     for(const auto& animal:gEntities.animals()){
@@ -484,6 +499,7 @@ void renderFrame(int width,int height) {
         glPopMatrix();
     }
     renderAnimals();
+    renderItemDrops();
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(-1,1,-1,1,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
     glDisable(GL_DEPTH_TEST);glColor3f(1.0f,1.0f,1.0f);glBegin(GL_LINES);
