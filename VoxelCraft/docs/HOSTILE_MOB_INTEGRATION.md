@@ -6,7 +6,7 @@ Gameplay implementation lives in `voxelcraft/item-behaviors`. Rendering and Win3
 
 The gameplay core now exposes:
 
-- `EntityManager::updateHostiles(world, dt, player, survival, inventory)` — hostile AI, natural dark-area spawning, melee/contact damage, player knockback, creeper fuse/blast with resistance-aware block damage, skeleton arrows, witch poison potions, cave-spider poison and sunlight burning.
+- `EntityManager::updateHostiles(world, dt, player, survival, inventory)` — hostile AI, dark-surface and underwater spawning, local obstacle steering, melee/contact damage, player knockback, creeper fuse/blast with resistance-aware block damage, skeleton/stray arrows, drowned tridents, witch status potions, cave-spider poison, husk hunger drain and sunlight burning.
 - `EntityManager::hasHostileTarget(...)` / `attackHostileTarget(...)` — player ray targeting, damage, knockback and item drops.
 - `EntityManager::hostiles()` — renderable hostile mob snapshots.
 - `EntityManager::projectiles()` — renderable projectile snapshots.
@@ -26,7 +26,7 @@ In the existing attack-target path, obtain `const ItemCombatProfile profile = It
 
 ## Required rendering integration
 
-Draw entries from `gEntities.hostiles()` and `gEntities.projectiles()` in world space. Hostile kinds are `Zombie`, `Skeleton`, `Creeper`, `Spider`, `CaveSpider`, and `Witch`; projectile kinds are `Arrow` and `PoisonPotion`. Cave-spider melee and witch potion impacts apply Poison. The player HUD should display active `Poison`, `Slowness`, `Weakness`, and `Regeneration` effects using `gSurvival.effects`. Zombies and skeletons enter the burning state while exposed to strong sky light; the renderer should show a simple burning visual whenever `burningTimer` is positive. Witch poison potions need a distinct projectile visual. Creeper explosions modify the world through `ChunkManager::setBlock`, so the renderer update loop must consume/rebuild dirty chunk meshes after `updateHostiles` runs. Rendering must stay within the renderer owner's OpenGL 1.1 compatibility path and must not assume shaders, VBOs, or newer extensions.
+Draw entries from `gEntities.hostiles()` and `gEntities.projectiles()` in world space. Hostile kinds are `Zombie`, `Skeleton`, `Creeper`, `Spider`, `CaveSpider`, `Witch`, `Drowned`, `Husk`, and `Stray`; projectile kinds include `Arrow`, `SlownessArrow`, `Trident`, `PoisonPotion`, `SlownessPotion`, and `WeaknessPotion`. Cave-spider melee and witch potion impacts apply effects; husk melee drains hunger; stray arrows apply Slowness. The player HUD should display active `Poison`, `Slowness`, `Weakness`, and `Regeneration` effects using `gSurvival.effects`. Zombies and skeletons enter the burning state while exposed to strong sky light; the renderer should show a simple burning visual whenever `burningTimer` is positive. Witch poison potions need a distinct projectile visual. Creeper explosions modify the world through `ChunkManager::setBlock`, so the renderer update loop must consume/rebuild dirty chunk meshes after `updateHostiles` runs. Rendering must stay within the renderer owner's OpenGL 1.1 compatibility path and must not assume shaders, VBOs, or newer extensions.
 
 ## Ownership
 
