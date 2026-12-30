@@ -106,6 +106,7 @@ PFNGLBINDBUFFERPROC pglBindBuffer = nullptr;
 PFNGLBUFFERDATAPROC pglBufferData = nullptr;
 PFNGLDELETEBUFFERSPROC pglDeleteBuffers = nullptr;
 bool gVboReady = false;
+bool gVboEnabled = true;
 
 PROC loadGLProc(const char* coreName, const char* arbName) {
     PROC proc = wglGetProcAddress(coreName);
@@ -449,7 +450,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
      <<" | DrawChunks "<<gVisibleChunkCount<<" | Culled "<<gFrustumCulledChunkCount
      <<" | GL "<<gOpenGL.version.substr(0, std::min<std::size_t>(gOpenGL.version.size(), 12))
-     <<" | VBO "<<(gVboReady?"active":(gOpenGL.vertexBufferObjects?"advertised":"off"))
+     <<" | VBO "<<(gVboReady?(gVboEnabled?"ON":"OFF"):(gOpenGL.vertexBufferObjects?"advertised":"unavailable"))
      <<" | DrawCalls "<<gChunkDrawCalls<<" | Verts "<<gSubmittedVertices
      <<" | MeshQ "<<gPendingMeshBuilds.size()
      <<" | ms F:"<<std::fixed<<std::setprecision(1)<<gFrameMs
@@ -656,7 +657,7 @@ void renderFrame(int width,int height) {
                      0.0f,
                      static_cast<float>(static_cast<double>(entry.first.z) * 16.0));
         const auto buffer = gMeshBuffers.find(entry.first);
-        const bool useVbo = gVboReady && buffer != gMeshBuffers.end() && buffer->second != 0;
+        const bool useVbo = gVboReady && gVboEnabled && buffer != gMeshBuffers.end() && buffer->second != 0;
         if (useVbo) {
             pglBindBuffer(GL_ARRAY_BUFFER, buffer->second);
             glVertexPointer(3, GL_FLOAT, sizeof(MeshVertex),
@@ -711,6 +712,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             if(wParam=='F')SurvivalSystem::eatApple(gSurvival,gInventory);
             if(wParam=='G')gSurvival.creative=!gSurvival.creative;
             if(wParam=='R'&&!gSurvival.alive())SurvivalSystem::respawn(gSurvival);
+            if(wParam==VK_F8&&gVboReady)gVboEnabled=!gVboEnabled;
         }
         if(!gInventoryOpen&&wParam>='1'&&wParam<='9')gInventory.selectHotbar(static_cast<std::size_t>(wParam-'1'));
         if(wParam==VK_OEM_4)gStreamer.setRenderDistance(gStreamer.renderDistance()-1); // [
