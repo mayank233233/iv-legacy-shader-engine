@@ -1191,6 +1191,31 @@ void testHostileMobCombatAndAI(){
  CHECK(drownedSurvival.health==16);
  CHECK(drowned.projectiles().empty());
 }
+void testPhantomFlightDivingAndLoot(){
+ using namespace voxelcraft;
+ ChunkManager world(4,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
+ if(floor)for(int z=0;z<16;++z)for(int x=0;x<16;++x)floor->setLocal(x,0,z,kStone);
+ PlayerState player;player.x=8.5f;player.y=1.0f;player.z=8.5f;
+ SurvivalState survival;Inventory inventory;EntityManager flyer;
+ CHECK(flyer.spawnHostile(HostileKind::Phantom,13.5f,8.0f,8.5f,0xFA17U));
+ const float initialX=flyer.hostiles()[0].x,initialY=flyer.hostiles()[0].y,initialZ=flyer.hostiles()[0].z;
+ for(int i=0;i<20;++i)flyer.updateHostiles(world,0.1f,player,survival,inventory);
+ CHECK(flyer.hostiles().size()==1);
+ if(!flyer.hostiles().empty()){
+  const auto& phantom=flyer.hostiles()[0];
+  CHECK(std::fabs(phantom.x-initialX)+std::fabs(phantom.y-initialY)+std::fabs(phantom.z-initialZ)>1.0f);
+  CHECK(phantom.y>1.0f);
+  CHECK(phantom.fuseTimer>0.0f);
+ }
+ EntityManager attacker;
+ CHECK(attacker.spawnHostile(HostileKind::Phantom,10.5f,1.0f,8.5f,0xFA18U));
+ CHECK(attacker.hasHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f));
+ CHECK(attacker.attackHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f,20));
+ CHECK(attacker.hostiles().empty());
+ bool membrane=false;
+ for(const auto& drop:attacker.drops())if(drop.item==itemId("minecraft:phantom_membrane"))membrane=true;
+ CHECK(membrane);
+}
 void testEndermanTeleportAndDrops(){
  using namespace voxelcraft;
  ChunkManager world(4,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
@@ -1379,7 +1404,8 @@ void testHostileEntityPersistence(){
  HostileMob strayMob;strayMob.kind=HostileKind::Stray;strayMob.x=13.5f;strayMob.y=1.0f;strayMob.z=12.5f;
  HostileMob largeSlime;largeSlime.kind=HostileKind::Slime;largeSlime.size=4;largeSlime.health=16;largeSlime.x=10.5f;largeSlime.y=1.0f;largeSlime.z=12.5f;
  HostileMob savedEnderman;savedEnderman.kind=HostileKind::Enderman;savedEnderman.health=40;savedEnderman.x=14.5f;savedEnderman.y=1.0f;savedEnderman.z=12.5f;savedEnderman.primed=true;
- mobsWithBurningState.push_back(drownedMob);mobsWithBurningState.push_back(strayMob);mobsWithBurningState.push_back(largeSlime);mobsWithBurningState.push_back(savedEnderman);
+ HostileMob savedPhantom;savedPhantom.kind=HostileKind::Phantom;savedPhantom.health=20;savedPhantom.x=14.0f;savedPhantom.y=8.0f;savedPhantom.z=10.5f;savedPhantom.fuseTimer=4.2f;
+ mobsWithBurningState.push_back(drownedMob);mobsWithBurningState.push_back(strayMob);mobsWithBurningState.push_back(largeSlime);mobsWithBurningState.push_back(savedEnderman);mobsWithBurningState.push_back(savedPhantom);
  CHECK(source.restoreHostiles(mobsWithBurningState));
  const auto beforeMobs=source.hostiles();const auto beforeProjectiles=source.projectiles();
  std::string error;CHECK(EntityStore::save(source,path,&error));CHECK(error.empty());
@@ -1523,7 +1549,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
