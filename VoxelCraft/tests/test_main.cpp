@@ -131,11 +131,13 @@ void testNibbleStorage(){
     CHECK(n.get(0)==3);CHECK(n.get(1)==12);CHECK(n.get(4095)==15);CHECK(n.get(4096)==0);
 }
 void testInventorySlotSwap(){
-    using namespace voxelcraft;Inventory inventory;CHECK(inventory.add(kStone,12));CHECK(inventory.add(kDirt,7));
-    CHECK(inventory.slot(0).block==kStone&&inventory.slot(1).block==kDirt);
-    CHECK(inventory.swapSlots(0,1));CHECK(inventory.slot(0).block==kDirt&&inventory.slot(1).block==kStone);
+    using namespace voxelcraft;Inventory inventory;
+    const ItemId stone=itemId("minecraft:stone"),dirt=itemId("minecraft:dirt");
+    CHECK(inventory.add(stone,12));CHECK(inventory.add(dirt,7));
+    CHECK(inventory.slot(0).item==stone&&inventory.slot(1).item==dirt);
+    CHECK(inventory.swapSlots(0,1));CHECK(inventory.slot(0).item==dirt&&inventory.slot(1).item==stone);
     CHECK(inventory.swapSlots(1,1));CHECK(!inventory.swapSlots(0,kInventorySlots));
-    CHECK(inventory.countOf(kStone)==12&&inventory.countOf(kDirt)==7);
+    CHECK(inventory.countOf(stone)==12&&inventory.countOf(dirt)==7);
 }
 void testChunkSections(){
     using namespace voxelcraft;Chunk chunk({-1,2},3);
