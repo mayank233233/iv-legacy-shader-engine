@@ -33,6 +33,25 @@ ToolType ItemRegistry::toolFor(ItemId id) const noexcept {
     if (name == "minecraft:shears" || ends("_shears")) return ToolType::Shears;
     return ToolType::None;
 }
+int ItemRegistry::attackDamage(ItemId id) const noexcept {
+ const auto& item=get(id);const std::string_view name(item.identifier?item.identifier:"");
+ const auto ends=[&name](std::string_view suffix){return name.size()>=suffix.size()&&name.substr(name.size()-suffix.size())==suffix;};
+ if(ends("_sword")){
+  if(name.find("netherite_")!=std::string_view::npos)return 8;
+  if(name.find("diamond_")!=std::string_view::npos)return 7;
+  if(name.find("iron_")!=std::string_view::npos)return 6;
+  if(name.find("stone_")!=std::string_view::npos)return 5;
+  return 4;
+ }
+ if(ends("_axe")){
+  if(name.find("netherite_")!=std::string_view::npos)return 10;
+  if(name.find("diamond_")!=std::string_view::npos||name.find("iron_")!=std::string_view::npos||name.find("stone_")!=std::string_view::npos)return 9;
+  return 7;
+ }
+ if(name=="minecraft:trident")return 9;
+ if(name=="minecraft:mace")return 6;
+ return 1;
+}
 BlockId blockForItem(ItemId id) noexcept {
     const auto& items=ItemRegistry::defaults();
     if(id==items.find("minecraft:stone"))return kStone;
