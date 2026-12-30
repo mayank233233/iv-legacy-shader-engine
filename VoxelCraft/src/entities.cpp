@@ -370,33 +370,28 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   if(distance>0.001f){
    const float speed=mob.kind==HostileKind::Slime?1.2f+0.3f*static_cast<float>(mob.size):
        (spiderMob?2.8f:((mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Stray)?1.8f:(witch?1.6f:2.2f)));
-   static constexpr float steeringAngles[]={0.0f,0.7853981634f,-0.7853981634f,
-     1.5707963268f,-1.5707963268f,2.3561944902f,-2.3561944902f,3.1415926536f};
-   float bestScore=std::numeric_limits<float>::max();
-   float bestX=mob.x,bestZ=mob.z,bestY=mob.y;
-   for(float angle:steeringAngles){
-    const float cosine=std::cos(angle),sine=std::sin(angle);
-    const float dirX=(dx*cosine-dz*sine)/distance;
-    const float dirZ=(dx*sine+dz*cosine)/distance;
-    const float nx=mob.x+dirX*speed*dt,nz=mob.z+dirZ*speed*dt;
-    const float probeDistance=std::max(0.45f,speed*dt);
-    const int bx=static_cast<int>(std::floor(nx)),bz=static_cast<int>(std::floor(nz));
-    const int probeX=static_cast<int>(std::floor(mob.x+dirX*probeDistance));
-    const int probeZ=static_cast<int>(std::floor(mob.z+dirZ*probeDistance));
-    const ChunkPos destination{ChunkManager::chunkCoordinate(bx),ChunkManager::chunkCoordinate(bz)};
-    const ChunkPos probeChunk{ChunkManager::chunkCoordinate(probeX),ChunkManager::chunkCoordinate(probeZ)};
-    if(!world.findChunk(destination)||!world.findChunk(probeChunk))continue;
-    float ny=0.0f,probeY=0.0f;
-    if(!findSolidSurface(world,bx,bz,ny)||std::fabs(ny-mob.y)>1.05f||
-       !findSolidSurface(world,probeX,probeZ,probeY)||std::fabs(probeY-mob.y)>1.05f)continue;
-    const float remainingX=player.x-nx,remainingZ=player.z-nz;
-    const float distanceScore=remainingX*remainingX+remainingZ*remainingZ;
-    const float steeringPenalty=std::fabs(angle)*0.025f;
-    const float score=distanceScore+steeringPenalty;
-    if(score<bestScore){bestScore=score;bestX=nx;bestZ=nz;bestY=ny;}
-   }
-   if(bestScore<std::numeric_limits<float>::max()){
-    mob.x=bestX;mob.z=bestZ;mob.y=bestY;
+   const float forwardX=dx/distance,forwardZ=dz/distance;
+   const float probeDistance=std::max(0.55f,speed*dt*3.0f);
+   const auto canStand=[&](float x,float z,float& feetY){
+    const int bx=static_cast<int>(std::floor(x)),bz=static_cast<int>(std::floor(z));
+    if(!world.findChunk({ChunkManager::chunkCoordinate(bx),ChunkManager::chunkCoordinate(bz)}))return false;
+    return findSolidSurface(world,bx,bz,feetY)&&std::fabs(feetY-mob.y)<=1.05f;
+   };
+   float probeY=0.0f;
+   if(canStand(mob.x+forwardX*probeDistance,mob.z+forwardZ*probeDistance,probeY)){
+    const float nx=mob.x+forwardX*speed*dt,nz=mob.z+forwardZ*speed*dt;
+    float ny=0.0f;
+    if(canStand(nx,nz,ny)){mob.x=nx;mob.z=nz;mob.y=ny;}
+   }else{
+    const float preferredSide=(mob.randomState&1U)?1.0f:-1.0f;
+    const float sideSigns[]={preferredSide,-preferredSide};
+    for(float side:sideSigns){
+     const float sideX=-forwardZ*side,sideZ=forwardX*side;
+     if(!canStand(mob.x+sideX*probeDistance,mob.z+sideZ*probeDistance,probeY))continue;
+     const float nx=mob.x+sideX*speed*dt,nz=mob.z+sideZ*speed*dt;
+     float ny=0.0f;
+     if(canStand(nx,nz,ny)){mob.x=nx;mob.z=nz;mob.y=ny;break;}
+    }
    }
   }
  }
