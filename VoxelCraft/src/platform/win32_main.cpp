@@ -41,7 +41,8 @@ constexpr float kPi=3.14159265358979323846f;
 HDC gDevice=nullptr; HGLRC gContext=nullptr; HWND gWindow=nullptr;
 float gYaw=0.0f,gPitch=0.0f;
 bool gKeys[256]{};
-bool gJumpPending=false,gMouseKnown=false,gInventoryOpen=false,gMiningHeld=false,gShieldBlocking=false;
+bool gJumpPending=false,gMouseKnown=false,gInventoryOpen=false,gCraftingOpen=false,gMiningHeld=false,gShieldBlocking=false;
+std::size_t gCraftingSelection=0;
 float gAttackCooldown=0.0f;
 int gInventorySwapSource=-1;
 int gMouseX=0,gMouseY=0;
@@ -218,7 +219,7 @@ void interactWithBlock(bool place) {
     }
 }
 void updateMining(float dt) {
-    if(!gMiningHeld||gInventoryOpen||!gSurvival.alive()) {
+    if(!gMiningHeld||gInventoryOpen||gCraftingOpen||!gSurvival.alive()) {
         gMining.reset();
         return;
     }
@@ -280,7 +281,7 @@ void updatePlayer(float dt) {
     const float forwardX=-std::sin(yaw),forwardZ=-std::cos(yaw);
     const float rightX=std::cos(yaw),rightZ=-std::sin(yaw);
     const float speed=gKeys[VK_SHIFT]?7.0f:4.5f;
-    if(gInventoryOpen){forward=0.0f;strafe=0.0f;}
+    if(gInventoryOpen||gCraftingOpen){forward=0.0f;strafe=0.0f;}
     gPlayer.velocityX=(forwardX*forward+rightX*strafe)*speed;
     gPlayer.velocityZ=(forwardZ*forward+rightZ*strafe)*speed;
     const bool jump=gJumpPending&&gPlayer.onGround&&gSurvival.alive();
@@ -313,6 +314,10 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
      <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
+    if(gCraftingOpen&&gCraftingSelection<CraftingSystem::recipeCount()){
+        const auto& recipe=CraftingSystem::recipeAt(gCraftingSelection);
+        s<<" | Craft "<<recipe.name<<" ["<<(CraftingSystem::canCraft(gInventory,recipe.id)?"READY":"MISSING")<<"]";
+    }
     const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
 }
 void renderInventory(int width,int height) {
@@ -413,6 +418,80 @@ void splitInventoryAt(int x,int y,int width,int height){
     for(std::size_t destination=0;destination<kInventorySlots;++destination){
         if(gInventory.slot(destination).empty()&&gInventory.splitStack(source,destination))return;
     }
+}
+void drawItemSwatch(ItemId item,float x,float y,float size,bool available){
+    const BlockId block=blockForItem(item);
+    if(block!=kAir){
+        const auto& color=BlockRegistry::defaults().get(block).color;
+        glColor4ub(available?color[0]:static_cast<GLubyte>(color[0]/3),
+                   available?color[1]:static_cast<GLubyte>(color[1]/3),
+                   available?color[2]:static_cast<GLubyte>(color[2]/3),255);
+    }else if(available)glColor4ub(185,195,210,255);
+    else glColor4ub(65,70,80,255);
+    glBegin(GL_QUADS);glVertex2f(x,y);glVertex2f(x+size,y);
+    glVertex2f(x+size,y+size);glVertex2f(x,y+size);glEnd();
+    glColor4ub(225,230,235,220);glBegin(GL_LINE_LOOP);
+    glVertex2f(x+0.5f,y+0.5f);glVertex2f(x+size-0.5f,y+0.5f);
+    glVertex2f(x+size-0.5f,y+size-0.5f);glVertex2f(x+0.5f,y+size-0.5f);glEnd();
+}
+void renderCrafting(int width,int height){
+    if(!gCraftingOpen)return;
+    constexpr float rowH=43.0f,panelW=420.0f;
+    const float panelH=CraftingSystem::recipeCount()*rowH+24.0f;
+    const float left=(static_cast<float>(width)-panelW)*0.5f;
+    const float top=(static_cast<float>(height)-panelH)*0.5f;
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0.0,width,height,0.0,-1.0,1.0);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);glDisable(GL_TEXTURE_2D);glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glColor4ub(12,15,20,238);glBegin(GL_QUADS);
+    glVertex2f(left-10,top-10);glVertex2f(left+panelW+10,top-10);
+    glVertex2f(left+panelW+10,top+panelH+10);glVertex2f(left-10,top+panelH+10);glEnd();
+    for(std::size_t index=0;index<CraftingSystem::recipeCount();++index){
+        const auto& recipe=CraftingSystem::recipeAt(index);
+        const float y=top+12.0f+static_cast<float>(index)*rowH;
+        const bool selected=index==gCraftingSelection;
+        const bool canCraft=CraftingSystem::canCraft(gInventory,recipe.id);
+        glColor4ub(selected?58:30,selected?74:36,selected?92:45,245);glBegin(GL_QUADS);
+        glVertex2f(left,y);glVertex2f(left+panelW,y);
+        glVertex2f(left+panelW,y+rowH-3);glVertex2f(left,y+rowH-3);glEnd();
+        glColor4ub(selected?255:95,selected?220:110,selected?125:125,255);
+        glLineWidth(selected?2.5f:1.0f);glBegin(GL_LINE_LOOP);
+        glVertex2f(left+1,y+1);glVertex2f(left+panelW-1,y+1);
+        glVertex2f(left+panelW-1,y+rowH-4);glVertex2f(left+1,y+rowH-4);glEnd();
+        float x=left+12.0f;
+        for(std::size_t ingredient=0;ingredient<recipe.ingredientCount;++ingredient){
+            const auto& part=recipe.ingredients[ingredient];
+            const bool available=gInventory.countOf(part.item)>=part.count;
+            drawItemSwatch(part.item,x,y+7.0f,27.0f,available);
+            x+=34.0f;
+        }
+        glColor4ub(170,180,190,255);glBegin(GL_LINES);
+        glVertex2f(left+145,y+21);glVertex2f(left+177,y+21);glEnd();
+        drawItemSwatch(recipe.output,left+190.0f,y+7.0f,27.0f,canCraft);
+        const float countWidth=std::min(90.0f,static_cast<float>(recipe.outputCount)*12.0f);
+        glColor4ub(canCraft?90:65,canCraft?205:75,canCraft?125:85,255);glBegin(GL_QUADS);
+        glVertex2f(left+230,y+14);glVertex2f(left+230+countWidth,y+14);
+        glVertex2f(left+230+countWidth,y+19);glVertex2f(left+230,y+19);glEnd();
+        const float ingredientFill=static_cast<float>(recipe.ingredientCount)/3.0f*80.0f;
+        glColor4ub(125,145,165,210);glBegin(GL_QUADS);
+        glVertex2f(left+320,y+14);glVertex2f(left+320+ingredientFill,y+14);
+        glVertex2f(left+320+ingredientFill,y+19);glVertex2f(left+320,y+19);glEnd();
+    }
+    glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);
+    glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+}
+void clickCrafting(int x,int y,int width,int height){
+    constexpr float rowH=43.0f,panelW=420.0f;
+    const float panelH=CraftingSystem::recipeCount()*rowH+24.0f;
+    const float left=(static_cast<float>(width)-panelW)*0.5f;
+    const float top=(static_cast<float>(height)-panelH)*0.5f;
+    const float rx=static_cast<float>(x)-left,ry=static_cast<float>(y)-top-12.0f;
+    if(rx<0||rx>panelW||ry<0)return;
+    const std::size_t index=static_cast<std::size_t>(ry/rowH);
+    if(index>=CraftingSystem::recipeCount())return;
+    gCraftingSelection=index;
+    CraftingSystem::craft(gInventory,CraftingSystem::recipeAt(index).id);
 }
 void renderHotbar(int width,int height) {
     const float cell=36.0f,gap=4.0f,total=kHotbarSlots*cell+(kHotbarSlots-1)*gap;
@@ -556,6 +635,7 @@ void renderFrame(int width,int height) {
     glEnd();glEnable(GL_DEPTH_TEST);
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
     if(gInventoryOpen)renderInventory(width,height);else renderHotbar(width,height);
+    renderCrafting(width,height);
     SwapBuffers(gDevice);
 }
 LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam) {
@@ -564,9 +644,11 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
         if(wParam<256)gKeys[wParam]=true;
         if(wParam==VK_SPACE&&!gInventoryOpen)gJumpPending=true;
         if(!(lParam&(1L<<30))) {
-            if(wParam=='E'){gInventoryOpen=!gInventoryOpen;gInventorySwapSource=-1;gMouseKnown=false;}
-            if(wParam=='C')CraftingSystem::craft(gInventory,CraftRecipe::OakPlanks);
-            if(wParam=='V')CraftingSystem::craft(gInventory,CraftRecipe::Sticks);
+            if(wParam=='E'&&!gCraftingOpen){gInventoryOpen=!gInventoryOpen;gInventorySwapSource=-1;gMouseKnown=false;}
+            if(wParam=='C'){gCraftingOpen=!gCraftingOpen;gInventoryOpen=false;gMiningHeld=false;gMouseKnown=false;}
+            if(gCraftingOpen&&wParam==VK_UP)gCraftingSelection=(gCraftingSelection+CraftingSystem::recipeCount()-1)%CraftingSystem::recipeCount();
+            if(gCraftingOpen&&wParam==VK_DOWN)gCraftingSelection=(gCraftingSelection+1)%CraftingSystem::recipeCount();
+            if(gCraftingOpen&&wParam==VK_RETURN&&gCraftingSelection<CraftingSystem::recipeCount())CraftingSystem::craft(gInventory,CraftingSystem::recipeAt(gCraftingSelection).id);
             if(wParam=='F')SurvivalSystem::eatSelectedFood(gSurvival,gInventory);
             if(wParam=='Z')equipSelectedItem();
             if(wParam=='X')unequipAllEquipment();
@@ -577,7 +659,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
         if(!gInventoryOpen&&wParam>='1'&&wParam<='9')gInventory.selectHotbar(static_cast<std::size_t>(wParam-'1'));
         if(wParam==VK_OEM_4)gStreamer.setRenderDistance(gStreamer.renderDistance()-1); // [
         if(wParam==VK_OEM_6)gStreamer.setRenderDistance(gStreamer.renderDistance()+1); // ]
-        if(wParam==VK_ESCAPE){if(gInventoryOpen){gInventoryOpen=false;gInventorySwapSource=-1;gMouseKnown=false;}else DestroyWindow(window);}
+        if(wParam==VK_ESCAPE){if(gCraftingOpen){gCraftingOpen=false;gMouseKnown=false;}else if(gInventoryOpen){gInventoryOpen=false;gInventorySwapSource=-1;gMouseKnown=false;}else DestroyWindow(window);}
         return 0;
     case WM_KEYUP:
         if(wParam<256)gKeys[wParam]=false;
@@ -594,7 +676,8 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
     }
     case WM_LBUTTONDOWN:
         SetFocus(window);
-        if(gInventoryOpen){RECT r{};GetClientRect(window,&r);clickInventory(GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam),r.right-r.left,r.bottom-r.top);}
+        if(gCraftingOpen){RECT r{};GetClientRect(window,&r);clickCrafting(GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam),r.right-r.left,r.bottom-r.top);}
+        else if(gInventoryOpen){RECT r{};GetClientRect(window,&r);clickInventory(GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam),r.right-r.left,r.bottom-r.top);}
         else gMiningHeld=true;
         return 0;
     case WM_LBUTTONUP:gMiningHeld=false;gMining.reset();return 0;
@@ -605,7 +688,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
         else interactWithBlock(true);
         return 0;
     case WM_RBUTTONUP:gShieldBlocking=false;return 0;
-    case WM_MOUSEWHEEL:gInventory.cycleHotbar(GET_WHEEL_DELTA_WPARAM(wParam)>0?-1:1);return 0;
+    case WM_MOUSEWHEEL:if(!gCraftingOpen)gInventory.cycleHotbar(GET_WHEEL_DELTA_WPARAM(wParam)>0?-1:1);return 0;
     case WM_KILLFOCUS:
         for(bool& key:gKeys)key=false;
         gMouseKnown=false;gMiningHeld=false;gShieldBlocking=false;gMining.reset();return 0;
