@@ -13,12 +13,12 @@ bool Inventory::add(ItemId id,std::uint16_t count) noexcept {
     if(id==kInvalidItem||limit==0)return false;
     std::uint32_t capacity=0;
     for(const auto& s:slots_) {
-        if(s.item==id)capacity+=limit-s.count;
+        if(s.item==id&&s.damage==0)capacity+=limit-s.count;
         else if(s.empty())capacity+=limit;
     }
     if(capacity<count)return false;
     std::uint16_t left=count;
-    for(auto& s:slots_)if(s.item==id&&s.count<limit) {
+    for(auto& s:slots_)if(s.item==id&&s.damage==0&&s.count<limit) {
         const auto moved=std::min<std::uint16_t>(static_cast<std::uint16_t>(limit-s.count),left);
         s.count=static_cast<std::uint16_t>(s.count+moved);
         left=static_cast<std::uint16_t>(left-moved);
@@ -26,7 +26,7 @@ bool Inventory::add(ItemId id,std::uint16_t count) noexcept {
     }
     for(auto& s:slots_)if(s.empty()) {
         const auto moved=std::min<std::uint16_t>(limit,left);
-        s.item=id;s.count=moved;left=static_cast<std::uint16_t>(left-moved);
+        s.item=id;s.count=moved;s.damage=0;left=static_cast<std::uint16_t>(left-moved);
         if(!left)return true;
     }
     return false;
@@ -42,14 +42,24 @@ bool Inventory::remove(ItemId id,std::uint16_t count) noexcept {
         const auto moved=std::min(s.count,left);
         s.count=static_cast<std::uint16_t>(s.count-moved);
         left=static_cast<std::uint16_t>(left-moved);
-        if(!s.count)s.item=kInvalidItem;
+        if(!s.count)s={};
         if(!left)return true;
     }
     return false;
 }
 bool Inventory::consumeSelected(std::uint16_t n) noexcept {
     auto& s=slots_[selected_];if(!n)return true;if(s.empty()||s.count<n)return false;
-    s.count=static_cast<std::uint16_t>(s.count-n);if(!s.count)s.item=kInvalidItem;return true;
+    s.count=static_cast<std::uint16_t>(s.count-n);if(!s.count)s={};return true;
+}
+bool Inventory::damageSelected(std::uint16_t amount) noexcept {
+    auto& s=slots_[selected_];
+    if(s.empty()||amount==0)return false;
+    const auto maximum=ItemRegistry::defaults().get(s.item).maxDamage;
+    if(maximum==0||s.damage>=maximum)return false;
+    const std::uint32_t next=static_cast<std::uint32_t>(s.damage)+amount;
+    if(next>=maximum)s={};
+    else s.damage=static_cast<std::uint16_t>(next);
+    return true;
 }
 bool Inventory::selectHotbar(std::size_t i) noexcept {if(i>=kHotbarSlots)return false;selected_=i;return true;}
 void Inventory::cycleHotbar(int d) noexcept {const int n=d<0?-1:1;selected_=static_cast<std::size_t>((static_cast<int>(selected_)+n+9)%9);}
@@ -57,12 +67,13 @@ void Inventory::seedSandboxKit() noexcept {
     clear();const BlockId blocks[]={kStone,kDirt,kGrass,kOakLog,kOakPlanks};
     for(std::size_t i=0;i<5;++i){slots_[i].item=itemForBlock(blocks[i]);slots_[i].count=64;}
 }
-bool Inventory::restoreSlot(std::size_t i,ItemId id,std::uint16_t count) noexcept {
+bool Inventory::restoreSlot(std::size_t i,ItemId id,std::uint16_t count,std::uint16_t damage) noexcept {
     if(i>=kInventorySlots)return false;
-    if(count==0){if(id!=kInvalidItem)return false;slots_[i]={};return true;}
-    const auto limit=stackLimit(id);
-    if(limit==0||count>limit)return false;
-    slots_[i]={id,count};return true;
+    if(count==0){if(id!=kInvalidItem||damage!=0)return false;slots_[i]={};return true;}
+    const auto& def=ItemRegistry::defaults().get(id);
+    if(def.id==kInvalidItem||count>def.maxStackSize||damage>def.maxDamage||
+       (damage!=0&&(def.maxDamage==0||count!=1)))return false;
+    slots_[i]={id,count,damage};return true;
 }
 bool Inventory::swapSlots(std::size_t a,std::size_t b) noexcept {if(a>=kInventorySlots||b>=kInventorySlots)return false;if(a!=b)std::swap(slots_[a],slots_[b]);return true;}
 bool Inventory::restoreSelection(std::size_t i) noexcept {if(i>=kHotbarSlots)return false;selected_=i;return true;}
