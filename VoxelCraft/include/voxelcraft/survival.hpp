@@ -14,6 +14,7 @@ public:
  static void update(SurvivalState& state,float dt,bool moving)noexcept;
  static void damage(SurvivalState& state,int amount)noexcept;
  static bool eatApple(SurvivalState& state,Inventory& inventory)noexcept;
+ static bool eatSelectedFood(SurvivalState& state,Inventory& inventory)noexcept;
  static void respawn(SurvivalState& state)noexcept;
 };
 } // namespace voxelcraft
