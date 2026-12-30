@@ -1066,6 +1066,9 @@ void testHostileMobCombatAndAI(){
  for(int i=0;i<15;++i)skeleton.updateHostiles(world,0.1f,skeletonPlayer,skeletonSurvival,skeletonInventory);
  CHECK(!skeleton.projectiles().empty());
  CHECK(skeleton.projectiles().size()<=128);
+ const int arrowHealth=skeletonSurvival.health;
+ for(int i=0;i<10;++i)skeleton.updateHostiles(world,0.1f,skeletonPlayer,skeletonSurvival,skeletonInventory);
+ CHECK(skeletonSurvival.health<arrowHealth);
 }
 void testNaturalHostileSpawnLightConditions(){
  using namespace voxelcraft;
