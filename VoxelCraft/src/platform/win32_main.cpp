@@ -19,6 +19,7 @@
 #include "voxelcraft/survival.hpp"
 #include "voxelcraft/player_store.hpp"
 #include "voxelcraft/entities.hpp"
+#include "voxelcraft/entity_store.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -52,8 +53,9 @@ Inventory gInventory;
 MiningSystem gMining;
 SurvivalState gSurvival;
 const std::filesystem::path gPlayerSavePath=std::filesystem::path("worlds")/"default"/"player.vxp";
+const std::filesystem::path gEntitySavePath=std::filesystem::path("worlds")/"default"/"entities.vxe";
 float gPlayerSaveClock=0.0f;
-bool gPlayerSaveFailed=false;
+bool gPlayerSaveFailed=false,gEntitySaveFailed=false;
 EntityManager gEntities;
 ChunkStreamer gStreamer(2, std::filesystem::path("worlds") / "default" / "chunks");
 constexpr std::uint32_t kWorldSeed = 0xC0FFEEU;
@@ -154,6 +156,7 @@ void loadTextureAtlas() {
 void savePlayerState() {
     std::string error;
     gPlayerSaveFailed=!PlayerStore::save(gPlayerSavePath,gPlayer,gInventory,gSurvival,&error);
+    gEntitySaveFailed=!EntityStore::save(gEntities,gEntitySavePath,&error);
 }
 void initializeWorld() {
     gInventory.seedSandboxKit();
@@ -162,6 +165,12 @@ void initializeWorld() {
     gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(8,8,kWorldSeed))+1.05f;
     std::string loadError;
     PlayerStore::load(gPlayerSavePath,gPlayer,gInventory,gSurvival,&loadError);
+    gEntities.clear();
+    std::error_code entityPathError;
+    const bool hasEntitySave=std::filesystem::exists(gEntitySavePath,entityPathError);
+    gEntitySaveFailed=static_cast<bool>(entityPathError);
+    if(hasEntitySave&&!entityPathError)
+        gEntitySaveFailed=!EntityStore::load(gEntities,gEntitySavePath,&loadError);
     gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1);
     rebuildDirtyMeshes();
     gEntities.update(gWorld,0.0f);
@@ -300,7 +309,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | TX "<<(gPackTexturesLoaded?"PACK":"FALLBACK")
      <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
      <<" | Mobs "<<gEntities.size()<<" | Pending "<<gStreamStatus.pending
-     <<" | Save "<<(gPlayerSaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
+     <<" | Save "<<(gPlayerSaveFailed||gEntitySaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
      <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
      <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
