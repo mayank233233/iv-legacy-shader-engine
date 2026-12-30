@@ -15,10 +15,12 @@ public:
     NibbleArray() = default;
     std::uint8_t get(std::size_t index) const noexcept;
     void set(std::size_t index, std::uint8_t value) noexcept;
+    std::size_t nonZeroCount() const noexcept { return nonZeroCount_; }
     const std::array<std::uint8_t, kSectionVolume / 2>& bytes() const noexcept { return data_; }
-    void setBytes(const std::array<std::uint8_t, kSectionVolume / 2>& bytes) noexcept { data_ = bytes; }
+    void setBytes(const std::array<std::uint8_t, kSectionVolume / 2>& bytes) noexcept;
 private:
     std::array<std::uint8_t, kSectionVolume / 2> data_{};
+    std::size_t nonZeroCount_ = 0;
 };
 
 class ChunkSection {
