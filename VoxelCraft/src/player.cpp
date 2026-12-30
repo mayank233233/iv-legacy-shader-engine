@@ -14,8 +14,17 @@ bool collidesAt(const PlayerState& player,const ChunkManager& world) noexcept {
     const int minZ=static_cast<int>(std::floor(player.z-player.radius+epsilon));
     const int maxZ=static_cast<int>(std::floor(player.z+player.radius-epsilon));
     const auto& registry=BlockRegistry::defaults();
-    for(int y=minY;y<=maxY;++y) for(int z=minZ;z<=maxZ;++z) for(int x=minX;x<=maxX;++x)
-        if(registry.get(world.getBlock(x,y,z)).solid) return true;
+    const float playerMinX=player.x-player.radius,playerMaxX=player.x+player.radius;
+    const float playerMinY=player.y,playerMaxY=player.y+player.height;
+    const float playerMinZ=player.z-player.radius,playerMaxZ=player.z+player.radius;
+    for(int y=minY;y<=maxY;++y) for(int z=minZ;z<=maxZ;++z) for(int x=minX;x<=maxX;++x){
+        const auto& block=registry.get(world.getBlock(x,y,z));
+        if(!block.hasCollisionShape) continue;
+        const auto& shape=block.collisionShape;
+        if(playerMaxX>x+shape.minX&&playerMinX<x+shape.maxX&&
+           playerMaxY>y+shape.minY&&playerMinY<y+shape.maxY&&
+           playerMaxZ>z+shape.minZ&&playerMinZ<z+shape.maxZ) return true;
+    }
     return false;
 }
 bool moveAxis(PlayerState& p,const ChunkManager& world,int axis,float delta) noexcept {
