@@ -1191,6 +1191,41 @@ void testHostileMobCombatAndAI(){
  CHECK(drownedSurvival.health==16);
  CHECK(drowned.projectiles().empty());
 }
+void testEndermanTeleportAndDrops(){
+ using namespace voxelcraft;
+ ChunkManager world(4,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
+ if(floor)for(int z=0;z<16;++z)for(int x=0;x<16;++x)floor->setLocal(x,0,z,kStone);
+ PlayerState player;player.x=8.5f;player.y=1.0f;player.z=8.5f;
+ SurvivalState survival;Inventory inventory;EntityManager entities;
+ CHECK(entities.spawnHostile(HostileKind::Enderman,11.5f,1.0f,8.5f,0xE11D3U));
+ CHECK(entities.hostiles()[0].health==40);
+ const float startX=entities.hostiles()[0].x,startZ=entities.hostiles()[0].z;
+ CHECK(entities.hasHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,4.0f));
+ CHECK(entities.attackHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,4.0f,2));
+ CHECK(entities.hostiles()[0].primed);
+ entities.updateHostiles(world,0.1f,player,survival,inventory);
+ CHECK(!entities.hostiles()[0].primed);
+ CHECK(std::fabs(entities.hostiles()[0].x-startX)+std::fabs(entities.hostiles()[0].z-startZ)>2.0f);
+ CHECK(entities.hostiles()[0].health==38);
+ HostileMob waterMob=entities.hostiles()[0];
+ const float waterStartX=waterMob.x,waterStartZ=waterMob.z;
+ const int wx=static_cast<int>(std::floor(waterMob.x)),wz=static_cast<int>(std::floor(waterMob.z));
+ CHECK(world.setBlock(wx,1,wz,kWater));
+ CHECK(world.setBlock(wx,2,wz,kWater));
+ CHECK(world.setBlock(wx,3,wz,kWater));
+ entities.updateHostiles(world,0.1f,player,survival,inventory);
+ CHECK(world.getBlock(static_cast<int>(std::floor(entities.hostiles()[0].x)),
+                      static_cast<int>(std::floor(entities.hostiles()[0].y+0.5f)),
+                      static_cast<int>(std::floor(entities.hostiles()[0].z)))!=kWater);
+ CHECK(std::fabs(entities.hostiles()[0].x-waterStartX)+std::fabs(entities.hostiles()[0].z-waterStartZ)>1.0f);
+ EntityManager lethal;
+ CHECK(lethal.spawnHostile(HostileKind::Enderman,11.5f,1.0f,8.5f,0xE11D4U));
+ CHECK(lethal.attackHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,4.0f,40));
+ CHECK(lethal.hostiles().empty());
+ CHECK(!lethal.drops().empty());
+ CHECK(lethal.drops()[0].item==itemId("minecraft:ender_pearl"));
+ CHECK(!lethal.restoreHostiles({HostileMob{.health=41,.kind=HostileKind::Enderman}}));
+}
 void testSlimeSplittingAndSmallLoot(){
  using namespace voxelcraft;
  EntityManager large;
@@ -1484,7 +1519,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
