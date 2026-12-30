@@ -27,6 +27,23 @@ void check(bool condition,const char* expression,int line){
     if(!condition){++failures;std::cerr<<"FAIL line "<<line<<": "<<expression<<"\n";}
 }
 #define CHECK(x) check((x),#x,__LINE__)
+void testBlockInteractionDefinitions(){
+    using namespace voxelcraft;
+    const auto& registry=BlockRegistry::defaults();
+    const auto& stone=registry.get(kStone);
+    CHECK(stone.hardness>0.0f);
+    CHECK(stone.blastResistance>0.0f);
+    CHECK(stone.preferredTool==ToolType::Pickaxe);
+    CHECK(stone.requiresCorrectTool);
+    const auto& dirt=registry.get(kDirt);
+    CHECK(dirt.preferredTool==ToolType::Shovel);
+    CHECK(!dirt.requiresCorrectTool);
+    const auto& water=registry.get(kWater);
+    CHECK(!water.solid&&!water.occludes);
+    const auto& unknown=registry.get(65535);
+    CHECK(unknown.id==kAir);
+    CHECK(unknown.hardness==0.0f);
+}
 void testNibbleStorage(){
     voxelcraft::NibbleArray n;n.set(0,3);n.set(1,12);n.set(4095,15);
     CHECK(n.get(0)==3);CHECK(n.get(1)==12);CHECK(n.get(4095)==15);CHECK(n.get(4096)==0);
@@ -450,7 +467,7 @@ void testWorldSaveLoadAndCorruption(){
 }
 }
 int main(){
-    testNibbleStorage();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
+    testBlockInteractionDefinitions();testNibbleStorage();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
     testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
