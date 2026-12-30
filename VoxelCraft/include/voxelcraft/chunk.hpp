@@ -30,6 +30,7 @@ public:
     void setSkyLight(int x, int y, int z, std::uint8_t level) noexcept;
     void setBlockLight(int x, int y, int z, std::uint8_t level) noexcept;
     std::uint64_t revision() const noexcept { return revision_; }
+    std::size_t nonAirBlockCount() const noexcept { return nonAirBlockCount_; }
     const std::array<BlockId, kSectionVolume>& blocks() const noexcept { return blocks_; }
     void setBlocks(const std::array<BlockId, kSectionVolume>& blocks) noexcept;
     const NibbleArray& skyLights() const noexcept { return skyLight_; }
@@ -41,6 +42,7 @@ private:
     NibbleArray skyLight_{};
     NibbleArray blockLight_{};
     std::uint64_t revision_ = 0;
+    std::size_t nonAirBlockCount_ = 0;
 };
 
 struct ChunkPos {
