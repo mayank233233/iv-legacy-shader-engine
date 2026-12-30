@@ -593,8 +593,8 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
      <<" | DrawChunks "<<gVisibleChunkCount<<" | Culled "<<gFrustumCulledChunkCount
      <<" | GL "<<gOpenGL.version.substr(0, std::min<std::size_t>(gOpenGL.version.size(), 12))
-     <<" | VBO "<<(gVboReady?(gVboEnabled?"ON":"OFF"):(gOpenGL.vertexBufferObjects?"advertised":"unavailable"))
-     <<" | MultiDraw "<<(gMultiDrawReady?(gMultiDrawEnabled?"ON":"OFF"):"unavailable")
+     <<" | VBO(F8) "<<(gVboReady?(gVboEnabled?"ON":"OFF"):(gOpenGL.vertexBufferObjects?"advertised":"unavailable"))
+     <<" | MultiDraw(F9) "<<(gMultiDrawReady?(gMultiDrawEnabled?"ON":"OFF"):"unavailable")
      <<" | DrawCalls "<<gChunkDrawCalls<<" | Verts "<<gSubmittedVertices
      <<" | MeshQ "<<gPendingMeshBuilds.size()
      <<" | P99 "<<std::fixed<<std::setprecision(1)<<frameP99Milliseconds()<<"ms"
