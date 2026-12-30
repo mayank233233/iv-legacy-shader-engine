@@ -40,8 +40,7 @@ constexpr float kPi=3.14159265358979323846f;
 HDC gDevice=nullptr; HGLRC gContext=nullptr; HWND gWindow=nullptr;
 float gYaw=0.0f,gPitch=0.0f;
 bool gKeys[256]{};
-bool gJumpPending=false,gMouseKnown=false,gInventoryOpen=false,gMiningHeld=false,gShieldBlocking=false,gRangedHeld=false;
-float gRangedCharge=0.0f;
+bool gJumpPending=false,gMouseKnown=false,gInventoryOpen=false,gMiningHeld=false,gShieldBlocking=false;
 float gAttackCooldown=0.0f;
 int gInventorySwapSource=-1;
 int gMouseX=0,gMouseY=0;
@@ -240,38 +239,6 @@ void updateMining(float dt) {
         rebuildDirtyMeshes();
     }
 }
-bool beginRangedUse(){
-    const InventorySlot& selected=gInventory.selected();
-    if(selected.empty())return false;
-    const char* id=ItemRegistry::defaults().get(selected.item).identifier;
-    const bool bow=std::strcmp(id,"minecraft:bow")==0;
-    const bool crossbow=std::strcmp(id,"minecraft:crossbow")==0;
-    if(!bow&&!crossbow)return false;
-    if(!gSurvival.creative&&gInventory.countOf(ItemRegistry::defaults().find("minecraft:arrow"))==0)return true;
-    gRangedHeld=true;
-    gRangedCharge=crossbow?1.0f:0.0f;
-    return true;
-}
-void fireRangedUse(){
-    if(!gRangedHeld)return;
-    gRangedHeld=false;
-    const InventorySlot selected=gInventory.selected();
-    if(selected.empty())return;
-    const char* id=ItemRegistry::defaults().get(selected.item).identifier;
-    const bool bow=std::strcmp(id,"minecraft:bow")==0;
-    const bool crossbow=std::strcmp(id,"minecraft:crossbow")==0;
-    if((!bow&&!crossbow)||(bow&&gRangedCharge<0.15f))return;
-    const ItemId arrow=ItemRegistry::defaults().find("minecraft:arrow");
-    if(!gSurvival.creative&&gInventory.countOf(arrow)==0)return;
-    const float yaw=gYaw*kPi/180.0f,pitch=gPitch*kPi/180.0f;
-    const float cp=std::cos(pitch),dx=-std::sin(yaw)*cp,dy=std::sin(pitch),dz=-std::cos(yaw)*cp;
-    const float charge=std::min(1.0f,gRangedCharge);
-    const float speed=crossbow?27.0f:18.0f+12.0f*charge;
-    const int damage=crossbow?7:4+static_cast<int>(charge*4.0f);
-    if(gEntities.spawnProjectile(arrow,gPlayer.x+dx*0.55f,gPlayer.y+1.62f+dy*0.55f,gPlayer.z+dz*0.55f,dx,dy,dz,speed,damage)){
-        if(!gSurvival.creative){gInventory.remove(arrow,1);gInventory.damageSelected(1);}
-    }
-}
 bool dropSelectedItem(bool wholeStack){
     const InventorySlot selected=gInventory.selected();
     if(selected.empty())return false;
@@ -313,7 +280,6 @@ void updatePlayer(float dt) {
     if(jump)gJumpPending=false;
     SurvivalSystem::update(gSurvival,dt,magnitude>0.05f);
     gAttackCooldown=std::max(0.0f,gAttackCooldown-std::max(0.0f,dt));
-    if(gRangedHeld)gRangedCharge=std::min(1.0f,gRangedCharge+std::max(0.0f,dt)*1.25f);
     updateMining(dt);
     gEntities.update(gWorld,dt);
     gEntities.collectNearbyDrops(gInventory,gPlayer.x,gPlayer.y+0.5f,gPlayer.z);
@@ -504,23 +470,6 @@ void renderItemDrops(){
         glPopMatrix();
     }
 }
-void renderProjectiles(){
-    glDisable(GL_TEXTURE_2D);
-    for(const auto& projectile:gEntities.projectiles()){
-        const float horizontal=std::sqrt(projectile.velocityX*projectile.velocityX+projectile.velocityZ*projectile.velocityZ);
-        const float yaw=std::atan2(-projectile.velocityX,-projectile.velocityZ)*180.0f/kPi;
-        const float pitch=std::atan2(projectile.velocityY,horizontal)*180.0f/kPi;
-        glPushMatrix();
-        glTranslatef(projectile.x,projectile.y,projectile.z);
-        glRotatef(yaw,0.0f,1.0f,0.0f);
-        glRotatef(pitch,1.0f,0.0f,0.0f);
-        glColor3ub(116,78,48);
-        drawEntityBox(0.0f,0.0f,0.0f,0.045f,0.045f,0.48f);
-        glColor3ub(185,185,180);
-        drawEntityBox(0.0f,0.0f,-0.27f,0.075f,0.075f,0.13f);
-        glPopMatrix();
-    }
-}
 void renderAnimals(){
     glDisable(GL_TEXTURE_2D);
     for(const auto& animal:gEntities.animals()){
@@ -590,7 +539,6 @@ void renderFrame(int width,int height) {
     }
     renderAnimals();
     renderItemDrops();
-    renderProjectiles();
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(-1,1,-1,1,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
     glDisable(GL_DEPTH_TEST);glColor3f(1.0f,1.0f,1.0f);glBegin(GL_LINES);
@@ -644,17 +592,14 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
     case WM_RBUTTONDOWN:
         SetFocus(window);
         if(gInventoryOpen){RECT r{};GetClientRect(window,&r);splitInventoryAt(GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam),r.right-r.left,r.bottom-r.top);}
-        else if(beginRangedUse()){}
         else if(gInventory.equipment(EquipmentSlot::Offhand).item==ItemRegistry::defaults().find("minecraft:shield"))gShieldBlocking=true;
         else interactWithBlock(true);
         return 0;
-    case WM_RBUTTONUP:
-        if(gRangedHeld)fireRangedUse();
-        gShieldBlocking=false;return 0;
+    case WM_RBUTTONUP:gShieldBlocking=false;return 0;
     case WM_MOUSEWHEEL:gInventory.cycleHotbar(GET_WHEEL_DELTA_WPARAM(wParam)>0?-1:1);return 0;
     case WM_KILLFOCUS:
         for(bool& key:gKeys)key=false;
-        gMouseKnown=false;gMiningHeld=false;gShieldBlocking=false;gRangedHeld=false;gRangedCharge=0.0f;gMining.reset();return 0;
+        gMouseKnown=false;gMiningHeld=false;gShieldBlocking=false;gMining.reset();return 0;
     case WM_CLOSE:DestroyWindow(window);return 0;
     case WM_DESTROY:savePlayerState();PostQuitMessage(0);return 0;
     default:return DefWindowProcA(window,message,wParam,lParam);
