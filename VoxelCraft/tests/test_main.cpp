@@ -1188,6 +1188,7 @@ void testHostileMobCombatAndAI(){
  for(int i=0;i<15;++i)drowned.updateHostiles(waterWorld,0.1f,drownedPlayer,drownedSurvival,drownedInventory);
  CHECK(drownedSurvival.health==16);
  CHECK(drowned.projectiles().empty());
+}
 void testHostileNavigationAroundObstacles(){
  using namespace voxelcraft;
  ChunkManager world(2,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
