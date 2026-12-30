@@ -1212,7 +1212,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
                 << gSubmittedVertices << ',' << gPendingMeshBuilds.size() << ','
                 << ((!gCombinedDirty && !gCombinedRanges.empty()) ? 1 : 0) << ','
                 << (gCombinedBuffer != 0 ? 1 : 0) << ',' << gMeshBuffers.size() << ','
-                << gChunkVboDraws << ',' << gMeshBuildsThisFrame << ',' << gMeshedVerticesThisFrame << ',' << width << ',' << height << ',
+                << gChunkVboDraws << ',' << gMeshBuildsThisFrame << ',' << gMeshedVerticesThisFrame << ',' << width << ',' << height << ','
                 << gPlayer.x << ',' << gPlayer.y << ',' << gPlayer.z << ','
                 << gYaw << ',' << gPitch << ',' << gStreamer.renderDistance() << ','
                 << ((gMultiDrawReady && gMultiDrawEnabled && !gCombinedDirty &&
