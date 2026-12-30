@@ -373,11 +373,16 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
     const float dirX=(dx*cosine-dz*sine)/distance;
     const float dirZ=(dx*sine+dz*cosine)/distance;
     const float nx=mob.x+dirX*speed*dt,nz=mob.z+dirZ*speed*dt;
+    const float probeDistance=std::max(0.45f,speed*dt);
     const int bx=static_cast<int>(std::floor(nx)),bz=static_cast<int>(std::floor(nz));
+    const int probeX=static_cast<int>(std::floor(mob.x+dirX*probeDistance));
+    const int probeZ=static_cast<int>(std::floor(mob.z+dirZ*probeDistance));
     const ChunkPos destination{ChunkManager::chunkCoordinate(bx),ChunkManager::chunkCoordinate(bz)};
-    if(!world.findChunk(destination))continue;
-    float ny=0.0f;
-    if(!findSolidSurface(world,bx,bz,ny)||std::fabs(ny-mob.y)>1.05f)continue;
+    const ChunkPos probeChunk{ChunkManager::chunkCoordinate(probeX),ChunkManager::chunkCoordinate(probeZ)};
+    if(!world.findChunk(destination)||!world.findChunk(probeChunk))continue;
+    float ny=0.0f,probeY=0.0f;
+    if(!findSolidSurface(world,bx,bz,ny)||std::fabs(ny-mob.y)>1.05f||
+       !findSolidSurface(world,probeX,probeZ,probeY)||std::fabs(probeY-mob.y)>1.05f)continue;
     const float remainingX=player.x-nx,remainingZ=player.z-nz;
     const float distanceScore=remainingX*remainingX+remainingZ*remainingZ;
     const float steeringPenalty=std::fabs(angle)*0.025f;
