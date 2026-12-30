@@ -438,10 +438,13 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
    continue;
   }
   if(distance>0.001f){
-   const float speed=mob.kind==HostileKind::Vindicator?2.9f:
-       (mob.kind==HostileKind::Pillager?1.8f:(mob.kind==HostileKind::Evoker?1.6f:(mob.kind==HostileKind::Enderman?3.2f:
-       (mob.kind==HostileKind::Slime?1.2f+0.3f*static_cast<float>(mob.size):
-       (spiderMob?2.8f:((mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Stray)?1.8f:(witch?1.6f:2.2f)))));
+   float speed=2.2f;
+   if(mob.kind==HostileKind::Vindicator)speed=2.9f;
+   else if(pillager||mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Stray)speed=1.8f;
+   else if(evoker||witch)speed=1.6f;
+   else if(mob.kind==HostileKind::Enderman)speed=3.2f;
+   else if(mob.kind==HostileKind::Slime)speed=1.2f+0.3f*static_cast<float>(mob.size);
+   else if(spiderMob)speed=2.8f;
    const float forwardX=dx/distance,forwardZ=dz/distance;
    const float probeDistance=std::max(0.55f,speed*dt*3.0f);
    const auto canStand=[&](float x,float z,float& feetY){
