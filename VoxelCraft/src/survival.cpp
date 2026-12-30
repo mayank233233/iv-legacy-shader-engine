@@ -8,6 +8,7 @@ int foodPoints(const char* id) noexcept {
  struct Food {const char* id;int points;};
  static constexpr Food foods[]={
   {"minecraft:apple",4},{"minecraft:golden_apple",4},{"minecraft:enchanted_golden_apple",4},
+  {"minecraft:golden_carrot",6},
   {"minecraft:bread",5},{"minecraft:carrot",3},{"minecraft:potato",1},{"minecraft:baked_potato",5},
   {"minecraft:beetroot",1},{"minecraft:melon_slice",2},{"minecraft:sweet_berries",2},
   {"minecraft:glow_berries",2},{"minecraft:dried_kelp",1},{"minecraft:cookie",2},
