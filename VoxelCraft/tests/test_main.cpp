@@ -68,6 +68,14 @@ void testVanillaItemRegistry(){
     const ItemId fishingRod=items.find("minecraft:fishing_rod");
     CHECK(fishingRod!=kInvalidItem&&items.get(fishingRod).hasFlag(ItemTool));
     CHECK(items.get(fishingRod).maxDamage==64);
+ CHECK(items.attackDamage(items.find("minecraft:wooden_sword"))==4);
+ CHECK(items.attackDamage(items.find("minecraft:stone_sword"))==5);
+ CHECK(items.attackDamage(items.find("minecraft:iron_sword"))==6);
+ CHECK(items.attackDamage(items.find("minecraft:diamond_sword"))==7);
+ CHECK(items.attackDamage(items.find("minecraft:netherite_sword"))==8);
+ CHECK(items.attackDamage(items.find("minecraft:diamond_axe"))==9);
+ CHECK(items.attackDamage(items.find("minecraft:trident"))==9);
+ CHECK(items.attackDamage(items.find("minecraft:apple"))==1);
     CHECK(items.find("minecraft:not_a_real_item")==kInvalidItem);
     CHECK(items.get(kInvalidItem).id==kInvalidItem);
 }
@@ -597,6 +605,22 @@ void testPassiveAnimalSpawningAndWander(){
   CHECK(std::isfinite(animal.x)&&std::isfinite(animal.y)&&std::isfinite(animal.z));
   CHECK(animal.y>=1.0f);
  }
+ if(!entities.animals().empty()){
+  const AnimalEntity target=entities.animals().front();
+  const float ox=target.x-2.0f,oy=target.y+0.55f,oz=target.z;
+  CHECK(entities.hasTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f));
+  const std::size_t before=entities.size();
+  CHECK(entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,3));
+  CHECK(entities.size()==before);
+  const auto it=std::find_if(entities.animals().begin(),entities.animals().end(),[&](const AnimalEntity& a){return a.x==target.x&&a.z==target.z;});
+  CHECK(it!=entities.animals().end()&&it->health==7);
+  CHECK(entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,7));
+  CHECK(entities.size()==before-1);
+  CHECK(!entities.hasTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f));
+  CHECK(!entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,4));
+ }
+ CHECK(!entities.hasTarget(0,0,0,0,0,0,3));
+ CHECK(!entities.attackTarget(0,0,0,1,0,0,3,0));
  CHECK(world.unloadChunk({0,0},true));
  entities.update(world,0.016f);
  for(const auto& animal:entities.animals()){
