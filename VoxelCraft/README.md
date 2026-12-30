@@ -5,7 +5,7 @@ VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It
 ## Current implementation
 
 - Native Windows x86 / Win32 target.
-- Win32 window and WGL context with a fixed-function OpenGL 1.4 minimum runtime check; no shaders, VBOs, VAOs, FBOs or Vulkan.
+- Win32 window and WGL context with a fixed-function OpenGL 1.1 minimum runtime check (OpenGL 1.4+ recommended); no shaders, VBOs, VAOs, FBOs or Vulkan.
 - Compact 16×16 horizontal chunks composed of 16³ sections with 16-bit block IDs.
 - Packed 4-bit sky-light and block-light arrays with a budgeted relight engine.
 - Bounded chunk manager, negative-coordinate mapping, neighbor dirty tracking and safe eviction of unedited generated chunks.
