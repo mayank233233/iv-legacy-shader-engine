@@ -238,6 +238,19 @@ void updateMining(float dt) {
         rebuildDirtyMeshes();
     }
 }
+void equipSelectedItem(){
+    const auto& selected=gInventory.selected();
+    if(selected.empty())return;
+    const EquipmentSlot slot=ItemRegistry::defaults().equipmentSlotFor(selected.item);
+    if(slot!=EquipmentSlot::Invalid)gInventory.equipFromSlot(gInventory.selectedSlot(),slot);
+}
+void unequipAllEquipment(){
+    for(EquipmentSlot slot:{EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet,EquipmentSlot::Offhand}){
+        for(std::size_t i=0;i<kInventorySlots;++i){
+            if(gInventory.slot(i).empty()&&gInventory.unequipToSlot(slot,i))break;
+        }
+    }
+}
 void updatePlayer(float dt) {
     float forward=(gKeys['W']?1.0f:0.0f)-(gKeys['S']?1.0f:0.0f);
     float strafe=(gKeys['D']?1.0f:0.0f)-(gKeys['A']?1.0f:0.0f);
@@ -476,6 +489,8 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             if(wParam=='C')CraftingSystem::craft(gInventory,CraftRecipe::OakPlanks);
             if(wParam=='V')CraftingSystem::craft(gInventory,CraftRecipe::Sticks);
             if(wParam=='F')SurvivalSystem::eatSelectedFood(gSurvival,gInventory);
+            if(wParam=='Z')equipSelectedItem();
+            if(wParam=='X')unequipAllEquipment();
             if(wParam=='G')gSurvival.creative=!gSurvival.creative;
             if(wParam=='R'&&!gSurvival.alive())SurvivalSystem::respawn(gSurvival);
         }
