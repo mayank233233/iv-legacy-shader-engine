@@ -7,6 +7,7 @@ on:
       - voxelcraft/legacy-renderer-optimization
     paths:
       - "VoxelCraft/**"
+      - "tools/analyze_renderer_benchmark.py"
       - ".github/workflows/voxelcraft.yml"
   pull_request:
     paths:
@@ -58,6 +59,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Validate renderer benchmark analyzer
+        run: python3 tools/analyze_renderer_benchmark.py --self-test
       - name: Configure portable C++ core
         run: cmake -S VoxelCraft -B build-voxelcraft -DCMAKE_BUILD_TYPE=Release
       - name: Build headless executable and tests
