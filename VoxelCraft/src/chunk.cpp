@@ -25,6 +25,8 @@ bool ChunkSection::set(int x, int y, int z, BlockId id) noexcept {
     if (x < 0 || x >= 16 || y < 0 || y >= 16 || z < 0 || z >= 16) return false;
     BlockId& current = blocks_[index(x,y,z)];
     if (current == id) return false;
+    if (current == kAir && id != kAir) ++nonAirBlockCount_;
+    else if (current != kAir && id == kAir) --nonAirBlockCount_;
     current = id;
     ++revision_;
     return true;
@@ -47,6 +49,8 @@ void ChunkSection::setBlockLight(int x, int y, int z, std::uint8_t level) noexce
 }
 void ChunkSection::setBlocks(const std::array<BlockId, kSectionVolume>& blocks) noexcept {
     blocks_ = blocks;
+    nonAirBlockCount_ = static_cast<std::size_t>(std::count_if(
+        blocks_.begin(), blocks_.end(), [](BlockId id) { return id != kAir; }));
     ++revision_;
 }
 void ChunkSection::setLightArrays(const NibbleArray& sky, const NibbleArray& block) noexcept {
