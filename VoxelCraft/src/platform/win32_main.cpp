@@ -51,6 +51,12 @@ int gMouseX=0,gMouseY=0;
 PlayerState gPlayer;
 std::map<ChunkPos, Mesh> gMeshes;
 std::map<ChunkPos, GLuint> gMeshBuffers;
+struct ChunkDrawRange { GLint first = 0; GLsizei count = 0; };
+std::map<ChunkPos, ChunkDrawRange> gCombinedRanges;
+std::vector<MeshVertex> gCombinedVertices;
+GLuint gCombinedBuffer = 0;
+bool gCombinedDirty = true;
+int gCombinedQuietFrames = 0;
 std::deque<ChunkPos> gPendingMeshBuilds;
 std::set<ChunkPos> gPendingMeshSet;
 ChunkManager gWorld(81,4);
@@ -93,6 +99,7 @@ struct OpenGLCapabilities {
     bool multitexture = false;
     bool textureCompression = false;
     bool vertexBufferObjects = false;
+    bool multiDrawArrays = false;
     bool softwareRenderer = false;
     int maxTextureSize = 0;
     int maxTextureUnits = 0;
@@ -111,10 +118,13 @@ using PFNGLGENBUFFERSPROC = void (APIENTRY *)(GLsizei, GLuint*);
 using PFNGLBINDBUFFERPROC = void (APIENTRY *)(GLenum, GLuint);
 using PFNGLBUFFERDATAPROC = void (APIENTRY *)(GLenum, GLsizeiptrCompat, const void*, GLenum);
 using PFNGLDELETEBUFFERSPROC = void (APIENTRY *)(GLsizei, const GLuint*);
+using PFNGLMULTIDRAWARRAYSPROC = void (APIENTRY *)(GLenum, const GLint*, const GLsizei*, GLsizei);
 PFNGLGENBUFFERSPROC pglGenBuffers = nullptr;
 PFNGLBINDBUFFERPROC pglBindBuffer = nullptr;
 PFNGLBUFFERDATAPROC pglBufferData = nullptr;
 PFNGLDELETEBUFFERSPROC pglDeleteBuffers = nullptr;
+PFNGLMULTIDRAWARRAYSPROC pglMultiDrawArrays = nullptr;
+bool gMultiDrawReady = false;
 bool gVboReady = false;
 bool gVboEnabled = true;
 
@@ -132,6 +142,11 @@ PROC loadGLProc(const char* coreName, const char* arbName) {
 }
 
 void initializeVboFunctions() {
+    if (gOpenGL.multiDrawArrays) {
+        pglMultiDrawArrays = reinterpret_cast<PFNGLMULTIDRAWARRAYSPROC>(
+            loadGLProc("glMultiDrawArrays", "glMultiDrawArraysEXT"));
+        gMultiDrawReady = pglMultiDrawArrays != nullptr;
+    }
     if (!gOpenGL.vertexBufferObjects) return;
     pglGenBuffers = reinterpret_cast<PFNGLGENBUFFERSPROC>(loadGLProc("glGenBuffers", "glGenBuffersARB"));
     pglBindBuffer = reinterpret_cast<PFNGLBINDBUFFERPROC>(loadGLProc("glBindBuffer", "glBindBufferARB"));
@@ -155,7 +170,7 @@ void deleteChunkBuffer(ChunkPos position) {
 
 void uploadChunkBuffer(ChunkPos position, const Mesh& mesh) {
     deleteChunkBuffer(position);
-    if (!gVboReady || mesh.vertices.empty()) return;
+    if (!gVboReady || gMultiDrawReady || mesh.vertices.empty()) return;
     GLuint buffer = 0;
     pglGenBuffers(1, &buffer);
     if (!buffer) return;
@@ -221,6 +236,8 @@ void captureOpenGLCapabilities() {
         hasExtension(extensions, "GL_ARB_texture_compression");
     gOpenGL.vertexBufferObjects = atLeastOpenGL(1, 5) ||
         hasExtension(extensions, "GL_ARB_vertex_buffer_object");
+    gOpenGL.multiDrawArrays = atLeastOpenGL(1, 4) ||
+        hasExtension(extensions, "GL_EXT_multi_draw_arrays");
     glGetIntegerv(GL_MAX_TEXTURE_SIZE, &gOpenGL.maxTextureSize);
     if (gOpenGL.multitexture) {
         glGetIntegerv(GL_MAX_TEXTURE_UNITS, &gOpenGL.maxTextureUnits);
@@ -236,6 +253,8 @@ void writeOpenGLCapabilitiesLog() {
         << "Software/generic renderer suspected: " << (gOpenGL.softwareRenderer ? "yes" : "no") << '\n'
         << "Parsed version: " << gOpenGL.major << '.' << gOpenGL.minor << '\n'
         << "OpenGL 1.4 core: " << (atLeastOpenGL(1, 4) ? "yes" : "no") << '\n'
+        << "MultiDrawArrays advertised: " << (gOpenGL.multiDrawArrays ? "yes" : "no") << '\n'
+        << "MultiDrawArrays active: " << (gMultiDrawReady ? "yes" : "no") << '\n'
         << "Maximum texture size: " << gOpenGL.maxTextureSize << '\n'
         << "Fixed-function texture units: " << gOpenGL.maxTextureUnits << '\n'
         << "Multitexture: " << (gOpenGL.multitexture ? "yes" : "no") << '\n'
@@ -268,6 +287,8 @@ void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
         if (!gWorld.findChunk(position)) {
             deleteChunkBuffer(position);
             gMeshes.erase(position);
+            gCombinedDirty = true;
+            gCombinedQuietFrames = 0;
             continue;
         }
         const TextureUvSampler uvSampler = [](std::uint16_t id) { return gTextureAtlas.uvRect(id); };
@@ -275,11 +296,65 @@ void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
         if (mesh.quadCount == 0) {
             deleteChunkBuffer(position);
             gMeshes.erase(position);
+            gCombinedDirty = true;
+            gCombinedQuietFrames = 0;
         } else {
             uploadChunkBuffer(position, mesh);
             gMeshes[position] = std::move(mesh);
+            gCombinedDirty = true;
+            gCombinedQuietFrames = 0;
         }
     }
+}
+
+void rebuildCombinedMeshIfNeeded() {
+    if (!gMultiDrawReady || !gCombinedDirty) return;
+    if (!gPendingMeshBuilds.empty()) {
+        gCombinedQuietFrames = 0;
+        return;
+    }
+    if (++gCombinedQuietFrames < 3) return;
+
+    std::size_t totalVertices = 0;
+    for (const auto& entry : gMeshes) totalVertices += entry.second.vertices.size();
+    std::vector<MeshVertex> combined;
+    combined.reserve(totalVertices);
+    std::map<ChunkPos, ChunkDrawRange> ranges;
+    for (const auto& entry : gMeshes) {
+        const Mesh& mesh = entry.second;
+        if (mesh.vertices.empty()) continue;
+        if (combined.size() > static_cast<std::size_t>(std::numeric_limits<GLint>::max()) ||
+            mesh.vertices.size() > static_cast<std::size_t>(std::numeric_limits<GLsizei>::max())) {
+            return;
+        }
+        ChunkDrawRange range;
+        range.first = static_cast<GLint>(combined.size());
+        range.count = static_cast<GLsizei>(mesh.vertices.size());
+        const float worldX = static_cast<float>(static_cast<double>(entry.first.x) * 16.0);
+        const float worldZ = static_cast<float>(static_cast<double>(entry.first.z) * 16.0);
+        for (const MeshVertex& source : mesh.vertices) {
+            MeshVertex vertex = source;
+            vertex.x += worldX;
+            vertex.z += worldZ;
+            combined.push_back(vertex);
+        }
+        ranges.emplace(entry.first, range);
+    }
+
+    gCombinedVertices = std::move(combined);
+    gCombinedRanges = std::move(ranges);
+    if (gVboReady && gVboEnabled && !gCombinedVertices.empty()) {
+        if (!gCombinedBuffer) pglGenBuffers(1, &gCombinedBuffer);
+        if (gCombinedBuffer) {
+            pglBindBuffer(GL_ARRAY_BUFFER, gCombinedBuffer);
+            const std::size_t bytes = gCombinedVertices.size() * sizeof(MeshVertex);
+            pglBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptrCompat>(bytes),
+                          gCombinedVertices.data(), GL_STATIC_DRAW);
+            pglBindBuffer(GL_ARRAY_BUFFER, 0);
+        }
+    }
+    gCombinedDirty = false;
+    gCombinedQuietFrames = 0;
 }
 
 void smoothTiming(double& average, double sample) {
@@ -488,6 +563,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | DrawChunks "<<gVisibleChunkCount<<" | Culled "<<gFrustumCulledChunkCount
      <<" | GL "<<gOpenGL.version.substr(0, std::min<std::size_t>(gOpenGL.version.size(), 12))
      <<" | VBO "<<(gVboReady?(gVboEnabled?"ON":"OFF"):(gOpenGL.vertexBufferObjects?"advertised":"unavailable"))
+     <<" | MultiDraw "<<(gMultiDrawReady?"yes":"no")
      <<" | DrawCalls "<<gChunkDrawCalls<<" | Verts "<<gSubmittedVertices
      <<" | MeshQ "<<gPendingMeshBuilds.size()
      <<" | P99 "<<std::fixed<<std::setprecision(1)<<frameP99Milliseconds()<<"ms"
@@ -672,6 +748,58 @@ void renderFrame(int width,int height) {
         glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     }
 
+    if (gMultiDrawReady && !gCombinedVertices.empty() && !gCombinedRanges.empty()) {
+        std::vector<GLint> first;
+        std::vector<GLsizei> count;
+        first.reserve(gMeshes.size());
+        count.reserve(gMeshes.size());
+        for (const auto& entry : gMeshes) {
+            const std::int64_t dx = static_cast<std::int64_t>(entry.first.x) - playerChunk.x;
+            const std::int64_t dz = static_cast<std::int64_t>(entry.first.z) - playerChunk.z;
+            if (std::llabs(dx) > renderRadius || std::llabs(dz) > renderRadius) continue;
+            const float centerX = static_cast<float>(static_cast<double>(entry.first.x) * 16.0 + 8.0);
+            const float centerZ = static_cast<float>(static_cast<double>(entry.first.z) * 16.0 + 8.0);
+            const float relativeX = centerX - gPlayer.x;
+            const float relativeZ = centerZ - gPlayer.z;
+            const float forwardDistance = relativeX * forwardX + relativeZ * forwardZ;
+            const float lateralDistance = std::fabs(relativeX * rightX + relativeZ * rightZ);
+            if (forwardDistance < -chunkHorizontalRadius ||
+                lateralDistance > std::max(0.0f, forwardDistance) * halfHorizontalTangent + frustumPadding) {
+                ++gFrustumCulledChunkCount;
+                continue;
+            }
+            const auto range = gCombinedRanges.find(entry.first);
+            if (range == gCombinedRanges.end() || range->second.count <= 0) continue;
+            first.push_back(range->second.first);
+            count.push_back(range->second.count);
+            ++gVisibleChunkCount;
+            gSubmittedVertices += static_cast<std::size_t>(range->second.count);
+        }
+        const bool useCombinedVbo = gVboReady && gVboEnabled && gCombinedBuffer != 0;
+        if (gVboReady) pglBindBuffer(GL_ARRAY_BUFFER, useCombinedVbo ? gCombinedBuffer : 0);
+        if (useCombinedVbo) {
+            glVertexPointer(3, GL_FLOAT, sizeof(MeshVertex),
+                            reinterpret_cast<const void*>(offsetof(MeshVertex, x)));
+            glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(MeshVertex),
+                           reinterpret_cast<const void*>(offsetof(MeshVertex, r)));
+            if (gAtlasTexture != 0) {
+                glTexCoordPointer(2, GL_FLOAT, sizeof(MeshVertex),
+                                  reinterpret_cast<const void*>(offsetof(MeshVertex, u)));
+            }
+        } else {
+            glVertexPointer(3, GL_FLOAT, sizeof(MeshVertex), &gCombinedVertices[0].x);
+            glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(MeshVertex), &gCombinedVertices[0].r);
+            if (gAtlasTexture != 0) {
+                glTexCoordPointer(2, GL_FLOAT, sizeof(MeshVertex), &gCombinedVertices[0].u);
+            }
+        }
+        if (!first.empty()) {
+            pglMultiDrawArrays(GL_QUADS, first.data(), count.data(),
+                               static_cast<GLsizei>(first.size()));
+            gChunkDrawCalls = 1;
+        }
+        if (gVboReady) pglBindBuffer(GL_ARRAY_BUFFER, 0);
+    } else {
     for (const auto& entry : gMeshes) {
         const std::int64_t dx = static_cast<std::int64_t>(entry.first.x) - playerChunk.x;
         const std::int64_t dz = static_cast<std::int64_t>(entry.first.z) - playerChunk.z;
@@ -720,6 +848,9 @@ void renderFrame(int width,int height) {
         glPopMatrix();
     }
 
+
+    }
+
     if (gAtlasTexture != 0) {
         glDisableClientState(GL_TEXTURE_COORD_ARRAY);
         glBindTexture(GL_TEXTURE_2D, 0);
@@ -750,7 +881,11 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             if(wParam=='F')SurvivalSystem::eatApple(gSurvival,gInventory);
             if(wParam=='G')gSurvival.creative=!gSurvival.creative;
             if(wParam=='R'&&!gSurvival.alive())SurvivalSystem::respawn(gSurvival);
-            if(wParam==VK_F8&&gVboReady)gVboEnabled=!gVboEnabled;
+            if(wParam==VK_F8&&gVboReady) {
+                gVboEnabled=!gVboEnabled;
+                gCombinedDirty=true;
+                gCombinedQuietFrames=0;
+            }
         }
         if(!gInventoryOpen&&wParam>='1'&&wParam<='9')gInventory.selectHotbar(static_cast<std::size_t>(wParam-'1'));
         if(wParam==VK_OEM_4)gStreamer.setRenderDistance(gStreamer.renderDistance()-1); // [
@@ -840,6 +975,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
 
         QueryPerformanceCounter(&stageStart);
         rebuildDirtyMeshes();
+        rebuildCombinedMeshIfNeeded();
         QueryPerformanceCounter(&stageEnd);
         const double meshingSample=elapsedMilliseconds(stageStart,stageEnd,frequency);
         smoothTiming(gMeshingMs,meshingSample);
@@ -863,6 +999,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         }
     }
     if(gVboReady) {
+        if(gCombinedBuffer) pglDeleteBuffers(1,&gCombinedBuffer);
         for(const auto& entry:gMeshBuffers) if(entry.second) pglDeleteBuffers(1,&entry.second);
         gMeshBuffers.clear();
     }
