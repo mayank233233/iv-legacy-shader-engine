@@ -1063,15 +1063,16 @@ void testHostileMobCombatAndAI(){
  for(const auto& drop:creeper.drops())if(drop.item==itemId("minecraft:gunpowder"))hasPowder=true;
  CHECK(hasPowder);
 
- PlayerState skeletonPlayer;skeletonPlayer.x=5.0f;skeletonPlayer.y=1.0f;skeletonPlayer.z=8.5f;
+ PlayerState skeletonPlayer;skeletonPlayer.x=8.5f;skeletonPlayer.y=1.0f;skeletonPlayer.z=8.5f;
  SurvivalState skeletonSurvival;Inventory skeletonInventory;EntityManager skeleton;
- CHECK(skeleton.spawnHostile(HostileKind::Skeleton,14.0f,1.0f,8.5f,91U));
+ CHECK(skeleton.spawnHostile(HostileKind::Skeleton,13.0f,1.0f,8.5f,91U));
  for(int i=0;i<15;++i)skeleton.updateHostiles(world,0.1f,skeletonPlayer,skeletonSurvival,skeletonInventory);
  CHECK(!skeleton.projectiles().empty());
  CHECK(skeleton.projectiles().size()<=128);
  const int arrowHealth=skeletonSurvival.health;
- for(int i=0;i<10;++i)skeleton.updateHostiles(world,0.1f,skeletonPlayer,skeletonSurvival,skeletonInventory);
+ for(int i=0;i<5;++i)skeleton.updateHostiles(world,0.1f,skeletonPlayer,skeletonSurvival,skeletonInventory);
  CHECK(skeletonSurvival.health<arrowHealth);
+ CHECK(skeleton.projectiles().empty());
 }
 void testNaturalHostileSpawnLightConditions(){
  using namespace voxelcraft;
@@ -1199,7 +1200,7 @@ void testEntityStoreLegacyVersionCompatibility(){
  CHECK(v4Loaded.hostiles().size()==1&&v4Loaded.hostiles()[0].burningTimer==0.0f);
  CHECK(v4Loaded.hostiles()[0].x==5.0f&&v4Loaded.hostiles()[0].health==20);
  std::vector<std::uint8_t> truncated={'V','X','E','N','T','I','T','Y'};
- put32(truncated,5);put32(truncated,0);put32(truncated,0);put32(truncated,0);put32(truncated,0);
+ put32(truncated,5);put32(truncated,0);put32(truncated,0);put32(truncated,1);put32(truncated,0);
  put32(truncated,testCrc32(truncated.data(),truncated.size()));
  {std::ofstream out(path,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(truncated.data()),static_cast<std::streamsize>(truncated.size()));}
  EntityManager retained;CHECK(retained.spawnHostile(HostileKind::Zombie,1.0f,2.0f,3.0f,77U));
