@@ -23,6 +23,8 @@ public:
     void seedSandboxKit() noexcept;
     bool restoreSlot(std::size_t index,ItemId item,std::uint16_t count,std::uint16_t damage=0) noexcept;
     bool swapSlots(std::size_t first,std::size_t second) noexcept;
+    bool moveOrMergeSlots(std::size_t source,std::size_t destination) noexcept;
+    bool splitStack(std::size_t source,std::size_t destination) noexcept;
     bool equipFromSlot(std::size_t inventoryIndex,EquipmentSlot slot) noexcept;
     bool unequipToSlot(EquipmentSlot slot,std::size_t inventoryIndex) noexcept;
     bool restoreEquipmentSlot(EquipmentSlot slot,ItemId item,std::uint16_t count,std::uint16_t damage=0) noexcept;
