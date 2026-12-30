@@ -25,6 +25,14 @@ jobs:
         run: cmake --build build-voxelcraft --config Release --parallel 2
       - name: Run core tests
         run: ctest --test-dir build-voxelcraft -C Release --output-on-failure
+      - name: Verify deterministic world-generation fingerprint
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path build-voxelcraft/Release/voxelcraft_worldgen_fingerprint.exe
+          $a = & $exe 0x00C0FFEE -1 2
+          $b = & $exe 0x00C0FFEE -1 2
+          if (($a -join "`n") -ne ($b -join "`n")) { throw "World-generation fingerprint is not deterministic" }
+          $a
       - name: Package Windows x86 application and source
         shell: pwsh
         run: |
@@ -57,3 +65,10 @@ jobs:
         run: ctest --test-dir build-voxelcraft --output-on-failure
       - name: Run world/meshing smoke test
         run: ./build-voxelcraft/voxelcraft_headless
+      - name: Verify deterministic world-generation fingerprint
+        shell: bash
+        run: |
+          a=$(./build-voxelcraft/voxelcraft_worldgen_fingerprint 0x00C0FFEE -1 2)
+          b=$(./build-voxelcraft/voxelcraft_worldgen_fingerprint 0x00C0FFEE -1 2)
+          test "$a" = "$b"
+          printf '%s\n' "$a"
