@@ -30,6 +30,7 @@ void check(bool condition,const char* expression,int line){
     if(!condition){++failures;std::cerr<<"FAIL line "<<line<<": "<<expression<<"\n";}
 }
 #define CHECK(x) check((x),#x,__LINE__)
+voxelcraft::ItemId itemId(const char* name){return voxelcraft::ItemRegistry::defaults().find(name);}
 void testVanillaItemRegistry(){
     using namespace voxelcraft;
     const auto& items=ItemRegistry::defaults();
@@ -391,19 +392,20 @@ void testLightingAcrossChunkBoundary(){
 }
 void testInventoryAndHotbar(){
  using namespace voxelcraft;Inventory inv;inv.seedSandboxKit();
- CHECK(inv.selected().block==kStone&&inv.selected().count==64);CHECK(inv.consumeSelected());CHECK(inv.selected().count==63);
- CHECK(inv.add(kStone,1));CHECK(inv.selected().count==64);CHECK(inv.selectHotbar(2));
- CHECK(inv.selected().block==kGrass&&inv.selected().count==64);CHECK(inv.add(kGlass,65));
- CHECK(inv.slot(5).block==kGlass&&inv.slot(5).count==64);CHECK(inv.slot(6).block==kGlass&&inv.slot(6).count==1);
+ const ItemId stone=itemId("minecraft:stone"),grass=itemId("minecraft:grass_block"),glass=itemId("minecraft:glass");
+ CHECK(inv.selected().item==stone&&inv.selected().count==64);CHECK(inv.consumeSelected());CHECK(inv.selected().count==63);
+ CHECK(inv.add(stone,1));CHECK(inv.selected().count==64);CHECK(inv.selectHotbar(2));
+ CHECK(inv.selected().item==grass&&inv.selected().count==64);CHECK(inv.add(glass,65));
+ CHECK(inv.slot(5).item==glass&&inv.slot(5).count==64);CHECK(inv.slot(6).item==glass&&inv.slot(6).count==1);
  CHECK(!inv.selectHotbar(9));inv.cycleHotbar(1);CHECK(inv.selectedSlot()==3);
-    Inventory full;
-    for(std::size_t i=0;i<kInventorySlots;++i)CHECK(full.add(static_cast<BlockId>(100+i),64));
-    CHECK(!full.add(static_cast<BlockId>(200),65));
-    CHECK(full.slot(35).count==64);
-
+ CHECK(inv.add(itemId("minecraft:diamond_sword"),1));
+ CHECK(inv.countOf(itemId("minecraft:diamond_sword"))==1);
+ CHECK(!inv.add(itemId("minecraft:diamond_sword"),64)); // max stack size is one
+ Inventory full;
+ for(std::size_t i=0;i<kInventorySlots;++i)CHECK(full.restoreSlot(i,stone,64));
+ CHECK(!full.add(itemId("minecraft:apple"),1));
+ CHECK(full.slot(35).count==64);
 }
-
-
 void testWorldGenerationFeaturesAndDeterminism(){
  using namespace voxelcraft;
  constexpr std::uint32_t seed=0xC0FFEEU;
@@ -424,19 +426,19 @@ void testWorldGenerationFeaturesAndDeterminism(){
 }
 void testCraftingRecipes(){
  using namespace voxelcraft;
- Inventory inv;CHECK(inv.add(kOakLog,3));
+ Inventory inv;CHECK(inv.add(itemId("minecraft:oak_log"),3));
  CHECK(CraftingSystem::craft(inv,CraftRecipe::OakPlanks));
- CHECK(inv.countOf(kOakLog)==2);CHECK(inv.countOf(kOakPlanks)==4);
+ CHECK(inv.countOf(itemId("minecraft:oak_log"))==2);CHECK(inv.countOf(itemId("minecraft:oak_planks"))==4);
  CHECK(CraftingSystem::craft(inv,CraftRecipe::Sticks));
- CHECK(inv.countOf(kOakPlanks)==2);CHECK(inv.countOf(kStickItem)==4);
+ CHECK(inv.countOf(kOakPlanks)==2);CHECK(inv.countOf(itemId("minecraft:stick"))==4);
  CHECK(CraftingSystem::craft(inv,CraftRecipe::Sticks));CHECK(inv.countOf(kStickItem)==8);
  CHECK(!CraftingSystem::craft(inv,CraftRecipe::Sticks));
 }
 void testSurvivalHealthHungerAndFood(){
  using namespace voxelcraft;
  Inventory inv;SurvivalState state;
- CHECK(inv.add(kAppleItem,2));state.hunger=15;
- CHECK(SurvivalSystem::eatApple(state,inv));CHECK(state.hunger==19);CHECK(inv.countOf(kAppleItem)==1);
+ CHECK(inv.add(itemId("minecraft:apple"),2));state.hunger=15;
+ CHECK(SurvivalSystem::eatApple(state,inv));CHECK(state.hunger==19);CHECK(inv.countOf(itemId("minecraft:apple"))==1);
  state.hungerTimer=27.0f;SurvivalSystem::update(state,1.0f,true);CHECK(state.hunger==18);
  state.health=18;state.healthTimer=7.0f;SurvivalSystem::update(state,1.0f,false);CHECK(state.health==19);
  SurvivalSystem::damage(state,7);CHECK(state.health==12);
@@ -450,13 +452,13 @@ void testPlayerStoreRoundTripAndCorruption(){
  const auto path=std::filesystem::temp_directory_path()/"voxelcraft-player-store.vxp";
  std::error_code ignored;std::filesystem::remove(path,ignored);
  PlayerState player;player.x=-12.5f;player.y=19.25f;player.z=44.75f;
- Inventory inv;CHECK(inv.add(kOakPlanks,37));CHECK(inv.add(kAppleItem,3));CHECK(inv.selectHotbar(4));
+ Inventory inv;CHECK(inv.add(itemId("minecraft:oak_planks"),37));CHECK(inv.add(itemId("minecraft:apple"),3));CHECK(inv.selectHotbar(4));
  SurvivalState state;state.health=13;state.hunger=7;state.creative=true;
  std::string error;CHECK(PlayerStore::save(path,player,inv,state,&error));CHECK(error.empty());
  PlayerState loaded;Inventory loadedInv;SurvivalState loadedState;
  CHECK(PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
  CHECK(loaded.x==player.x&&loaded.y==player.y&&loaded.z==player.z);
- CHECK(loadedInv.countOf(kOakPlanks)==37&&loadedInv.countOf(kAppleItem)==3);
+ CHECK(loadedInv.countOf(itemId("minecraft:oak_planks"))==37&&loadedInv.countOf(itemId("minecraft:apple"))==3);
  CHECK(loadedInv.selectedSlot()==4);CHECK(loadedState.health==13&&loadedState.hunger==7&&loadedState.creative);
  {std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);f.seekp(22);char v=0;f.write(&v,1);}
  CHECK(!PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
