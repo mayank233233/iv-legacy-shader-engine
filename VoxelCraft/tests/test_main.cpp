@@ -493,7 +493,7 @@ void testInventoryAndHotbar(){
  CHECK(stacks.restoreSlot(4,apple,1));CHECK(stacks.restoreSlot(5,stone,1));
  CHECK(stacks.moveOrMergeSlots(4,5));CHECK(stacks.slot(4).item==stone&&stacks.slot(5).item==apple);
  CHECK(!stacks.splitStack(4,6));
- CHECK(!stacks.moveOrMergeSlots(4,1)); // full destination stack cannot merge
+ CHECK(!stacks.moveOrMergeSlots(5,1)); // full destination stack cannot merge
  Inventory damaged;CHECK(damaged.restoreSlot(0,sword,1,10));CHECK(damaged.restoreSlot(1,sword,1,20));
  CHECK(damaged.moveOrMergeSlots(0,1));CHECK(damaged.slot(0).damage==20&&damaged.slot(1).damage==10);
 }
