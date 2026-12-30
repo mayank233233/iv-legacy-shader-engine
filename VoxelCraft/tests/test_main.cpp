@@ -84,6 +84,10 @@ void testVanillaItemRegistry(){
  CHECK(items.miningSpeed(items.find("minecraft:netherite_pickaxe"))==9.0f);
  CHECK(items.miningSpeed(items.find("minecraft:golden_pickaxe"))==12.0f);
  CHECK(items.miningSpeed(items.find("minecraft:apple"))==1.0f);
+ CHECK(!items.get(items.find("minecraft:cod_bucket")).hasFlag(ItemFood));
+ CHECK(!items.get(items.find("minecraft:pufferfish_bucket")).hasFlag(ItemFood));
+ CHECK(!items.get(items.find("minecraft:salmon_bucket")).hasFlag(ItemFood));
+ CHECK(!items.get(items.find("minecraft:tropical_fish_bucket")).hasFlag(ItemFood));
     CHECK(items.find("minecraft:not_a_real_item")==kInvalidItem);
     CHECK(items.get(kInvalidItem).id==kInvalidItem);
 }
@@ -531,6 +535,10 @@ void testSelectedFoodConsumption(){
  CHECK(state.hunger==15&&inv.slot(0).count==1);
  CHECK(inv.selectHotbar(1));CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
  CHECK(state.hunger==15&&inv.slot(1).count==1);
+ CHECK(inv.add(itemId("minecraft:cod_bucket"),1));
+ CHECK(inv.selectHotbar(2));
+ CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
+ CHECK(inv.slot(2).count==1&&state.hunger==15);
  CHECK(inv.selectHotbar(0));state.hunger=19;
  CHECK(SurvivalSystem::eatSelectedFood(state,inv));CHECK(state.hunger==20&&inv.slot(0).empty());
  CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
