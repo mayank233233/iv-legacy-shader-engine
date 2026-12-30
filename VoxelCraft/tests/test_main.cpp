@@ -23,6 +23,8 @@
 #include <iostream>
 #include <string>
 #include <limits>
+#include <vector>
+#include <cstring>
 
 namespace {
 int failures=0;
@@ -30,6 +32,10 @@ void check(bool condition,const char* expression,int line){
     if(!condition){++failures;std::cerr<<"FAIL line "<<line<<": "<<expression<<"\n";}
 }
 #define CHECK(x) check((x),#x,__LINE__)
+void put16(std::vector<std::uint8_t>& b,std::uint16_t v){b.push_back(static_cast<std::uint8_t>(v));b.push_back(static_cast<std::uint8_t>(v>>8U));}
+void put32(std::vector<std::uint8_t>& b,std::uint32_t v){for(unsigned i=0;i<4;++i)b.push_back(static_cast<std::uint8_t>(v>>(8U*i)));}
+void putFloat(std::vector<std::uint8_t>& b,float v){std::uint32_t bits=0;std::memcpy(&bits,&v,sizeof(bits));put32(b,bits);}
+std::uint32_t testCrc32(const std::uint8_t* p,std::size_t n){std::uint32_t c=0xffffffffU;for(std::size_t i=0;i<n;++i){c^=p[i];for(int j=0;j<8;++j)c=(c&1U)?((c>>1U)^0xedb88320U):(c>>1U);}return ~c;}
 voxelcraft::ItemId itemId(const char* name){return voxelcraft::ItemRegistry::defaults().find(name);}
 void testVanillaItemRegistry(){
     using namespace voxelcraft;
@@ -509,6 +515,30 @@ void testSelectedFoodConsumption(){
  CHECK(SurvivalSystem::eatSelectedFood(state,inv));CHECK(state.hunger==20&&inv.slot(0).empty());
  CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
 }
+void testPlayerStoreV2Migration(){
+ using namespace voxelcraft;
+ const auto path=std::filesystem::temp_directory_path()/"voxelcraft-player-store-v2.vxp";
+ std::vector<std::uint8_t> bytes={'V','X','P','L','A','Y','R',0};
+ put32(bytes,2);putFloat(bytes,1.25f);putFloat(bytes,12.0f);putFloat(bytes,-3.5f);
+ put16(bytes,18);put16(bytes,9);put16(bytes,2);put16(bytes,0);
+ for(std::size_t i=0;i<kInventorySlots;++i){
+  const char* id="";std::uint16_t count=0;
+  if(i==0){id="minecraft:diamond_sword";count=1;}
+  if(i==1){id="minecraft:apple";count=2;}
+  const std::size_t n=std::strlen(id);bytes.push_back(static_cast<std::uint8_t>(n));
+  bytes.insert(bytes.end(),id,id+n);put16(bytes,count);
+ }
+ put32(bytes,testCrc32(bytes.data(),bytes.size()));
+ {std::ofstream out(path,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));}
+ PlayerState player;Inventory inventory;SurvivalState state;std::string error;
+ CHECK(PlayerStore::load(path,player,inventory,state,&error));
+ CHECK(player.x==1.25f&&player.y==12.0f&&player.z==-3.5f);
+ CHECK(inventory.countOf(itemId("minecraft:diamond_sword"))==1);
+ CHECK(inventory.countOf(itemId("minecraft:apple"))==2);
+ CHECK(inventory.slot(0).damage==0&&inventory.selectedSlot()==2);
+ CHECK(state.health==18&&state.hunger==9);
+ std::error_code ignored;std::filesystem::remove(path,ignored);
+}
 void testPlayerStoreRoundTripAndCorruption(){
  using namespace voxelcraft;
  const auto path=std::filesystem::temp_directory_path()/"voxelcraft-player-store.vxp";
@@ -617,7 +647,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
