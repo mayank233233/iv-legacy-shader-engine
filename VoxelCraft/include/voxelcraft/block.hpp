@@ -8,6 +8,10 @@ constexpr BlockId kOakLog=6,kOakLeaves=7,kOakPlanks=8,kSand=9,kWater=10,kCoalOre
 constexpr BlockId kAppleItem=100,kStickItem=101;
 enum class RenderLayer:std::uint8_t{Opaque,Cutout,Translucent};
 enum class ToolType:std::uint8_t{None,Pickaxe,Axe,Shovel,Hoe,Shears};
+struct BlockShape {
+ float minX=0.0f,minY=0.0f,minZ=0.0f;
+ float maxX=1.0f,maxY=1.0f,maxZ=1.0f;
+};
 struct BlockDefinition {
  BlockId id;const char* name;bool solid;bool occludes;RenderLayer layer;
  std::uint8_t lightEmission;std::uint8_t lightOpacity;
@@ -19,6 +23,11 @@ struct BlockDefinition {
  float friction=0.6f;
  ToolType preferredTool=ToolType::None;
  bool requiresCorrectTool=false;
+ // Local-space shapes; defaults describe a full unit cube.
+ BlockShape collisionShape{};
+ BlockShape selectionShape{};
+ bool hasCollisionShape=true;
+ bool hasSelectionShape=true;
 };
 class BlockRegistry {
 public:
