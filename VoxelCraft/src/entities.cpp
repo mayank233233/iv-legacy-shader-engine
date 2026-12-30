@@ -98,6 +98,11 @@ bool EntityManager::collectNearbyDrops(Inventory& inventory,float x,float y,floa
  }
  return collected;
 }
+bool EntityManager::spawnDrop(ItemId item,std::uint16_t count,float x,float y,float z,float velocityY)noexcept{
+ if(item==kInvalidItem||count==0||!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||!std::isfinite(velocityY))return false;
+ try{drops_.push_back({x,y,z,item,count,0.5f,velocityY,0.0f});return true;}
+ catch(...){return false;}
+}
 void EntityManager::update(const ChunkManager& world,float dt){
  spawnForChunks(world);
  for(auto it=considered_.begin();it!=considered_.end();){
