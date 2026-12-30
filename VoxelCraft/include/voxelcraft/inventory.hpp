@@ -23,6 +23,12 @@ public:
     void seedSandboxKit() noexcept;
     bool restoreSlot(std::size_t index,ItemId item,std::uint16_t count,std::uint16_t damage=0) noexcept;
     bool swapSlots(std::size_t first,std::size_t second) noexcept;
+    bool equipFromSlot(std::size_t inventoryIndex,EquipmentSlot slot) noexcept;
+    bool unequipToSlot(EquipmentSlot slot,std::size_t inventoryIndex) noexcept;
+    bool restoreEquipmentSlot(EquipmentSlot slot,ItemId item,std::uint16_t count,std::uint16_t damage=0) noexcept;
+    bool damageEquipment(EquipmentSlot slot,std::uint16_t amount=1) noexcept;
+    const InventorySlot& equipment(EquipmentSlot slot) const noexcept;
+    std::uint8_t armorPoints() const noexcept;
     bool restoreSelection(std::size_t index) noexcept;
     void clear() noexcept;
     std::size_t selectedSlot() const noexcept { return selected_; }
@@ -31,6 +37,7 @@ public:
     const std::array<InventorySlot,kInventorySlots>& slots() const noexcept { return slots_; }
 private:
     std::array<InventorySlot,kInventorySlots> slots_{};
+    std::array<InventorySlot,5> equipment_{};
     std::size_t selected_=0;
 };
 } // namespace voxelcraft
