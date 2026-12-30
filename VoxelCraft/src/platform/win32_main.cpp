@@ -34,6 +34,7 @@
 #include <deque>
 #include <iomanip>
 #include <fstream>
+#include <cstddef>
 #include <map>
 #include <set>
 
@@ -49,6 +50,7 @@ int gInventorySwapSource=-1;
 int gMouseX=0,gMouseY=0;
 PlayerState gPlayer;
 std::map<ChunkPos, Mesh> gMeshes;
+std::map<ChunkPos, GLuint> gMeshBuffers;
 std::deque<ChunkPos> gPendingMeshBuilds;
 std::set<ChunkPos> gPendingMeshSet;
 ChunkManager gWorld(81,4);
@@ -89,6 +91,70 @@ struct OpenGLCapabilities {
     bool vertexBufferObjects = false;
 };
 OpenGLCapabilities gOpenGL;
+
+#ifndef GL_ARRAY_BUFFER
+#define GL_ARRAY_BUFFER 0x8892
+#define GL_STATIC_DRAW 0x88E4
+#endif
+using GLsizeiptrCompat = std::ptrdiff_t;
+using PFNGLGENBUFFERSPROC = void (APIENTRY *)(GLsizei, GLuint*);
+using PFNGLBINDBUFFERPROC = void (APIENTRY *)(GLenum, GLuint);
+using PFNGLBUFFERDATAPROC = void (APIENTRY *)(GLenum, GLsizeiptrCompat, const void*, GLenum);
+using PFNGLDELETEBUFFERSPROC = void (APIENTRY *)(GLsizei, const GLuint*);
+PFNGLGENBUFFERSPROC pglGenBuffers = nullptr;
+PFNGLBINDBUFFERPROC pglBindBuffer = nullptr;
+PFNGLBUFFERDATAPROC pglBufferData = nullptr;
+PFNGLDELETEBUFFERSPROC pglDeleteBuffers = nullptr;
+bool gVboReady = false;
+
+PROC loadGLProc(const char* coreName, const char* arbName) {
+    PROC proc = wglGetProcAddress(coreName);
+    const auto value = reinterpret_cast<std::uintptr_t>(proc);
+    if (!proc || value == 1 || value == 2 || value == 3 ||
+        value == static_cast<std::uintptr_t>(-1)) {
+        proc = wglGetProcAddress(arbName);
+    }
+    const auto fallbackValue = reinterpret_cast<std::uintptr_t>(proc);
+    if (!proc || fallbackValue == 1 || fallbackValue == 2 ||
+        fallbackValue == 3 || fallbackValue == static_cast<std::uintptr_t>(-1)) return nullptr;
+    return proc;
+}
+
+void initializeVboFunctions() {
+    if (!gOpenGL.vertexBufferObjects) return;
+    pglGenBuffers = reinterpret_cast<PFNGLGENBUFFERSPROC>(loadGLProc("glGenBuffers", "glGenBuffersARB"));
+    pglBindBuffer = reinterpret_cast<PFNGLBINDBUFFERPROC>(loadGLProc("glBindBuffer", "glBindBufferARB"));
+    pglBufferData = reinterpret_cast<PFNGLBUFFERDATAPROC>(loadGLProc("glBufferData", "glBufferDataARB"));
+    pglDeleteBuffers = reinterpret_cast<PFNGLDELETEBUFFERSPROC>(loadGLProc("glDeleteBuffers", "glDeleteBuffersARB"));
+    gVboReady = pglGenBuffers && pglBindBuffer && pglBufferData && pglDeleteBuffers;
+    if (!gVboReady) {
+        pglGenBuffers = nullptr;
+        pglBindBuffer = nullptr;
+        pglBufferData = nullptr;
+        pglDeleteBuffers = nullptr;
+    }
+}
+
+void deleteChunkBuffer(ChunkPos position) {
+    const auto found = gMeshBuffers.find(position);
+    if (found == gMeshBuffers.end()) return;
+    if (gVboReady && found->second) pglDeleteBuffers(1, &found->second);
+    gMeshBuffers.erase(found);
+}
+
+void uploadChunkBuffer(ChunkPos position, const Mesh& mesh) {
+    deleteChunkBuffer(position);
+    if (!gVboReady || mesh.vertices.empty()) return;
+    GLuint buffer = 0;
+    pglGenBuffers(1, &buffer);
+    if (!buffer) return;
+    pglBindBuffer(GL_ARRAY_BUFFER, buffer);
+    const std::size_t byteCount = mesh.vertices.size() * sizeof(MeshVertex);
+    pglBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptrCompat>(byteCount),
+                  mesh.vertices.data(), GL_STATIC_DRAW);
+    pglBindBuffer(GL_ARRAY_BUFFER, 0);
+    gMeshBuffers[position] = buffer;
+}
 
 bool hasExtension(const char* extensions, const char* wanted) {
     if (!extensions || !wanted || !*wanted || std::strchr(wanted, ' ')) return false;
@@ -152,7 +218,8 @@ void writeOpenGLCapabilitiesLog() {
         << "OpenGL 1.4 core: " << (atLeastOpenGL(1, 4) ? "yes" : "no") << '\n'
         << "Multitexture: " << (gOpenGL.multitexture ? "yes" : "no") << '\n'
         << "Texture compression: " << (gOpenGL.textureCompression ? "yes" : "no") << '\n'
-        << "Vertex buffer objects: " << (gOpenGL.vertexBufferObjects ? "yes" : "no") << '\n'
+        << "Vertex buffer objects advertised: " << (gOpenGL.vertexBufferObjects ? "yes" : "no") << '\n'
+        << "Vertex buffer objects active: " << (gVboReady ? "yes" : "no") << '\n'
         << "Note: capability detection does not benchmark performance or prove GPU execution.\n";
 }
 
@@ -176,13 +243,19 @@ void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
         ++processed;
 
         if (!gWorld.findChunk(position)) {
+            deleteChunkBuffer(position);
             gMeshes.erase(position);
             continue;
         }
         const TextureUvSampler uvSampler = [](std::uint16_t id) { return gTextureAtlas.uvRect(id); };
         Mesh mesh = ChunkMesher::build(gWorld, position, uvSampler);
-        if (mesh.quadCount == 0) gMeshes.erase(position);
-        else gMeshes[position] = std::move(mesh);
+        if (mesh.quadCount == 0) {
+            deleteChunkBuffer(position);
+            gMeshes.erase(position);
+        } else {
+            uploadChunkBuffer(position, mesh);
+            gMeshes[position] = std::move(mesh);
+        }
     }
 }
 
@@ -376,7 +449,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
      <<" | DrawChunks "<<gVisibleChunkCount<<" | Culled "<<gFrustumCulledChunkCount
      <<" | GL "<<gOpenGL.version.substr(0, std::min<std::size_t>(gOpenGL.version.size(), 12))
-     <<" | VBO "<<(gOpenGL.vertexBufferObjects?"yes":"no")
+     <<" | VBO "<<(gVboReady?"active":(gOpenGL.vertexBufferObjects?"advertised":"off"))
      <<" | DrawCalls "<<gChunkDrawCalls<<" | Verts "<<gSubmittedVertices
      <<" | MeshQ "<<gPendingMeshBuilds.size()
      <<" | ms F:"<<std::fixed<<std::setprecision(1)<<gFrameMs
@@ -582,14 +655,29 @@ void renderFrame(int width,int height) {
         glTranslatef(static_cast<float>(static_cast<double>(entry.first.x) * 16.0),
                      0.0f,
                      static_cast<float>(static_cast<double>(entry.first.z) * 16.0));
-        glVertexPointer(3, GL_FLOAT, sizeof(MeshVertex), &mesh.vertices[0].x);
-        glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(MeshVertex), &mesh.vertices[0].r);
-        if (gAtlasTexture != 0) {
-            glTexCoordPointer(2, GL_FLOAT, sizeof(MeshVertex), &mesh.vertices[0].u);
+        const auto buffer = gMeshBuffers.find(entry.first);
+        const bool useVbo = gVboReady && buffer != gMeshBuffers.end() && buffer->second != 0;
+        if (useVbo) {
+            pglBindBuffer(GL_ARRAY_BUFFER, buffer->second);
+            glVertexPointer(3, GL_FLOAT, sizeof(MeshVertex),
+                            reinterpret_cast<const void*>(offsetof(MeshVertex, x)));
+            glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(MeshVertex),
+                           reinterpret_cast<const void*>(offsetof(MeshVertex, r)));
+            if (gAtlasTexture != 0) {
+                glTexCoordPointer(2, GL_FLOAT, sizeof(MeshVertex),
+                                  reinterpret_cast<const void*>(offsetof(MeshVertex, u)));
+            }
+        } else {
+            glVertexPointer(3, GL_FLOAT, sizeof(MeshVertex), &mesh.vertices[0].x);
+            glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(MeshVertex), &mesh.vertices[0].r);
+            if (gAtlasTexture != 0) {
+                glTexCoordPointer(2, GL_FLOAT, sizeof(MeshVertex), &mesh.vertices[0].u);
+            }
         }
         glDrawArrays(GL_QUADS, 0, static_cast<GLsizei>(mesh.vertices.size()));
         ++gChunkDrawCalls;
         gSubmittedVertices += mesh.vertices.size();
+        if (useVbo) pglBindBuffer(GL_ARRAY_BUFFER, 0);
         glPopMatrix();
     }
 
@@ -671,6 +759,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         MessageBoxA(gWindow,"Could not create a Win32/WGL OpenGL context.","VoxelCraft",MB_ICONERROR);return 2;
     }
     captureOpenGLCapabilities();
+    initializeVboFunctions();
     if(!supportsOpenGL11()){
         MessageBoxA(gWindow,"VoxelCraft requires an OpenGL 1.1 compatible driver.","Unsupported OpenGL",MB_ICONERROR);
         wglMakeCurrent(nullptr,nullptr);wglDeleteContext(gContext);ReleaseDC(gWindow,gDevice);return 3;
@@ -730,6 +819,10 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
             const SIZE_T memory=GetProcessMemoryInfo(GetCurrentProcess(),&counters,sizeof(counters))?counters.WorkingSetSize:0;
             setTitle(frames/titleElapsed,memory);frames=0.0;titleStart=now;
         }
+    }
+    if(gVboReady) {
+        for(const auto& entry:gMeshBuffers) if(entry.second) pglDeleteBuffers(1,&entry.second);
+        gMeshBuffers.clear();
     }
     if(gAtlasTexture)glDeleteTextures(1,&gAtlasTexture);
     wglMakeCurrent(nullptr,nullptr);if(gContext)wglDeleteContext(gContext);
