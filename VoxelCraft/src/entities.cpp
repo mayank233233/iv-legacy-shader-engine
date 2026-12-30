@@ -281,8 +281,10 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
     const float length=std::sqrt(tx*tx+ty*ty+tz*tz);
     if(length>0.001f){
      const float speed=9.0f;
+     const float flightTime=std::min(1.5f,length/speed);
+     const float verticalVelocity=ty/length*speed+2.0f*flightTime;
      try{
-      projectiles_.push_back({mob.x,mob.y+1.15f,mob.z,tx/length*speed,ty/length*speed,tz/length*speed,3.0f,ProjectileKind::Arrow});
+      projectiles_.push_back({mob.x,mob.y+1.15f,mob.z,tx/length*speed,verticalVelocity,tz/length*speed,3.0f,ProjectileKind::Arrow});
       mob.attackCooldown=2.0f;
      }catch(...){mob.attackCooldown=0.25f;}
     }
