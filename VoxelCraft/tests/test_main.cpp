@@ -643,7 +643,7 @@ void testSurvivalHealthHungerAndFood(){
  CHECK(unraised.health==15);
  state.hunger=0;state.healthTimer=3.0f;SurvivalSystem::update(state,1.0f,false);CHECK(state.health==11);
  state.health=1;SurvivalSystem::damage(state,5);CHECK(!state.alive());
- SurvivalSystem::respawn(state);CHECK(state.alive()&&state.health==20&&state.hunger==20);
+ SurvivalSystem::respawn(state);CHECK(state.alive()&&state.health==20&&state.hunger==20&&state.saturation==5.0f);
  state.creative=true;SurvivalSystem::damage(state,100);CHECK(state.health==20);
 }
 void testSelectedFoodConsumption(){
@@ -669,6 +669,14 @@ void testSelectedFoodConsumption(){
  CHECK(honey.add(itemId("minecraft:honey_bottle"),1));CHECK(honey.selectHotbar(0));
  CHECK(SurvivalSystem::eatSelectedFood(honeyState,honey));
  CHECK(honey.countOf(itemId("minecraft:glass_bottle"))==1&&honeyState.hunger==11);
+ Inventory golden;SurvivalState goldenState;goldenState.hunger=10;goldenState.saturation=0.0f;
+ CHECK(golden.add(itemId("minecraft:golden_carrot"),1));CHECK(golden.selectHotbar(0));
+ CHECK(SurvivalSystem::eatSelectedFood(goldenState,golden));
+ CHECK(goldenState.hunger==16&&goldenState.saturation==14.4f);
+ Inventory steak;SurvivalState steakState;steakState.hunger=5;steakState.saturation=0.0f;
+ CHECK(steak.add(itemId("minecraft:cooked_beef"),1));CHECK(steak.selectHotbar(0));
+ CHECK(SurvivalSystem::eatSelectedFood(steakState,steak));
+ CHECK(steakState.hunger==13&&steakState.saturation==12.8f);
  Inventory full;SurvivalState fullState;fullState.hunger=5;
  CHECK(full.restoreSlot(0,itemId("minecraft:mushroom_stew"),1));
  for(std::size_t i=1;i<kInventorySlots;++i)CHECK(full.restoreSlot(i,itemId("minecraft:stone"),64));
