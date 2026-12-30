@@ -12,6 +12,7 @@ on:
   pull_request:
     paths:
       - "VoxelCraft/**"
+      - "tools/analyze_renderer_benchmark.py"
       - ".github/workflows/voxelcraft.yml"
   workflow_dispatch:
 
