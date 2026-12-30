@@ -8,6 +8,7 @@ constexpr std::size_t kInventorySlots=36,kHotbarSlots=9;
 struct InventorySlot {
     ItemId item=kInvalidItem;
     std::uint16_t count=0;
+    std::uint16_t damage=0;
     bool empty() const noexcept { return item==kInvalidItem || count==0; }
 };
 class Inventory {
@@ -16,10 +17,11 @@ public:
     bool remove(ItemId item,std::uint16_t count=1) noexcept;
     std::uint32_t countOf(ItemId item) const noexcept;
     bool consumeSelected(std::uint16_t count=1) noexcept;
+    bool damageSelected(std::uint16_t amount=1) noexcept;
     bool selectHotbar(std::size_t slot) noexcept;
     void cycleHotbar(int direction) noexcept;
     void seedSandboxKit() noexcept;
-    bool restoreSlot(std::size_t index,ItemId item,std::uint16_t count) noexcept;
+    bool restoreSlot(std::size_t index,ItemId item,std::uint16_t count,std::uint16_t damage=0) noexcept;
     bool swapSlots(std::size_t first,std::size_t second) noexcept;
     bool restoreSelection(std::size_t index) noexcept;
     void clear() noexcept;
