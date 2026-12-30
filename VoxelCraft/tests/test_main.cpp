@@ -1088,6 +1088,29 @@ void testNaturalHostileSpawnLightConditions(){
   CHECK(mob.y>=1.0f);
  }
 }
+void testHostileSunlightBurn(){
+ using namespace voxelcraft;
+ ChunkManager world(2,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
+ if(floor)for(int z=0;z<16;++z)for(int x=0;x<16;++x)floor->setLocal(x,0,z,kStone);
+ for(int z=0;z<16;++z)for(int x=0;x<16;++x)world.setSkyLight(x,2,z,15);
+ PlayerState player;player.x=1.5f;player.y=1.0f;player.z=1.5f;
+ SurvivalState survival;Inventory inventory;EntityManager entities;
+ CHECK(entities.spawnHostile(HostileKind::Zombie,12.5f,1.0f,1.5f,321U));
+ for(int i=0;i<11;++i)entities.updateHostiles(world,0.1f,player,survival,inventory);
+ CHECK(entities.hostiles().size()==1);
+ if(!entities.hostiles().empty()){
+  CHECK(entities.hostiles()[0].health==18);
+  CHECK(entities.hostiles()[0].burningTimer>=0.0f&&entities.hostiles()[0].burningTimer<1.0f);
+ }
+ for(int z=0;z<16;++z)for(int x=0;x<16;++x)world.setSkyLight(x,2,z,0);
+ const int healthAfterSun=entities.hostiles().empty()?0:entities.hostiles()[0].health;
+ for(int i=0;i<5;++i)entities.updateHostiles(world,0.1f,player,survival,inventory);
+ CHECK(entities.hostiles().size()==1);
+ if(!entities.hostiles().empty()){
+  CHECK(entities.hostiles()[0].health==healthAfterSun);
+  CHECK(entities.hostiles()[0].burningTimer==0.0f);
+ }
+}
 void testHostileEntityPersistence(){
  using namespace voxelcraft;
  const auto path=std::filesystem::temp_directory_path()/"voxelcraft-hostile-store.vxe";
@@ -1109,6 +1132,9 @@ void testHostileEntityPersistence(){
  CHECK(!ranged.projectiles().empty());
  for(const auto& mob:ranged.hostiles())CHECK(source.spawnHostile(mob.kind,mob.x,mob.y,mob.z,mob.randomState));
  if(!ranged.projectiles().empty())CHECK(source.restoreProjectiles(ranged.projectiles()));
+ HostileMob burningMob;burningMob.kind=HostileKind::Zombie;burningMob.x=12.5f;burningMob.y=1.0f;burningMob.z=12.5f;burningMob.burningTimer=0.55f;
+ auto mobsWithBurningState=source.hostiles();mobsWithBurningState.push_back(burningMob);
+ CHECK(source.restoreHostiles(mobsWithBurningState));
  const auto beforeMobs=source.hostiles();const auto beforeProjectiles=source.projectiles();
  std::string error;CHECK(EntityStore::save(source,path,&error));CHECK(error.empty());
  EntityManager restored;CHECK(EntityStore::load(restored,path,&error));CHECK(error.empty());
@@ -1117,7 +1143,7 @@ void testHostileEntityPersistence(){
  if(restored.hostiles().size()==beforeMobs.size())for(std::size_t i=0;i<beforeMobs.size();++i){
   const auto& a=beforeMobs[i];const auto& b=restored.hostiles()[i];
   CHECK(a.x==b.x&&a.y==b.y&&a.z==b.z&&a.health==b.health);
-  CHECK(a.attackCooldown==b.attackCooldown&&a.fuseTimer==b.fuseTimer&&a.primed==b.primed);
+  CHECK(a.attackCooldown==b.attackCooldown&&a.fuseTimer==b.fuseTimer&&a.burningTimer==b.burningTimer&&a.primed==b.primed);
   CHECK(a.knockbackX==b.knockbackX&&a.knockbackZ==b.knockbackZ&&a.randomState==b.randomState&&a.kind==b.kind);
  }
  if(restored.projectiles().size()==beforeProjectiles.size())for(std::size_t i=0;i<beforeProjectiles.size();++i){
@@ -1155,8 +1181,19 @@ void testEntityStoreLegacyVersionCompatibility(){
    else CHECK(animal.knockbackX==1.25f&&animal.knockbackZ==-0.5f);
   }
  }
+ std::vector<std::uint8_t> versionFour={'V','X','E','N','T','I','T','Y'};
+ put32(versionFour,4);put32(versionFour,0);put32(versionFour,0);put32(versionFour,1);put32(versionFour,0);
+ putFloat(versionFour,5.0f);putFloat(versionFour,1.0f);putFloat(versionFour,6.0f);putFloat(versionFour,180.0f);
+ put32(versionFour,20);putFloat(versionFour,0.75f);putFloat(versionFour,0.0f);
+ putFloat(versionFour,0.5f);putFloat(versionFour,-0.25f);put32(versionFour,0xABCDEF01U);
+ versionFour.push_back(static_cast<std::uint8_t>(HostileKind::Zombie));versionFour.push_back(0U);
+ put32(versionFour,testCrc32(versionFour.data(),versionFour.size()));
+ {std::ofstream out(path,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(versionFour.data()),static_cast<std::streamsize>(versionFour.size()));}
+ EntityManager v4Loaded;std::string v4Error;CHECK(EntityStore::load(v4Loaded,path,&v4Error));CHECK(v4Error.empty());
+ CHECK(v4Loaded.hostiles().size()==1&&v4Loaded.hostiles()[0].burningTimer==0.0f);
+ CHECK(v4Loaded.hostiles()[0].x==5.0f&&v4Loaded.hostiles()[0].health==20);
  std::vector<std::uint8_t> truncated={'V','X','E','N','T','I','T','Y'};
- put32(truncated,4);put32(truncated,0);put32(truncated,0);
+ put32(truncated,5);put32(truncated,0);put32(truncated,0);put32(truncated,0);put32(truncated,0);
  put32(truncated,testCrc32(truncated.data(),truncated.size()));
  {std::ofstream out(path,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(truncated.data()),static_cast<std::streamsize>(truncated.size()));}
  EntityManager retained;CHECK(retained.spawnHostile(HostileKind::Zombie,1.0f,2.0f,3.0f,77U));
@@ -1229,7 +1266,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testNaturalHostileSpawnLightConditions();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testNaturalHostileSpawnLightConditions();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
