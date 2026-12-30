@@ -14,7 +14,10 @@ void emitVertex(Mesh& m,const std::array<float,3>& p,const std::array<float,3>& 
  m.vertices.push_back({p[0],p[1],p[2],n[0],n[1],n[2],shade(def.color[0]),shade(def.color[1]),shade(def.color[2]),def.color[3],tex,u,v});
 }}
 Mesh GreedyMesher::build(const BlockSampler& sample,const BlockRegistry& registry,const TextureUvSampler& uv,const LightSampler& light){
- Mesh mesh;if(!sample)return mesh;std::array<FaceKey,256> mask{};
+ Mesh mesh;append(mesh,sample,registry,uv,light);return mesh;
+}
+void GreedyMesher::append(Mesh& mesh,const BlockSampler& sample,const BlockRegistry& registry,const TextureUvSampler& uv,const LightSampler& light,float yOffset){
+ if(!sample)return;std::array<FaceKey,256> mask{};
  for(int axis=0;axis<3;++axis){const int u=(axis+1)%3,v=(axis+2)%3;
   for(int direction:{-1,1}){
    const std::array<float,3> normal=axis==0?std::array<float,3>{{float(direction),0,0}}:
@@ -37,6 +40,7 @@ Mesh GreedyMesher::build(const BlockSampler& sample,const BlockRegistry& registr
      const float pf=static_cast<float>(plane),i0=static_cast<float>(i),i1=static_cast<float>(i+w),j0=static_cast<float>(j),j1=static_cast<float>(j+h);
      std::array<float,3> p0{{0,0,0}},p1{{0,0,0}},p2{{0,0,0}},p3{{0,0,0}};
      p0[axis]=pf;p1[axis]=pf;p2[axis]=pf;p3[axis]=pf;p0[u]=i0;p1[u]=i1;p2[u]=i1;p3[u]=i0;p0[v]=j0;p1[v]=j0;p2[v]=j1;p3[v]=j1;
+     p0[1]+=yOffset;p1[1]+=yOffset;p2[1]+=yOffset;p3[1]+=yOffset;
      const auto& def=registry.get(key.block);const TextureUv rect=uv?uv(key.texture):TextureUv{};
      const float du=(rect.u1-rect.u0)/16.0f,dv=(rect.v1-rect.v0)/16.0f;
      const float u1=rect.u0+du*w,v1=rect.v0+dv*h;
@@ -46,7 +50,7 @@ Mesh GreedyMesher::build(const BlockSampler& sample,const BlockRegistry& registr
     }
    }
   }
- }return mesh;
+ }
 }
 std::size_t GreedyMesher::countVisibleUnitFaces(const BlockSampler& sample,const BlockRegistry& registry){
  if(!sample)return 0;
