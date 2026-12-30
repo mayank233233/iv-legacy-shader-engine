@@ -137,6 +137,12 @@ void testBlockRaycast(){
     const RaycastHit hit=PlayerPhysics::raycast(world,0.5f,1.5f,0.5f,1.0f,0.0f,0.0f,8.0f);
     CHECK(hit.hit);CHECK(hit.block==kStone);CHECK(hit.x==3&&hit.y==1&&hit.z==0);
     CHECK(hit.previousX==2&&hit.normalX==-1);CHECK(hit.distance>2.49f&&hit.distance<2.51f);
+    ChunkManager fluidWorld(4,2);CHECK(fluidWorld.setBlock(2,1,0,kWater));
+    const RaycastHit fluidHit=PlayerPhysics::raycast(fluidWorld,0.5f,1.5f,0.5f,1.0f,0.0f,0.0f,5.0f);
+    CHECK(fluidHit.hit&&fluidHit.block==kWater);
+    CHECK(fluidHit.x==2&&fluidHit.normalX==-1);
+    const RaycastHit tooNear=PlayerPhysics::raycast(fluidWorld,0.5f,1.5f,0.5f,1.0f,0.0f,0.0f,1.0f);
+    CHECK(!tooNear.hit);
 }
 void testChunkMesherNeighbourAndSectionBoundaries(){
     using namespace voxelcraft;
