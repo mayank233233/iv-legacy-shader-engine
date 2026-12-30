@@ -50,6 +50,8 @@ bool EntityManager::restoreAnimals(const std::vector<AnimalEntity>& animals)noex
  for(const auto& animal:animals){
   if(!std::isfinite(animal.x)||!std::isfinite(animal.y)||!std::isfinite(animal.z)||
      !std::isfinite(animal.yaw)||!std::isfinite(animal.thinkTimer)||!std::isfinite(animal.walkTimer)||
+     !std::isfinite(animal.knockbackX)||!std::isfinite(animal.knockbackZ)||
+     std::fabs(animal.knockbackX)>5.0f||std::fabs(animal.knockbackZ)>5.0f||
      std::fabs(animal.x)>10000000.0f||std::fabs(animal.y)>10000000.0f||std::fabs(animal.z)>10000000.0f||
      animal.yaw<0.0f||animal.yaw>=360.0f||animal.health<1||animal.health>10||
      animal.thinkTimer<0.0f||animal.thinkTimer>60.0f||
@@ -94,6 +96,19 @@ bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,fl
   if(px*px+py*py+pz*pz<=0.48f*0.48f){nearest=along;target=it;}
  }
  if(target==animals_.end())return false;
+ const float awayX=target->x-ox,awayZ=target->z-oz;
+ const float horizontalLength=std::sqrt(awayX*awayX+awayZ*awayZ);
+ const float impulse=3.0f;
+ if(horizontalLength>0.0001f){
+  target->knockbackX=std::max(-5.0f,std::min(5.0f,target->knockbackX+awayX/horizontalLength*impulse));
+  target->knockbackZ=std::max(-5.0f,std::min(5.0f,target->knockbackZ+awayZ/horizontalLength*impulse));
+ }else{
+  const float fallbackLength=std::sqrt(dx*dx+dz*dz);
+  if(fallbackLength>0.0001f){
+   target->knockbackX=std::max(-5.0f,std::min(5.0f,target->knockbackX+dx/fallbackLength*impulse));
+   target->knockbackZ=std::max(-5.0f,std::min(5.0f,target->knockbackZ+dz/fallbackLength*impulse));
+  }
+ }
  target->health=std::max(0,target->health-damage);
  if(target->health==0){
   const auto& registry=ItemRegistry::defaults();
@@ -162,6 +177,21 @@ void EntityManager::update(const ChunkManager& world,float dt){
   }
  }
  for(auto& animal:animals_){
+  const float knockbackSpeed=std::sqrt(animal.knockbackX*animal.knockbackX+animal.knockbackZ*animal.knockbackZ);
+  if(knockbackSpeed>0.001f){
+   const float nx=animal.x+animal.knockbackX*dt;
+   const float nz=animal.z+animal.knockbackZ*dt;
+   const int bx=static_cast<int>(std::floor(nx)),bz=static_cast<int>(std::floor(nz));
+   float ny=0.0f;
+   if(world.findChunk({ChunkManager::chunkCoordinate(bx),ChunkManager::chunkCoordinate(bz)})&&
+      findGrassSurface(world,bx,bz,ny)&&std::fabs(ny-animal.y)<=1.05f){
+    animal.x=nx;animal.z=nz;animal.y=ny;
+   }else{
+    animal.knockbackX=0.0f;animal.knockbackZ=0.0f;
+   }
+   const float damping=std::max(0.0f,1.0f-6.0f*dt);
+   animal.knockbackX*=damping;animal.knockbackZ*=damping;
+  }
   animal.thinkTimer-=dt;
   if(animal.thinkTimer<=0.0f){
    const std::uint32_t r=nextRandom(animal.randomState);
