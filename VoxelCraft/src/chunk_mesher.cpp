@@ -22,47 +22,75 @@ Mesh ChunkMesher::build(const ChunkManager& world, ChunkPos position,
         // vertical space above terrain and caves.
         if (!section || section->nonAirBlockCount() == 0) continue;
 
-        // The greedy mesher samples thousands of voxels. Most samples belong
-        // to this chunk section; serve those directly instead of performing a
-        // std::map chunk lookup for every block and light read. Only boundary
-        // samples fall back to the world manager so adjacent chunks and
-        // vertical section boundaries remain correctly occluded.
-        const BlockSampler block = [&world, section, originX, originZ, baseY]
+        // Resolve the six adjacent section pointers once. The greedy sweep
+        // repeatedly samples the same chunk borders; routing those reads
+        // through ChunkManager's std::map for every face is unnecessary.
+        // A missing neighbour remains air/light-zero, matching world sampling.
+        const ChunkSection* west = nullptr;
+        const ChunkSection* east = nullptr;
+        const ChunkSection* north = nullptr;
+        const ChunkSection* south = nullptr;
+        if (position.x > std::numeric_limits<std::int32_t>::min()) {
+            const Chunk* neighbour = world.findChunk({position.x - 1, position.z});
+            west = neighbour ? neighbour->section(sectionIndex) : nullptr;
+        }
+        if (position.x < std::numeric_limits<std::int32_t>::max()) {
+            const Chunk* neighbour = world.findChunk({position.x + 1, position.z});
+            east = neighbour ? neighbour->section(sectionIndex) : nullptr;
+        }
+        if (position.z > std::numeric_limits<std::int32_t>::min()) {
+            const Chunk* neighbour = world.findChunk({position.x, position.z - 1});
+            north = neighbour ? neighbour->section(sectionIndex) : nullptr;
+        }
+        if (position.z < std::numeric_limits<std::int32_t>::max()) {
+            const Chunk* neighbour = world.findChunk({position.x, position.z + 1});
+            south = neighbour ? neighbour->section(sectionIndex) : nullptr;
+        }
+        const ChunkSection* below = sectionIndex > 0
+            ? chunk->section(sectionIndex - 1) : nullptr;
+        const ChunkSection* above = sectionIndex + 1 < chunk->sectionCount()
+            ? chunk->section(sectionIndex + 1) : nullptr;
+
+        const BlockSampler block = [section, west, east, north, south, below, above]
             (int x, int y, int z) -> BlockId {
-                if (x >= 0 && x < 16 && y >= 0 && y < 16 && z >= 0 && z < 16) {
+                if (x >= 0 && x < 16 && y >= 0 && y < 16 && z >= 0 && z < 16)
                     return section->get(x, y, z);
-                }
-                const std::int64_t worldX = originX + x;
-                const std::int64_t worldZ = originZ + z;
-                if (worldX < std::numeric_limits<std::int32_t>::min() ||
-                    worldX > std::numeric_limits<std::int32_t>::max() ||
-                    worldZ < std::numeric_limits<std::int32_t>::min() ||
-                    worldZ > std::numeric_limits<std::int32_t>::max()) {
-                    return kAir;
-                }
-                return world.getBlock(static_cast<std::int32_t>(worldX),
-                                      baseY + y,
-                                      static_cast<std::int32_t>(worldZ));
+                if (x < 0 && west && y >= 0 && y < 16 && z >= 0 && z < 16)
+                    return west->get(15, y, z);
+                if (x >= 16 && east && y >= 0 && y < 16 && z >= 0 && z < 16)
+                    return east->get(0, y, z);
+                if (z < 0 && north && x >= 0 && x < 16 && y >= 0 && y < 16)
+                    return north->get(x, y, 15);
+                if (z >= 16 && south && x >= 0 && x < 16 && y >= 0 && y < 16)
+                    return south->get(x, y, 0);
+                if (y < 0 && below && x >= 0 && x < 16 && z >= 0 && z < 16)
+                    return below->get(x, 15, z);
+                if (y >= 16 && above && x >= 0 && x < 16 && z >= 0 && z < 16)
+                    return above->get(x, 0, z);
+                return kAir;
             };
 
-        const LightSampler light = [&world, section, originX, originZ, baseY]
+        const LightSampler light = [section, west, east, north, south, below, above]
             (int x, int y, int z) -> std::uint8_t {
-                if (x >= 0 && x < 16 && y >= 0 && y < 16 && z >= 0 && z < 16) {
-                    return std::max(section->skyLight(x, y, z),
-                                    section->blockLight(x, y, z));
-                }
-                const std::int64_t worldX = originX + x;
-                const std::int64_t worldZ = originZ + z;
-                if (worldX < std::numeric_limits<std::int32_t>::min() ||
-                    worldX > std::numeric_limits<std::int32_t>::max() ||
-                    worldZ < std::numeric_limits<std::int32_t>::min() ||
-                    worldZ > std::numeric_limits<std::int32_t>::max()) {
+                const ChunkSection* source = section;
+                int localX = x, localY = y, localZ = z;
+                if (x < 0 && west && y >= 0 && y < 16 && z >= 0 && z < 16) {
+                    source = west; localX = 15;
+                } else if (x >= 16 && east && y >= 0 && y < 16 && z >= 0 && z < 16) {
+                    source = east; localX = 0;
+                } else if (z < 0 && north && x >= 0 && x < 16 && y >= 0 && y < 16) {
+                    source = north; localZ = 15;
+                } else if (z >= 16 && south && x >= 0 && x < 16 && y >= 0 && y < 16) {
+                    source = south; localZ = 0;
+                } else if (y < 0 && below && x >= 0 && x < 16 && z >= 0 && z < 16) {
+                    source = below; localY = 15;
+                } else if (y >= 16 && above && x >= 0 && x < 16 && z >= 0 && z < 16) {
+                    source = above; localY = 0;
+                } else if (x < 0 || x >= 16 || y < 0 || y >= 16 || z < 0 || z >= 16) {
                     return 0;
                 }
-                const auto ix = static_cast<std::int32_t>(worldX);
-                const auto iz = static_cast<std::int32_t>(worldZ);
-                return std::max(world.getSkyLight(ix, baseY + y, iz),
-                                world.getBlockLight(ix, baseY + y, iz));
+                return std::max(source->skyLight(localX, localY, localZ),
+                                source->blockLight(localX, localY, localZ));
             };
 
         // Append each section directly to the chunk mesh. This avoids a
