@@ -20,6 +20,7 @@
 #include "voxelcraft/player_store.hpp"
 #include "voxelcraft/entities.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <map>
 #include <utility>
@@ -362,7 +363,7 @@ void writeOpenGLCapabilitiesLog() {
         << "Note: capability detection does not benchmark performance or prove GPU execution.\n";
 }
 
-void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
+void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 4) {
     gMeshBuildsThisFrame = 0;
     gMeshedVerticesThisFrame = 0;
     // Dirty notifications can arrive faster than this low-end CPU can mesh
@@ -376,8 +377,14 @@ void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
         }
     }
 
+    // Spend a small, bounded amount of frame time on queued work. Always
+    // service at least one item to prevent starvation, then use remaining
+    // budget for cheap meshes instead of imposing a fixed one-chunk ceiling.
+    constexpr auto kMeshBudget = std::chrono::microseconds(2000);
+    const auto meshStart = std::chrono::steady_clock::now();
     std::size_t processed = 0;
-    while (!gPendingMeshBuilds.empty() && processed < maxBuildsPerFrame) {
+    while (!gPendingMeshBuilds.empty() && processed < maxBuildsPerFrame &&
+           (processed == 0 || std::chrono::steady_clock::now() - meshStart < kMeshBudget)) {
         const ChunkPos position = gPendingMeshBuilds.front();
         gPendingMeshBuilds.pop_front();
         gPendingMeshSet.erase(position);
