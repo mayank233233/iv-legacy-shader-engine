@@ -41,18 +41,21 @@ bool PlayerStore::save(const std::filesystem::path& path,const PlayerState& p,co
                       const SurvivalState& s,std::string* error){
  try{
   if(path.empty()||!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.z)){fail(error,"Invalid player save path or position.");return false;}
-  std::vector<std::uint8_t> b;b.insert(b.end(),magic.begin(),magic.end());u32(b,3);
+  std::vector<std::uint8_t> b;b.insert(b.end(),magic.begin(),magic.end());u32(b,4);
   f32(b,p.x);f32(b,p.y);f32(b,p.z);u16(b,static_cast<std::uint16_t>(s.health));u16(b,static_cast<std::uint16_t>(s.hunger));
   u16(b,static_cast<std::uint16_t>(inv.selectedSlot()));u16(b,s.creative?1U:0U);
   const auto& registry=ItemRegistry::defaults();
-  for(const auto& slot:inv.slots()){
+  const auto appendSlot=[&](const InventorySlot& slot)->bool{
    const char* identifier=slot.empty()?"":registry.get(slot.item).identifier;
    const std::size_t length=std::strlen(identifier);
-   if(length>255){fail(error,"Item identifier is too long to save.");return false;}
+   if(length>255)return false;
    u8(b,static_cast<std::uint8_t>(length));
    b.insert(b.end(),identifier,identifier+length);
-   u16(b,slot.count);u16(b,slot.damage);
-  }
+   u16(b,slot.count);u16(b,slot.damage);return true;
+  };
+  for(const auto& slot:inv.slots())if(!appendSlot(slot)){fail(error,"Item identifier is too long to save.");return false;}
+  for(EquipmentSlot slot:{EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet,EquipmentSlot::Offhand})
+   if(!appendSlot(inv.equipment(slot))){fail(error,"Equipment identifier is too long to save.");return false;}
   u32(b,crc(b.data(),b.size()));
   const auto parent=path.parent_path();if(!parent.empty()){std::error_code ec;std::filesystem::create_directories(parent,ec);if(ec){fail(error,"Could not create player-save directory.");return false;}}
   auto temp=path;temp+=".tmp";
@@ -78,7 +81,7 @@ bool PlayerStore::load(const std::filesystem::path& path,PlayerState& p,Inventor
    fail(error,"Player save signature or checksum failed.");return false;
   }
   const std::uint32_t version=r32(b,8);
-  if(version<1||version>3){fail(error,"Unsupported player-save version.");return false;}
+  if(version<1||version>4){fail(error,"Unsupported player-save version.");return false;}
   if(version==1&&b.size()!=8+4+12+8+36*4+4){fail(error,"Legacy player save has an invalid length.");return false;}
   PlayerState cp=p;Inventory ci;ci.clear();SurvivalState cs=s;
   cp.x=rf32(b,12);cp.y=rf32(b,16);cp.z=rf32(b,20);
@@ -95,15 +98,28 @@ bool PlayerStore::load(const std::filesystem::path& path,PlayerState& p,Inventor
    }else{
     if(pos>=b.size()-4){fail(error,"Player inventory data is truncated.");return false;}
     const std::size_t length=b[pos++];
-    const std::size_t extra=version==3?4U:2U;
+    const std::size_t extra=version>=3?4U:2U;
     if(pos+length+extra>b.size()-4){fail(error,"Player inventory identifier is truncated.");return false;}
     if(length){const std::string identifier(reinterpret_cast<const char*>(b.data()+pos),length);id=ItemRegistry::defaults().find(identifier.c_str());}
     pos+=length;count=r16(b,pos);pos+=2;
-    if(version==3){damage=r16(b,pos);pos+=2;}
+    if(version>=3){damage=r16(b,pos);pos+=2;}
     if(length&&id==kInvalidItem){fail(error,"Player save references an unknown item identifier.");return false;}
    }
    if((count==0)!=(id==kInvalidItem)||!ci.restoreSlot(i,id,count,damage)){
     fail(error,"Player inventory data is invalid.");return false;
+   }
+  }
+  if(version>=4){
+   for(EquipmentSlot slot:{EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet,EquipmentSlot::Offhand}){
+    if(pos>=b.size()-4){fail(error,"Player equipment data is truncated.");return false;}
+    const std::size_t length=b[pos++];
+    if(pos+length+4>b.size()-4){fail(error,"Player equipment identifier is truncated.");return false;}
+    ItemId id=kInvalidItem;
+    if(length){const std::string identifier(reinterpret_cast<const char*>(b.data()+pos),length);id=ItemRegistry::defaults().find(identifier.c_str());}
+    pos+=length;const auto count=r16(b,pos);pos+=2;const auto damage=r16(b,pos);pos+=2;
+    if((length&&id==kInvalidItem)||!ci.restoreEquipmentSlot(slot,id,count,damage)){
+     fail(error,"Player equipment data is invalid.");return false;
+    }
    }
   }
   if(version>=2&&pos!=b.size()-4){fail(error,"Player save contains trailing inventory data.");return false;}
