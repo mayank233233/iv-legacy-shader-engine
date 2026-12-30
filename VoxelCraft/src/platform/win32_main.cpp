@@ -257,6 +257,7 @@ void updatePlayer(float dt) {
     gAttackCooldown=std::max(0.0f,gAttackCooldown-std::max(0.0f,dt));
     updateMining(dt);
     gEntities.update(gWorld,dt);
+    gEntities.collectNearbyDrops(gInventory,gPlayer.x,gPlayer.y+0.5f,gPlayer.z);
     gPlayerSaveClock+=std::max(0.0f,dt);
     if(gPlayerSaveClock>=10.0f){savePlayerState();gPlayerSaveClock=0.0f;}
 }
