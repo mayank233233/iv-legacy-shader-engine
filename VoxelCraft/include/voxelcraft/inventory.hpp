@@ -31,6 +31,7 @@ public:
     bool damageEquipment(EquipmentSlot slot,std::uint16_t amount=1) noexcept;
     const InventorySlot& equipment(EquipmentSlot slot) const noexcept;
     std::uint8_t armorPoints() const noexcept;
+    float armorToughness() const noexcept;
     bool restoreSelection(std::size_t index) noexcept;
     void clear() noexcept;
     std::size_t selectedSlot() const noexcept { return selected_; }
