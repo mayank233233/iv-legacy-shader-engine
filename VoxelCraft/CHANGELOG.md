@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2 — usable inventory screen
+- Added an in-game 36-slot inventory overlay, opened with E and closed with E or Escape.
+- Added click-select then click-destination slot swapping, including movement between hotbar and main inventory.
+- Pauses player movement while the inventory is open and prevents world block interaction from inventory clicks.
+- Added bounds-checked inventory slot swapping and unit coverage.
+
 ## 0.5.1 — legacy OpenGL runtime fallback
 - Lowered the runtime minimum to OpenGL 1.1 because the current renderer uses only OpenGL 1.1 fixed-function entry points; OpenGL 1.4+ remains recommended for the target GMA 3100.
 - Added an automated Windows GUI launch-and-capture smoke test for changes on the isolated VoxelCraft branch.
