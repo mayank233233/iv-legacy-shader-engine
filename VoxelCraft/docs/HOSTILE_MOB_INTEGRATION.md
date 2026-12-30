@@ -26,7 +26,7 @@ In the existing attack-target path, obtain `const ItemCombatProfile profile = It
 
 ## Required rendering integration
 
-Draw entries from `gEntities.hostiles()` and `gEntities.projectiles()` in world space. Hostile kinds are `Zombie`, `Skeleton`, `Creeper`, and `Spider`; projectile kind is currently `Arrow`. Zombies and skeletons enter the burning state while exposed to strong sky light; the renderer should show a simple burning visual whenever `burningTimer` is positive. Rendering must stay within the renderer owner's OpenGL 1.1 compatibility path and must not assume shaders, VBOs, or newer extensions.
+Draw entries from `gEntities.hostiles()` and `gEntities.projectiles()` in world space. Hostile kinds are `Zombie`, `Skeleton`, `Creeper`, and `Spider`; projectile kind is currently `Arrow`. Zombies and skeletons enter the burning state while exposed to strong sky light; the renderer should show a simple burning visual whenever `burningTimer` is positive. Creeper explosions modify the world through `ChunkManager::setBlock`, so the renderer update loop must consume/rebuild dirty chunk meshes after `updateHostiles` runs. Rendering must stay within the renderer owner's OpenGL 1.1 compatibility path and must not assume shaders, VBOs, or newer extensions.
 
 ## Ownership
 
