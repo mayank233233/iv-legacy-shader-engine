@@ -68,6 +68,9 @@ The resulting application is build/Release/VoxelCraft.exe.
 - F: eat an apple when hunger is not full.
 - G: toggle creative mode; R: respawn after health reaches zero.
 - Shift: move faster.
+- F8: toggle VBO use when the driver passes the VBO operation test.
+- F9: toggle the combined MultiDraw path when the driver passes its operation test; it is off by default pending visual/A-B validation.
+- F10: start/stop a per-frame renderer benchmark CSV capture (`renderer_benchmark.csv`).
 - Left mouse: break the targeted block and collect it (6-block reach).
 - Right mouse: place the selected block and consume one item.
 - Escape: close inventory, or quit when inventory is closed.
