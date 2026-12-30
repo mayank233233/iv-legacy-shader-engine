@@ -221,7 +221,7 @@ void EntityManager::updateHostiles(const ChunkManager& world,float dt,PlayerStat
   const float dx=player.x-mob.x,dz=player.z-mob.z;
   const float distance=std::sqrt(dx*dx+dz*dz);
   if(distance>36.0f){mob.health=0;continue;}
-  if(distance>0.001f)mob.yaw=std::atan2(dx,dz)*57.2957795131f;
+  if(distance>0.001f){mob.yaw=std::atan2(dx,dz)*57.2957795131f;if(mob.yaw<0.0f)mob.yaw+=360.0f;}
   if(mob.kind==HostileKind::Creeper){
    if(distance<=3.0f){
     mob.primed=true;mob.fuseTimer+=dt;
