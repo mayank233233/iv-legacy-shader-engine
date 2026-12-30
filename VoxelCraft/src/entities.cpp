@@ -92,9 +92,12 @@ bool EntityManager::collectNearbyDrops(Inventory& inventory,float x,float y,floa
  bool collected=false;const float radius2=radius*radius;
  for(auto it=drops_.begin();it!=drops_.end();){
   const float dx=it->x-x,dy=it->y-y,dz=it->z-z;
-  if(it->pickupDelay<=0.001f&&dx*dx+dy*dy+dz*dz<=radius2&&inventory.add(it->item,it->count)){
-   collected=true;it=drops_.erase(it);
-  }else ++it;
+  if(it->pickupDelay<=0.001f&&dx*dx+dy*dy+dz*dz<=radius2){
+   const std::uint16_t moved=inventory.addUpTo(it->item,it->count);
+   if(moved){collected=true;it->count=static_cast<std::uint16_t>(it->count-moved);}
+   if(it->count==0){it=drops_.erase(it);continue;}
+  }
+  ++it;
  }
  return collected;
 }
