@@ -83,9 +83,9 @@ WIC PNG decoding and OpenGL texture upload are compile-verified, not yet runtime
 
 ## 0.5.1 verification — legacy OpenGL fallback
 
-- Commit before version bump: `a14a352a8e10db613009d51720eab89604aff2c6`.
-- Windows x86 MSVC build and core tests: passed in GitHub Actions run [52711301910](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/52711301910).
+- Release branch head: `f27692e7f386bb27fde8f5817c5c258b2d7b0e02`.
+- Windows x86 MSVC build and core tests: passed in GitHub Actions run [52711772154](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/52711772154).
 - Linux / GCC core build, CTest and headless smoke test: passed in the same run.
-- Windows GUI launch test: passed in run [52711295016](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/52711295016); the process remained alive, a visible game window was captured, and the title reported 25 chunks, 3 animals and 3983 mesh quads.
+- Windows GUI launch test: passed in run [52711772158](https://github.com/mayank233233/iv-legacy-shader-engine/actions/runs/52711772158); the process remained alive, a visible game window was captured, and the title reported 25 chunks, 3 animals and 3983 mesh quads.
 - The runner's legacy OpenGL 1.1 path rendered the scene after the minimum-version correction. This validates the fallback on the CI runner only.
 - Physical Windows 8.1 / Pentium E5200 / GMA 3100 runtime and performance: not tested.
