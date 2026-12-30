@@ -78,3 +78,14 @@ The timing values are smoothed stage durations, not percentiles. `FPS` remains t
 Use the counters diagnostically: high draw-call count with modest vertex count suggests CPU/driver submission overhead; high vertex count suggests geometry volume; high `M` indicates mesh rebuild cost; high `R` indicates render-stage cost (including driver calls and buffer swap behavior in the current loop). These are hypotheses to investigate, not automatic diagnoses.
 
 The counters do not provide GPU timing, 1% lows, frame-time percentiles, or a controlled benchmark. Hosted CI measurements remain non-representative of the E5200 / GMA 3100 target. Record target-PC measurements under a fixed seed, camera, resolution and render distance before claiming a performance gain.
+
+
+## Optional VBO and MultiDraw validation — 2026-12-30
+
+The renderer checks VBO support through either OpenGL 1.5 core or the exact GL_ARB_vertex_buffer_object extension token. A recorded test on the target Intel Bear Lake B driver reported OpenGL 1.4.0 and advertised GL_ARB_vertex_buffer_object (49 extensions; driver package 8.15.10.2697). This is extension support under OpenGL 1.4, not OpenGL 1.5 core support.
+
+Loading the VBO entry points is not treated as sufficient. Startup now attempts a small create/bind/allocate/query/unbind/delete operation and enables VBO rendering only when the operation succeeds. If it fails, the renderer uses client-side arrays. This validates basic buffer-object operations only; it does not validate rendering correctness under load or prove a performance improvement.
+
+The renderer also has a MultiDrawArrays path. F9 switches MultiDraw on/off and F8 switches VBO use on/off when available. These switches allow same-scene comparisons on the target PC. Allow the combined mesh to settle after changing a mode, then record several repeated runs with the same seed, camera, resolution and render distance. Compare frame-time telemetry as well as FPS; discard runs with chunk streaming or mesh rebuild activity. There is no controlled VBO-versus-client-array benchmark result yet.
+
+The latest hosted GUI smoke run used Microsoft GDI Generic OpenGL 1.1, not Intel hardware. Its capability log correctly showed no VBO or MultiDraw support and exercised the compatibility fallback. The hosted runner's reported FPS is not a target-hardware benchmark.
