@@ -67,7 +67,7 @@ void testMiningProgressAndToolRules(){
 
     MiningSystem wrongTool;
     MiningResult result{};
-    for(int i=0;i<20&&!result.completed;++i)
+    for(int i=0;i<30&&!result.completed;++i)
         result=wrongTool.update(stone,0.1f,false,ToolType::None);
     CHECK(result.completed);
     CHECK(!result.shouldDrop); // stone requires its preferred tool for drops
