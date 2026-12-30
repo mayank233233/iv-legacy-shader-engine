@@ -78,6 +78,9 @@ double gStreamingMs = 0.0;
 double gLightingMs = 0.0;
 double gMeshingMs = 0.0;
 double gRenderMs = 0.0;
+std::array<double, 120> gFrameSamples{};
+std::size_t gFrameSampleCount = 0;
+std::size_t gFrameSampleNext = 0;
 bool gTimingInitialized = false;
 
 struct OpenGLCapabilities {
@@ -279,6 +282,21 @@ double elapsedMilliseconds(const LARGE_INTEGER& begin, const LARGE_INTEGER& end,
            static_cast<double>(frequency.QuadPart);
 }
 
+void recordFrameSample(double milliseconds) {
+    gFrameSamples[gFrameSampleNext] = milliseconds;
+    gFrameSampleNext = (gFrameSampleNext + 1) % gFrameSamples.size();
+    gFrameSampleCount = std::min(gFrameSampleCount + 1, gFrameSamples.size());
+}
+
+double frameP99Milliseconds() {
+    if (gFrameSampleCount == 0) return 0.0;
+    std::array<double, 120> sorted = gFrameSamples;
+    std::sort(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(gFrameSampleCount));
+    const std::size_t index = std::min(gFrameSampleCount - 1,
+        static_cast<std::size_t>(std::ceil(static_cast<double>(gFrameSampleCount) * 0.99)) - 1);
+    return sorted[index];
+}
+
 std::size_t totalMeshQuads() {
     std::size_t total = 0;
     for (const auto& entry : gMeshes) total += entry.second.quadCount;
@@ -461,7 +479,8 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | VBO "<<(gVboReady?(gVboEnabled?"ON":"OFF"):(gOpenGL.vertexBufferObjects?"advertised":"unavailable"))
      <<" | DrawCalls "<<gChunkDrawCalls<<" | Verts "<<gSubmittedVertices
      <<" | MeshQ "<<gPendingMeshBuilds.size()
-     <<" | ms F:"<<std::fixed<<std::setprecision(1)<<gFrameMs
+     <<" | P99 "<<std::fixed<<std::setprecision(1)<<frameP99Milliseconds()<<"ms"
+     <<" | ms F:"<<gFrameMs
      <<" U:"<<gUpdateMs<<" S:"<<gStreamingMs<<" L:"<<gLightingMs
      <<" M:"<<gMeshingMs<<" R:"<<gRenderMs
      <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
@@ -819,7 +838,9 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         QueryPerformanceCounter(&stageEnd);
         const double renderSample=elapsedMilliseconds(stageStart,stageEnd,frequency);
         smoothTiming(gRenderMs,renderSample);
-        smoothTiming(gFrameMs,elapsedMilliseconds(now,stageEnd,frequency));
+        const double frameSample=elapsedMilliseconds(now,stageEnd,frequency);
+        smoothTiming(gFrameMs,frameSample);
+        recordFrameSample(frameSample);
         gTimingInitialized=true;
         ++frames;
         static LARGE_INTEGER titleStart=now;
