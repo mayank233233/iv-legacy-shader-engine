@@ -11,6 +11,7 @@
 #include "voxelcraft/texture_atlas.hpp"
 #include "voxelcraft/png_loader_win32.hpp"
 #include "voxelcraft/player.hpp"
+#include "voxelcraft/mining.hpp"
 #include "voxelcraft/world.hpp"
 #include "voxelcraft/lighting.hpp"
 #include "voxelcraft/inventory.hpp"
@@ -38,7 +39,7 @@ constexpr float kPi=3.14159265358979323846f;
 HDC gDevice=nullptr; HGLRC gContext=nullptr; HWND gWindow=nullptr;
 float gYaw=0.0f,gPitch=0.0f;
 bool gKeys[256]{};
-bool gJumpPending=false,gMouseKnown=false,gInventoryOpen=false;
+bool gJumpPending=false,gMouseKnown=false,gInventoryOpen=false,gMiningHeld=false;
 int gInventorySwapSource=-1;
 int gMouseX=0,gMouseY=0;
 PlayerState gPlayer;
@@ -46,6 +47,7 @@ std::map<ChunkPos, Mesh> gMeshes;
 ChunkManager gWorld(81,4);
 LightingEngine gLighting;
 Inventory gInventory;
+MiningSystem gMining;
 SurvivalState gSurvival;
 const std::filesystem::path gPlayerSavePath=std::filesystem::path("worlds")/"default"/"player.vxp";
 float gPlayerSaveClock=0.0f;
@@ -188,22 +190,11 @@ bool supportsOpenGL11() {
     return major>1||(major==1&&minor>=1);
 }
 void interactWithBlock(bool place) {
+    if(!place)return;
     const float yaw=gYaw*kPi/180.0f,pitch=gPitch*kPi/180.0f;
     const float cp=std::cos(pitch),dx=-std::sin(yaw)*cp,dy=std::sin(pitch),dz=-std::cos(yaw)*cp;
     const RaycastHit hit=PlayerPhysics::raycast(gWorld,gPlayer.x,gPlayer.y+1.62f,gPlayer.z,dx,dy,dz,6.0f);
     if(!hit.hit)return;
-    if(!place){
-        if(gSurvival.creative) {
-            if(gWorld.setBlock(hit.x,hit.y,hit.z,kAir))rebuildDirtyMeshes();
-            return;
-        }
-        if(!gInventory.add(hit.block,1))return;
-        if(hit.block==kOakLeaves&&((static_cast<unsigned>(hit.x*31+hit.y*17+hit.z*13)&7U)==0U))
-            gInventory.add(kAppleItem,1);
-        if(gWorld.setBlock(hit.x,hit.y,hit.z,kAir))rebuildDirtyMeshes();
-        else gInventory.remove(hit.block,1);
-        return;
-    }
     const InventorySlot& selected=gInventory.selected();
     if(selected.empty()||selected.block>kCoalOre)return;
     const int x=hit.previousX,y=hit.previousY,z=hit.previousZ;
@@ -213,6 +204,19 @@ void interactWithBlock(bool place) {
         else if(!gSurvival.creative)gInventory.consumeSelected();
         rebuildDirtyMeshes();
     }
+}
+void updateMining(float dt) {
+    if(!gMiningHeld||gInventoryOpen||!gSurvival.alive()) {
+        gMining.reset();
+        return;
+    }
+    const float yaw=gYaw*kPi/180.0f,pitch=gPitch*kPi/180.0f;
+    const float cp=std::cos(pitch),dx=-std::sin(yaw)*cp,dy=std::sin(pitch),dz=-std::cos(yaw)*cp;
+    const RaycastHit hit=PlayerPhysics::raycast(gWorld,gPlayer.x,gPlayer.y+1.62f,gPlayer.z,dx,dy,dz,6.0f);
+    const MiningResult result=gMining.update(hit,dt,gSurvival.creative,ToolType::None);
+    if(!result.completed)return;
+    if(result.shouldDrop&&!gInventory.add(result.block,1))return;
+    if(gWorld.setBlock(result.x,result.y,result.z,kAir))rebuildDirtyMeshes();
 }
 void updatePlayer(float dt) {
     float forward=(gKeys['W']?1.0f:0.0f)-(gKeys['S']?1.0f:0.0f);
@@ -231,6 +235,7 @@ void updatePlayer(float dt) {
     else {gPlayer.velocityX=0.0f;gPlayer.velocityZ=0.0f;gPlayer.velocityY=0.0f;}
     if(jump)gJumpPending=false;
     SurvivalSystem::update(gSurvival,dt,magnitude>0.05f);
+    updateMining(dt);
     gEntities.update(gWorld,dt);
     gPlayerSaveClock+=std::max(0.0f,dt);
     if(gPlayerSaveClock>=10.0f){savePlayerState();gPlayerSaveClock=0.0f;}
@@ -251,6 +256,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
      <<" | Mobs "<<gEntities.size()<<" | Pending "<<gStreamStatus.pending
      <<" | Save "<<(gPlayerSaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
+     <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.block)<<" x"<<hand.count
      <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
     const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
@@ -471,13 +477,14 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
     case WM_LBUTTONDOWN:
         SetFocus(window);
         if(gInventoryOpen){RECT r{};GetClientRect(window,&r);clickInventory(GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam),r.right-r.left,r.bottom-r.top);}
-        else interactWithBlock(false);
+        else gMiningHeld=true;
         return 0;
+    case WM_LBUTTONUP:gMiningHeld=false;gMining.reset();return 0;
     case WM_RBUTTONDOWN:SetFocus(window);if(!gInventoryOpen)interactWithBlock(true);return 0;
     case WM_MOUSEWHEEL:gInventory.cycleHotbar(GET_WHEEL_DELTA_WPARAM(wParam)>0?-1:1);return 0;
     case WM_KILLFOCUS:
         for(bool& key:gKeys)key=false;
-        gMouseKnown=false;return 0;
+        gMouseKnown=false;gMiningHeld=false;gMining.reset();return 0;
     case WM_CLOSE:DestroyWindow(window);return 0;
     case WM_DESTROY:savePlayerState();PostQuitMessage(0);return 0;
     default:return DefWindowProcA(window,message,wParam,lParam);
