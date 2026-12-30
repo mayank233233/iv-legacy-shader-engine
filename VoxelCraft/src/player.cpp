@@ -100,7 +100,7 @@ RaycastHit PlayerPhysics::raycast(const ChunkManager& world,
         const float boundsMax[3]={bx+s.maxX,by+s.maxY,bz+s.maxZ};
         const float origin[3]={ox,oy,oz},direction[3]={dx,dy,dz};
         float nearT=-inf,farT=inf;
-        int nearAxis=-1,nearSign=0;
+        int nearAxis=-1,nearSign=0,farAxis=-1,farSign=0;
         for(int axis=0;axis<3;++axis){
             if(std::fabs(direction[axis])<1.0e-8f){
                 if(origin[axis]<boundsMin[axis]||origin[axis]>boundsMax[axis]) return false;
@@ -111,7 +111,7 @@ RaycastHit PlayerPhysics::raycast(const ChunkManager& world,
             int sign=-1;
             if(a>b){const float swap=a;a=b;b=swap;sign=1;}
             if(a>nearT){nearT=a;nearAxis=axis;nearSign=sign;}
-            farT=std::min(farT,b);
+            if(b<farT){farT=b;farAxis=axis;farSign=-sign;}
             if(nearT>farT) return false;
         }
         const float hitT=nearT>=0.0f?nearT:farT;
@@ -119,10 +119,12 @@ RaycastHit PlayerPhysics::raycast(const ChunkManager& world,
         result.hit=true;result.block=id;result.x=bx;result.y=by;result.z=bz;
         result.previousX=px;result.previousY=py;result.previousZ=pz;
         result.normalX=0;result.normalY=0;result.normalZ=0;
-        if(nearAxis==0)result.normalX=nearSign;
-        else if(nearAxis==1)result.normalY=nearSign;
-        else if(nearAxis==2)result.normalZ=nearSign;
-        if(nearAxis<0){result.normalX=faceX;result.normalY=faceY;result.normalZ=faceZ;}
+        const int hitAxis=nearT>=0.0f?nearAxis:farAxis;
+        const int hitSign=nearT>=0.0f?nearSign:farSign;
+        if(hitAxis==0)result.normalX=hitSign;
+        else if(hitAxis==1)result.normalY=hitSign;
+        else if(hitAxis==2)result.normalZ=hitSign;
+        if(hitAxis<0){result.normalX=faceX;result.normalY=faceY;result.normalZ=faceZ;}
         result.distance=hitT;
         return true;
     };
