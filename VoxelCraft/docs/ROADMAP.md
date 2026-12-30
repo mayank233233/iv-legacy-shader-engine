@@ -36,7 +36,8 @@
 - [x] Mining adds blocks to inventory; placement consumes selected stacks.
 - [x] Two functional recipes: logs → planks → sticks.
 - [x] Atomic item counting/removal and item-stack validation.
-- [ ] Inventory-screen management and larger recipe set.
+- [x] 36-slot inventory screen with click-to-select/click-to-swap slot management.
+- [ ] Stack splitting, drag-and-drop, item tooltips/count labels and larger recipe set.
 - [x] Health/hunger simulation, food item use, regeneration and starvation.
 - [x] Creative-mode rules and checksummed player state save/load.
 - [ ] Full damage sources, respawn flow, equipment, armor and complete survival progression.
