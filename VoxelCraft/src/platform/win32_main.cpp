@@ -128,6 +128,7 @@ PFNGLBUFFERDATAPROC pglBufferData = nullptr;
 PFNGLDELETEBUFFERSPROC pglDeleteBuffers = nullptr;
 PFNGLMULTIDRAWARRAYSPROC pglMultiDrawArrays = nullptr;
 bool gMultiDrawReady = false;
+bool gMultiDrawEnabled = true;
 bool gVboReady = false;
 bool gVboEnabled = true;
 
@@ -593,7 +594,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | DrawChunks "<<gVisibleChunkCount<<" | Culled "<<gFrustumCulledChunkCount
      <<" | GL "<<gOpenGL.version.substr(0, std::min<std::size_t>(gOpenGL.version.size(), 12))
      <<" | VBO "<<(gVboReady?(gVboEnabled?"ON":"OFF"):(gOpenGL.vertexBufferObjects?"advertised":"unavailable"))
-     <<" | MultiDraw "<<(gMultiDrawReady?"yes":"no")
+     <<" | MultiDraw "<<(gMultiDrawReady?(gMultiDrawEnabled?"ON":"OFF"):"unavailable")
      <<" | DrawCalls "<<gChunkDrawCalls<<" | Verts "<<gSubmittedVertices
      <<" | MeshQ "<<gPendingMeshBuilds.size()
      <<" | P99 "<<std::fixed<<std::setprecision(1)<<frameP99Milliseconds()<<"ms"
@@ -778,7 +779,7 @@ void renderFrame(int width,int height) {
         glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     }
 
-    if (gMultiDrawReady && !gCombinedVertices.empty() && !gCombinedRanges.empty()) {
+    if (gMultiDrawReady && gMultiDrawEnabled && !gCombinedVertices.empty() && !gCombinedRanges.empty()) {
         gVisibleFirst.clear();
         gVisibleDrawCounts.clear();
         for (const auto& entry : gMeshes) {
@@ -911,6 +912,11 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             if(wParam=='R'&&!gSurvival.alive())SurvivalSystem::respawn(gSurvival);
             if(wParam==VK_F8&&gVboReady) {
                 gVboEnabled=!gVboEnabled;
+                gCombinedDirty=true;
+                gCombinedQuietFrames=0;
+            }
+            if(wParam==VK_F9&&gMultiDrawReady) {
+                gMultiDrawEnabled=!gMultiDrawEnabled;
                 gCombinedDirty=true;
                 gCombinedQuietFrames=0;
             }
