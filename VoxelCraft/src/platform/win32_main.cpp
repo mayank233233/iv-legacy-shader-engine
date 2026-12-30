@@ -1129,7 +1129,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
                 << ((gMultiDrawReady && gMultiDrawEnabled && !gCombinedDirty &&
                      !gCombinedVertices.empty() && !gCombinedRanges.empty())
                         ? ((gVboReady && gVboEnabled && gCombinedBuffer != 0) ? "combined_multidraw_vbo" : "combined_multidraw_client")
-                        : "per_chunk") << '\\n';
+                        : "per_chunk") << '\n';
         }
         gTimingInitialized=true;
         ++frames;
