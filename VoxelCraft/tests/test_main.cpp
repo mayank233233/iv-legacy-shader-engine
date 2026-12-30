@@ -486,6 +486,41 @@ void testInventoryAndHotbar(){
  CHECK(!durable.damageSelected(1));CHECK(!durable.restoreSlot(1,sword,1,1562));
  CHECK(!durable.restoreSlot(1,sword,2,1));
 }
+void testEquipmentSlotsAndArmor(){
+ using namespace voxelcraft;
+ const auto& items=ItemRegistry::defaults();
+ const ItemId helmet=items.find("minecraft:diamond_helmet");
+ const ItemId chest=items.find("minecraft:diamond_chestplate");
+ const ItemId legs=items.find("minecraft:diamond_leggings");
+ const ItemId boots=items.find("minecraft:diamond_boots");
+ const ItemId shield=items.find("minecraft:shield");
+ CHECK(items.equipmentSlotFor(helmet)==EquipmentSlot::Head);
+ CHECK(items.equipmentSlotFor(chest)==EquipmentSlot::Chest);
+ CHECK(items.equipmentSlotFor(legs)==EquipmentSlot::Legs);
+ CHECK(items.equipmentSlotFor(boots)==EquipmentSlot::Feet);
+ CHECK(items.equipmentSlotFor(items.find("minecraft:elytra"))==EquipmentSlot::Chest);
+ CHECK(items.equipmentSlotFor(shield)==EquipmentSlot::Offhand);
+ CHECK(items.equipmentSlotFor(items.find("minecraft:apple"))==EquipmentSlot::Invalid);
+ Inventory inv;
+ CHECK(inv.add(chest,1));CHECK(inv.equipFromSlot(0,EquipmentSlot::Chest));
+ CHECK(inv.slot(0).empty()&&inv.equipment(EquipmentSlot::Chest).item==chest);
+ CHECK(inv.armorPoints()==8);
+ CHECK(!inv.equipFromSlot(0,EquipmentSlot::Chest));
+ CHECK(inv.unequipToSlot(EquipmentSlot::Chest,5));
+ CHECK(inv.slot(5).item==chest&&inv.armorPoints()==0);
+ CHECK(!inv.unequipToSlot(EquipmentSlot::Chest,6));
+ CHECK(inv.restoreEquipmentSlot(EquipmentSlot::Head,helmet,1,12));
+ CHECK(inv.restoreEquipmentSlot(EquipmentSlot::Chest,chest,1,20));
+ CHECK(inv.restoreEquipmentSlot(EquipmentSlot::Legs,legs,1,30));
+ CHECK(inv.restoreEquipmentSlot(EquipmentSlot::Feet,boots,1,40));
+ CHECK(inv.restoreEquipmentSlot(EquipmentSlot::Offhand,shield,1,10));
+ CHECK(inv.armorPoints()==20);
+ CHECK(!inv.restoreEquipmentSlot(EquipmentSlot::Head,chest,1));
+ CHECK(!inv.restoreEquipmentSlot(EquipmentSlot::Offhand,shield,2));
+ CHECK(inv.damageEquipment(EquipmentSlot::Head,1));
+ CHECK(inv.equipment(EquipmentSlot::Head).damage==13);
+ CHECK(!inv.restoreEquipmentSlot(EquipmentSlot::Head,helmet,1,items.get(helmet).maxDamage));
+}
 void testWorldGenerationFeaturesAndDeterminism(){
  using namespace voxelcraft;
  constexpr std::uint32_t seed=0xC0FFEEU;
@@ -595,7 +630,7 @@ void testPlayerStoreRoundTripAndCorruption(){
  const auto path=std::filesystem::temp_directory_path()/"voxelcraft-player-store.vxp";
  std::error_code ignored;std::filesystem::remove(path,ignored);
  PlayerState player;player.x=-12.5f;player.y=19.25f;player.z=44.75f;
- Inventory inv;CHECK(inv.add(itemId("minecraft:oak_planks"),37));CHECK(inv.add(itemId("minecraft:apple"),3));CHECK(inv.add(itemId("minecraft:diamond_sword"),1));CHECK(inv.restoreSlot(10,itemId("minecraft:diamond_sword"),1,321));CHECK(inv.selectHotbar(4));
+ Inventory inv;CHECK(inv.add(itemId("minecraft:oak_planks"),37));CHECK(inv.add(itemId("minecraft:apple"),3));CHECK(inv.add(itemId("minecraft:diamond_sword"),1));CHECK(inv.restoreSlot(10,itemId("minecraft:diamond_sword"),1,321));CHECK(inv.restoreEquipmentSlot(EquipmentSlot::Chest,itemId("minecraft:diamond_chestplate"),1,123));CHECK(inv.restoreEquipmentSlot(EquipmentSlot::Offhand,itemId("minecraft:shield"),1,17));CHECK(inv.selectHotbar(4));
  SurvivalState state;state.health=13;state.hunger=7;state.creative=true;
  std::string error;CHECK(PlayerStore::save(path,player,inv,state,&error));CHECK(error.empty());
  PlayerState loaded;Inventory loadedInv;SurvivalState loadedState;
@@ -603,6 +638,10 @@ void testPlayerStoreRoundTripAndCorruption(){
  CHECK(loaded.x==player.x&&loaded.y==player.y&&loaded.z==player.z);
  CHECK(loadedInv.countOf(itemId("minecraft:oak_planks"))==37&&loadedInv.countOf(itemId("minecraft:apple"))==3);
  CHECK(loadedInv.countOf(itemId("minecraft:diamond_sword"))==2);CHECK(loadedInv.slot(10).damage==321);
+ CHECK(loadedInv.equipment(EquipmentSlot::Chest).item==itemId("minecraft:diamond_chestplate"));
+ CHECK(loadedInv.equipment(EquipmentSlot::Chest).damage==123);
+ CHECK(loadedInv.equipment(EquipmentSlot::Offhand).item==itemId("minecraft:shield"));
+ CHECK(loadedInv.equipment(EquipmentSlot::Offhand).damage==17);
  CHECK(loadedInv.selectedSlot()==4);CHECK(loadedState.health==13&&loadedState.hunger==7&&loadedState.creative);
  {std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);f.seekp(22);char v=0;f.write(&v,1);}
  CHECK(!PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
@@ -726,7 +765,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
