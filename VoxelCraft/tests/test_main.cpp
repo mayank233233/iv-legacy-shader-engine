@@ -750,6 +750,13 @@ void testPassiveAnimalSpawningAndWander(){
   CHECK(loot.countOf(drop.item)==drop.count);
   CHECK(entities.drops().empty());
   CHECK(!entities.collectNearbyDrops(loot,drop.x,drop.y,drop.z));
+  CHECK(!entities.spawnDrop(kInvalidItem,1,drop.x,drop.y,drop.z));
+  CHECK(!entities.spawnDrop(itemId("minecraft:apple"),0,drop.x,drop.y,drop.z));
+  CHECK(entities.spawnDrop(itemId("minecraft:apple"),4,drop.x,drop.y+1.0f,drop.z));
+  CHECK(entities.drops().back().count==4&&entities.drops().back().velocityY>0.0f);
+  for(int i=0;i<5;++i)entities.update(world,0.1f);
+  CHECK(entities.collectNearbyDrops(loot,drop.x,drop.y,drop.z));
+  CHECK(loot.countOf(itemId("minecraft:apple"))==4);
   CHECK(!entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,4));
  }
  CHECK(!entities.hasTarget(0,0,0,0,0,0,3));
