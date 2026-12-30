@@ -93,8 +93,8 @@ bool EntityManager::hasTarget(float ox,float oy,float oz,float dx,float dy,float
  }
  return nearest<=reach;
 }
-bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach,int damage)noexcept{
- if(damage<=0)return false;
+bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach,int damage,float knockback)noexcept{
+ if(damage<=0||!std::isfinite(knockback)||knockback<0.0f||knockback>8.0f)return false;
  if(!std::isfinite(ox)||!std::isfinite(oy)||!std::isfinite(oz)||!std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(dz)||!std::isfinite(reach)||reach<=0.0f)return false;
  const float length=std::sqrt(dx*dx+dy*dy+dz*dz);if(length<0.0001f)return false;
  dx/=length;dy/=length;dz/=length;
@@ -109,7 +109,7 @@ bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,fl
  if(target==animals_.end())return false;
  const float awayX=target->x-ox,awayZ=target->z-oz;
  const float horizontalLength=std::sqrt(awayX*awayX+awayZ*awayZ);
- const float impulse=3.0f;
+ const float impulse=knockback;
  if(horizontalLength>0.0001f){
   target->knockbackX=std::max(-5.0f,std::min(5.0f,target->knockbackX+awayX/horizontalLength*impulse));
   target->knockbackZ=std::max(-5.0f,std::min(5.0f,target->knockbackZ+awayZ/horizontalLength*impulse));
@@ -312,8 +312,8 @@ bool EntityManager::hasHostileTarget(float ox,float oy,float oz,float dx,float d
  }
  return false;
 }
-bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach,int damage)noexcept{
- if(damage<=0||!std::isfinite(ox)||!std::isfinite(oy)||!std::isfinite(oz)||
+bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach,int damage,float knockback)noexcept{
+ if(damage<=0||!std::isfinite(knockback)||knockback<0.0f||knockback>8.0f||!std::isfinite(ox)||!std::isfinite(oy)||!std::isfinite(oz)||
     !std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(dz)||!std::isfinite(reach)||reach<=0.0f)return false;
  const float length=std::sqrt(dx*dx+dy*dy+dz*dz);if(length<0.0001f)return false;
  dx/=length;dy/=length;dz/=length;
@@ -329,8 +329,8 @@ bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,floa
  const float awayX=target->x-ox,awayZ=target->z-oz;
  const float horizontal=std::sqrt(awayX*awayX+awayZ*awayZ);
  if(horizontal>0.001f){
-  target->knockbackX=std::max(-8.0f,std::min(8.0f,target->knockbackX+awayX/horizontal*3.2f));
-  target->knockbackZ=std::max(-8.0f,std::min(8.0f,target->knockbackZ+awayZ/horizontal*3.2f));
+  target->knockbackX=std::max(-8.0f,std::min(8.0f,target->knockbackX+awayX/horizontal*knockback));
+  target->knockbackZ=std::max(-8.0f,std::min(8.0f,target->knockbackZ+awayZ/horizontal*knockback));
  }
  target->health=std::max(0,target->health-damage);
  if(target->health==0){
