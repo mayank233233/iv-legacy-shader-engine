@@ -88,6 +88,8 @@ double gStreamingMs = 0.0;
 double gLightingMs = 0.0;
 double gMeshingMs = 0.0;
 double gRenderMs = 0.0;
+std::size_t gMeshBuildsThisFrame = 0;
+std::size_t gMeshedVerticesThisFrame = 0;
 std::array<double, 120> gFrameSamples{};
 std::size_t gFrameSampleCount = 0;
 std::size_t gFrameSampleNext = 0;
@@ -361,6 +363,8 @@ void writeOpenGLCapabilitiesLog() {
 }
 
 void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
+    gMeshBuildsThisFrame = 0;
+    gMeshedVerticesThisFrame = 0;
     // Dirty notifications can arrive faster than this low-end CPU can mesh
     // every chunk in one frame. Queue and deduplicate them, then rebuild a
     // bounded number per frame so world edits and lighting do not cause a
@@ -388,6 +392,8 @@ void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
         }
         const TextureUvSampler uvSampler = [](std::uint16_t id) { return gTextureAtlas.uvRect(id); };
         Mesh mesh = ChunkMesher::build(gWorld, position, uvSampler);
+        ++gMeshBuildsThisFrame;
+        gMeshedVerticesThisFrame += mesh.vertices.size();
         if (mesh.quadCount == 0) {
             deleteChunkBuffer(position);
             gMeshes.erase(position);
@@ -1041,7 +1047,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
                             << "vbo_ready,vbo_enabled,multidraw_ready,multidraw_enabled,"
                             << "resident_chunks,visible_chunks,culled_chunks,draw_calls,vertices,mesh_queue,"
                             << "combined_mesh_ready,combined_vbo_buffer,chunk_vbo_buffers,"
-                            << "chunk_vbo_draws,width,height,player_x,player_y,player_z,yaw,pitch,render_distance,renderer_path\n"
+                            << "chunk_vbo_draws,mesh_builds,meshed_vertices,width,height,player_x,player_y,player_z,yaw,pitch,render_distance,renderer_path\n"
                             << std::setprecision(9);
                         gRendererBenchmarkFrame = 0;
                         gRendererBenchmarkRecording = true;
@@ -1206,7 +1212,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
                 << gSubmittedVertices << ',' << gPendingMeshBuilds.size() << ','
                 << ((!gCombinedDirty && !gCombinedRanges.empty()) ? 1 : 0) << ','
                 << (gCombinedBuffer != 0 ? 1 : 0) << ',' << gMeshBuffers.size() << ','
-                << gChunkVboDraws << ',' << width << ',' << height << ','
+                << gChunkVboDraws << ',' << gMeshBuildsThisFrame << ',' << gMeshedVerticesThisFrame << ',' << width << ',' << height << ',
                 << gPlayer.x << ',' << gPlayer.y << ',' << gPlayer.z << ','
                 << gYaw << ',' << gPitch << ',' << gStreamer.renderDistance() << ','
                 << ((gMultiDrawReady && gMultiDrawEnabled && !gCombinedDirty &&
