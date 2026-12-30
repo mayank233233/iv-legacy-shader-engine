@@ -570,6 +570,13 @@ void testSurvivalHealthHungerAndFood(){
  CHECK(armor.equipment(EquipmentSlot::Feet).damage==1);
  SurvivalState unarmored;SurvivalSystem::damage(unarmored,10);
  CHECK(unarmored.health==10);
+ Inventory shieldInventory;CHECK(shieldInventory.restoreEquipmentSlot(EquipmentSlot::Offhand,itemId("minecraft:shield"),1));
+ SurvivalState shielded;SurvivalSystem::damage(shielded,10,&shieldInventory,true,true);
+ CHECK(shielded.health==20&&shieldInventory.equipment(EquipmentSlot::Offhand).damage==10);
+ SurvivalSystem::damage(shielded,10,&shieldInventory,true,false);
+ CHECK(shielded.health==10&&shieldInventory.equipment(EquipmentSlot::Offhand).damage==10);
+ SurvivalState unraised;SurvivalSystem::damage(unraised,5,&shieldInventory,false,true);
+ CHECK(unraised.health==15);
  state.hunger=0;state.healthTimer=3.0f;SurvivalSystem::update(state,1.0f,false);CHECK(state.health==11);
  state.health=1;SurvivalSystem::damage(state,5);CHECK(!state.alive());
  SurvivalSystem::respawn(state);CHECK(state.alive()&&state.health==20&&state.hunger==20);
