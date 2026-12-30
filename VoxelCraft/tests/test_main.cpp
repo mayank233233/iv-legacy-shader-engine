@@ -519,12 +519,15 @@ void testIncrementalLightingAndEditInvalidation(){
  CHECK(world.setBlock(0,31,0,kStone));LightingEngine lighting;CHECK(lighting.step(world,1)<=1);CHECK(lighting.busy());
  settleLighting(world,lighting);CHECK(lighting.takeCompleted());
  CHECK(world.getSkyLight(1,31,1)==15);CHECK(world.getSkyLight(0,31,0)==0);CHECK(world.getSkyLight(0,30,0)<15);
+ CHECK(world.findChunk({0,0})->section(1)->skyLights().nonZeroCount()>0);
  CHECK(world.setBlock(0,31,0,kAir));settleLighting(world,lighting);
  CHECK(world.getSkyLight(0,30,0)==15);CHECK(world.getSkyLight(0,31,0)==15);
  CHECK(world.setBlock(8,8,8,kGlowstone));settleLighting(world,lighting);
  CHECK(world.getBlockLight(8,8,8)==15);CHECK(world.getBlockLight(9,8,8)==14);
+ CHECK(world.findChunk({0,0})->section(0)->blockLights().nonZeroCount()>0);
  CHECK(world.setBlock(8,8,8,kAir));settleLighting(world,lighting);
  CHECK(world.getBlockLight(8,8,8)==0);CHECK(world.getBlockLight(9,8,8)==0);
+ CHECK(world.findChunk({0,0})->section(0)->blockLights().nonZeroCount()==0);
 }
 void testLightingAcrossChunkBoundary(){
  using namespace voxelcraft;ChunkManager world(4,2);CHECK(world.createChunk({0,0})!=nullptr);CHECK(world.createChunk({1,0})!=nullptr);
