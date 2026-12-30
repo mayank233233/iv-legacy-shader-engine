@@ -168,7 +168,6 @@ void initializeVboFunctions() {
                 if (glGetError() == GL_NO_ERROR) break;
             }
             glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
-            glBindBuffer(GL_ARRAY_BUFFER, 0);
             glEnableClientState(GL_VERTEX_ARRAY);
             glVertexPointer(3, GL_FLOAT, 0, probeVertices);
             pglMultiDrawArrays(GL_POINTS, probeFirsts, probeCounts, 2);
