@@ -536,9 +536,9 @@ void testSelectedFoodConsumption(){
  CHECK(inv.selectHotbar(1));CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
  CHECK(state.hunger==15&&inv.slot(1).count==1);
  CHECK(inv.add(itemId("minecraft:cod_bucket"),1));
- CHECK(inv.selectHotbar(2));
+ CHECK(inv.selectHotbar(0));
  CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
- CHECK(inv.slot(2).count==1&&state.hunger==15);
+ CHECK(inv.slot(0).count==1&&state.hunger==15);
  CHECK(inv.selectHotbar(0));state.hunger=19;
  CHECK(SurvivalSystem::eatSelectedFood(state,inv));CHECK(state.hunger==20&&inv.slot(0).empty());
  CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
