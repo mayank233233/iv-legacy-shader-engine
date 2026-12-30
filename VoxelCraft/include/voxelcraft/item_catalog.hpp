@@ -40,6 +40,7 @@ public:
     const ItemDefinition& get(ItemId id) const noexcept;
     ItemId find(const char* namespacedIdentifier) const noexcept;
     ToolType toolFor(ItemId id) const noexcept;
+ int attackDamage(ItemId id) const noexcept;
 private:
     ItemRegistry() = default;
 };
