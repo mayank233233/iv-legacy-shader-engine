@@ -41,6 +41,16 @@ bool PlayerStore::save(const std::filesystem::path& path,const PlayerState& p,co
                       const SurvivalState& s,std::string* error){
  try{
   if(path.empty()||!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.z)||!std::isfinite(s.saturation)||s.saturation<0.0f||s.saturation>static_cast<float>(s.hunger)){fail(error,"Invalid player save path or position.");return false;}
+  std::array<bool,kStatusEffectSlots> seenEffects{};
+  for(const auto& effect:s.effects)if(effect.active()){
+   const std::uint8_t kind=static_cast<std::uint8_t>(effect.kind);
+   if(kind>static_cast<std::uint8_t>(StatusEffectKind::Regeneration)||effect.amplifier>3||
+      !std::isfinite(effect.duration)||effect.duration<=0.0f||effect.duration>3600.0f||
+      !std::isfinite(effect.tickTimer)||effect.tickTimer<0.0f||effect.tickTimer>1.0f||seenEffects[kind]){
+    fail(error,"Player status effect is invalid.");return false;
+   }
+   seenEffects[kind]=true;
+  }
   std::vector<std::uint8_t> b;b.insert(b.end(),magic.begin(),magic.end());u32(b,6);
   f32(b,p.x);f32(b,p.y);f32(b,p.z);u16(b,static_cast<std::uint16_t>(s.health));u16(b,static_cast<std::uint16_t>(s.hunger));
   f32(b,s.saturation);u16(b,static_cast<std::uint16_t>(inv.selectedSlot()));u16(b,s.creative?1U:0U);
