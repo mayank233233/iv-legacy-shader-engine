@@ -56,6 +56,12 @@ void testVanillaItemRegistry(){
     CHECK(oak!=kInvalidItem&&items.get(oak).hasFlag(ItemBlock));
     const ItemId bow=items.find("minecraft:bow");
     CHECK(bow!=kInvalidItem&&items.get(bow).maxDamage==384);
+    CHECK(items.get(bow).hasFlag(ItemWeapon));
+    const ItemId crossbow=items.find("minecraft:crossbow");
+    CHECK(crossbow!=kInvalidItem&&items.get(crossbow).hasFlag(ItemWeapon));
+    const ItemId fishingRod=items.find("minecraft:fishing_rod");
+    CHECK(fishingRod!=kInvalidItem&&items.get(fishingRod).hasFlag(ItemTool));
+    CHECK(items.get(fishingRod).maxDamage==64);
     CHECK(items.find("minecraft:not_a_real_item")==kInvalidItem);
     CHECK(items.get(kInvalidItem).id==kInvalidItem);
 }
