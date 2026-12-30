@@ -67,6 +67,7 @@ private:
  static std::uint32_t nextRandom(std::uint32_t& state)noexcept;
  bool findGrassSurface(const ChunkManager& world,int x,int z,float& feetY)const noexcept;
  bool findSolidSurface(const ChunkManager& world,int x,int z,float& feetY)const noexcept;
+ bool findWaterSurface(const ChunkManager& world,int x,int z,float& feetY)const noexcept;
  void spawnHostilesNear(const ChunkManager& world,float playerX,float playerY,float playerZ)noexcept;
  void dropHostileLoot(HostileMob& mob)noexcept;
  void spawnForChunks(const ChunkManager& world);
