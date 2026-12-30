@@ -601,6 +601,27 @@ void testPlayerStoreV1Migration(){
  CHECK(player.x==-2.0f&&player.y==8.0f&&player.z==17.5f);
  std::error_code ignored;std::filesystem::remove(path,ignored);
 }
+void testPlayerStoreV3Migration(){
+ using namespace voxelcraft;
+ const auto path=std::filesystem::temp_directory_path()/"voxelcraft-player-store-v3.vxp";
+ std::vector<std::uint8_t> bytes={'V','X','P','L','A','Y','R',0};
+ put32(bytes,3);putFloat(bytes,4.0f);putFloat(bytes,9.0f);putFloat(bytes,-6.0f);
+ put16(bytes,16);put16(bytes,14);put16(bytes,0);put16(bytes,0);
+ for(std::size_t i=0;i<kInventorySlots;++i){
+  const char* id=i==0?"minecraft:diamond_sword":"";
+  const std::size_t n=std::strlen(id);bytes.push_back(static_cast<std::uint8_t>(n));
+  bytes.insert(bytes.end(),id,id+n);put16(bytes,i==0?1:0);put16(bytes,i==0?123:0);
+ }
+ put32(bytes,testCrc32(bytes.data(),bytes.size()));
+ {std::ofstream out(path,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));}
+ PlayerState player;Inventory inventory;SurvivalState state;std::string error;
+ CHECK(PlayerStore::load(path,player,inventory,state,&error));
+ CHECK(inventory.slot(0).item==itemId("minecraft:diamond_sword"));
+ CHECK(inventory.slot(0).damage==123);
+ CHECK(inventory.equipment(EquipmentSlot::Chest).empty());
+ CHECK(player.x==4.0f&&player.y==9.0f&&player.z==-6.0f);
+ std::error_code ignored;std::filesystem::remove(path,ignored);
+}
 void testPlayerStoreV2Migration(){
  using namespace voxelcraft;
  const auto path=std::filesystem::temp_directory_path()/"voxelcraft-player-store-v2.vxp";
@@ -765,7 +786,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
