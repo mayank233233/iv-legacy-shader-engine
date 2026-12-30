@@ -19,6 +19,7 @@ VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It
 - Section-aware chunk mesher that samples loaded neighbor chunks and adjacent vertical sections.
 - Per-chunk mesh cache; block edits rebuild only dirty chunks, including loaded edge-neighbors.
 - 36-slot item inventory, nine-slot hotbar, atomic stack handling, mining drops and stack-consuming placement.
+- In-game 36-slot inventory overlay with click-to-select and click-to-swap slot management; inventory pauses player movement.
 - Two tested crafting recipes: logs to planks, and planks to sticks.
 - Survival health/hunger simulation, food consumption, regeneration, starvation and creative-mode rules.
 - Basic passive animal entities with deterministic chunk spawning, idle/wander decisions and grass-ground checks.
@@ -29,7 +30,7 @@ VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It
 - FPS, process working-set, loaded mesh count and total mesh-quad telemetry in the Windows title bar.
 - Automated core tests, Windows x86 and Linux headless CI jobs.
 
-This is an early engine prototype, not complete Minecraft gameplay. The visual application now streams original deterministic terrain around the player and culls meshes outside the selected square render distance. Generated chunks outside the active area can be evicted; chunks containing player edits are deliberately pinned in memory so they cannot silently disappear. Edited chunks are saved to `worlds/default/chunks` and may be evicted after a successful save. A save failure keeps the edited chunk resident and reports an error rather than discarding it. Placeholder block colors remain the fallback when optional PNG files are absent. The CurseForge pack is not bundled; see `docs/CURSEFORGE_TEXTURE_PACK.md` for the licensed import procedure. Full inventory-screen management, broad crafting recipes, equipment, damage sources, hostile mobs, full animal behaviors, entities persistence and multiplayer are still unfinished. The current survival rules and two recipes are a limited sandbox foundation, not complete Minecraft survival. Lighting is recomputed in bounded batches after world changes; this is not yet an optimized per-edit removal/addition solver. The world-save and physics modules are tested; the application does not yet expose save/load menus.
+This is an early engine prototype, not complete Minecraft gameplay. The visual application now streams original deterministic terrain around the player and culls meshes outside the selected square render distance. Generated chunks outside the active area can be evicted; chunks containing player edits are deliberately pinned in memory so they cannot silently disappear. Edited chunks are saved to `worlds/default/chunks` and may be evicted after a successful save. A save failure keeps the edited chunk resident and reports an error rather than discarding it. Placeholder block colors remain the fallback when optional PNG files are absent. The CurseForge pack is not bundled; see `docs/CURSEFORGE_TEXTURE_PACK.md` for the licensed import procedure. Stack splitting, drag-and-drop, item names/count labels, broad crafting recipes, equipment, damage sources, hostile mobs, full animal behaviors, entities persistence and multiplayer are still unfinished. The current survival rules and two recipes are a limited sandbox foundation, not complete Minecraft survival. Lighting is recomputed in bounded batches after world changes; this is not yet an optimized per-edit removal/addition solver. The world-save and physics modules are tested; the application does not yet expose save/load menus.
 
 ## Build on Windows
 
@@ -54,15 +55,16 @@ The resulting application is build/Release/VoxelCraft.exe.
 - Mouse: look around.
 - Space: jump.
 - `[` / `]`: decrease / increase render distance (1–4 chunks).
-- Number keys 1–9 / mouse wheel: select the hotbar slot.
+- E: open/close inventory; click one slot, then another, to swap their contents.
+- Number keys 1–9 / mouse wheel: select the hotbar slot (when inventory is closed).
 - C: craft four oak planks from one log.
 - V: craft four sticks from two planks.
 - F: eat an apple when hunger is not full.
 - G: toggle creative mode; R: respawn after health reaches zero.
-- Shift: sprint (uses hunger in survival mode).
+- Shift: move faster.
 - Left mouse: break the targeted block and collect it (6-block reach).
 - Right mouse: place the selected block and consume one item.
-- Escape: quit.
+- Escape: close inventory, or quit when inventory is closed.
 
 ## Hardware target
 
