@@ -22,7 +22,7 @@ gEntities.updateHostiles(gWorld, dt, gPlayer, gSurvival, gInventory);
 
 This call updates the supplied `PlayerState` velocity and `SurvivalState` directly. Armor durability and damage reduction are delegated to `SurvivalSystem::damage`.
 
-In the existing attack-target path, check hostile targets and call `attackHostileTarget` using the current held-item damage and the existing attack cooldown. Keep passive-animal targeting as a separate fallback.
+In the existing attack-target path, obtain `const ItemCombatProfile profile = ItemRegistry::defaults().combatProfile(gInventory.selected().item);` and use `profile.damage`, `profile.attackInterval`, `profile.reach`, and `profile.knockback` for the attack cooldown, ray reach, damage and knockback. Check hostile targets and call `attackHostileTarget` using that profile. Keep passive-animal targeting as a separate fallback.
 
 ## Required rendering integration
 
