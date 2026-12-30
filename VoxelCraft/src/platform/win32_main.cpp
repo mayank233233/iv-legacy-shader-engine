@@ -94,9 +94,14 @@ struct OpenGLCapabilities {
     bool textureCompression = false;
     bool vertexBufferObjects = false;
     bool softwareRenderer = false;
+    int maxTextureSize = 0;
+    int maxTextureUnits = 0;
 };
 OpenGLCapabilities gOpenGL;
 
+#ifndef GL_MAX_TEXTURE_UNITS
+#define GL_MAX_TEXTURE_UNITS 0x84E2
+#endif
 #ifndef GL_ARRAY_BUFFER
 #define GL_ARRAY_BUFFER 0x8892
 #define GL_STATIC_DRAW 0x88E4
@@ -216,6 +221,10 @@ void captureOpenGLCapabilities() {
         hasExtension(extensions, "GL_ARB_texture_compression");
     gOpenGL.vertexBufferObjects = atLeastOpenGL(1, 5) ||
         hasExtension(extensions, "GL_ARB_vertex_buffer_object");
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &gOpenGL.maxTextureSize);
+    if (gOpenGL.multitexture) {
+        glGetIntegerv(GL_MAX_TEXTURE_UNITS, &gOpenGL.maxTextureUnits);
+    }
 }
 
 void writeOpenGLCapabilitiesLog() {
@@ -227,6 +236,8 @@ void writeOpenGLCapabilitiesLog() {
         << "Software/generic renderer suspected: " << (gOpenGL.softwareRenderer ? "yes" : "no") << '\n'
         << "Parsed version: " << gOpenGL.major << '.' << gOpenGL.minor << '\n'
         << "OpenGL 1.4 core: " << (atLeastOpenGL(1, 4) ? "yes" : "no") << '\n'
+        << "Maximum texture size: " << gOpenGL.maxTextureSize << '\n'
+        << "Fixed-function texture units: " << gOpenGL.maxTextureUnits << '\n'
         << "Multitexture: " << (gOpenGL.multitexture ? "yes" : "no") << '\n'
         << "Texture compression: " << (gOpenGL.textureCompression ? "yes" : "no") << '\n'
         << "Vertex buffer objects advertised: " << (gOpenGL.vertexBufferObjects ? "yes" : "no") << '\n'
