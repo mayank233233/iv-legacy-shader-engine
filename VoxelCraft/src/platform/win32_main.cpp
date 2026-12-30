@@ -912,6 +912,16 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             if(wParam=='R'&&!gSurvival.alive())SurvivalSystem::respawn(gSurvival);
             if(wParam==VK_F8&&gVboReady) {
                 gVboEnabled=!gVboEnabled;
+                if (!gMultiDrawEnabled) {
+                    if (gVboEnabled) {
+                        for (const auto& entry : gMeshes) uploadChunkBuffer(entry.first, entry.second);
+                    } else {
+                        for (const auto& entry : gMeshBuffers) {
+                            if (entry.second) pglDeleteBuffers(1, &entry.second);
+                        }
+                        gMeshBuffers.clear();
+                    }
+                }
                 gCombinedDirty=true;
                 gCombinedQuietFrames=0;
             }
