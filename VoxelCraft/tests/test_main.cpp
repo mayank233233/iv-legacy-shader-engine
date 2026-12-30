@@ -429,6 +429,12 @@ void testInventoryAndHotbar(){
  for(std::size_t i=0;i<kInventorySlots;++i)CHECK(full.restoreSlot(i,stone,64));
  CHECK(!full.add(itemId("minecraft:apple"),1));
  CHECK(full.slot(35).count==64);
+ Inventory durable;const ItemId sword=itemId("minecraft:diamond_sword");
+ CHECK(durable.restoreSlot(0,sword,1,100));CHECK(durable.selectHotbar(0));
+ CHECK(durable.damageSelected(1460));CHECK(durable.slot(0).damage==1560);
+ CHECK(durable.damageSelected(1));CHECK(durable.slot(0).empty());
+ CHECK(!durable.damageSelected(1));CHECK(!durable.restoreSlot(1,sword,1,1562));
+ CHECK(!durable.restoreSlot(1,sword,2,1));
 }
 void testWorldGenerationFeaturesAndDeterminism(){
  using namespace voxelcraft;
@@ -476,14 +482,14 @@ void testPlayerStoreRoundTripAndCorruption(){
  const auto path=std::filesystem::temp_directory_path()/"voxelcraft-player-store.vxp";
  std::error_code ignored;std::filesystem::remove(path,ignored);
  PlayerState player;player.x=-12.5f;player.y=19.25f;player.z=44.75f;
- Inventory inv;CHECK(inv.add(itemId("minecraft:oak_planks"),37));CHECK(inv.add(itemId("minecraft:apple"),3));CHECK(inv.add(itemId("minecraft:diamond_sword"),1));CHECK(inv.selectHotbar(4));
+ Inventory inv;CHECK(inv.add(itemId("minecraft:oak_planks"),37));CHECK(inv.add(itemId("minecraft:apple"),3));CHECK(inv.add(itemId("minecraft:diamond_sword"),1));CHECK(inv.restoreSlot(10,itemId("minecraft:diamond_sword"),1,321));CHECK(inv.selectHotbar(4));
  SurvivalState state;state.health=13;state.hunger=7;state.creative=true;
  std::string error;CHECK(PlayerStore::save(path,player,inv,state,&error));CHECK(error.empty());
  PlayerState loaded;Inventory loadedInv;SurvivalState loadedState;
  CHECK(PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
  CHECK(loaded.x==player.x&&loaded.y==player.y&&loaded.z==player.z);
  CHECK(loadedInv.countOf(itemId("minecraft:oak_planks"))==37&&loadedInv.countOf(itemId("minecraft:apple"))==3);
- CHECK(loadedInv.countOf(itemId("minecraft:diamond_sword"))==1);
+ CHECK(loadedInv.countOf(itemId("minecraft:diamond_sword"))==2);CHECK(loadedInv.slot(10).damage==321);
  CHECK(loadedInv.selectedSlot()==4);CHECK(loadedState.health==13&&loadedState.hunger==7&&loadedState.creative);
  {std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);f.seekp(22);char v=0;f.write(&v,1);}
  CHECK(!PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
