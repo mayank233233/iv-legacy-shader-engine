@@ -43,6 +43,7 @@ void testBlockInteractionDefinitions(){
     const auto& unknown=registry.get(65535);
     CHECK(unknown.id==kAir);
     CHECK(unknown.hardness==0.0f);
+    CHECK(!unknown.hasCollisionShape&&!unknown.hasSelectionShape);
     CHECK(!registry.get(kAir).hasCollisionShape);
     CHECK(!registry.get(kWater).hasCollisionShape);
     CHECK(registry.get(kWater).hasSelectionShape);
