@@ -169,7 +169,7 @@ bool EntityManager::restoreHostiles(const std::vector<HostileMob>& hostiles)noex
      !std::isfinite(mob.knockbackX)||!std::isfinite(mob.knockbackZ)||
      std::fabs(mob.x)>10000000.0f||std::fabs(mob.y)>10000000.0f||std::fabs(mob.z)>10000000.0f||
      mob.yaw<0.0f||mob.yaw>=360.0f||mob.health<1||mob.health>40||
-     mob.attackCooldown<0.0f||mob.attackCooldown>30.0f||mob.fuseTimer<0.0f||mob.fuseTimer>2.0f||mob.burningTimer<0.0f||mob.burningTimer>=1.0f||
+     mob.attackCooldown<0.0f||mob.attackCooldown>30.0f||mob.fuseTimer<0.0f||(mob.kind==HostileKind::Phantom?mob.fuseTimer>6.2833f:mob.fuseTimer>2.0f)||mob.burningTimer<0.0f||mob.burningTimer>=1.0f||
      std::fabs(mob.knockbackX)>8.0f||std::fabs(mob.knockbackZ)>8.0f||mob.randomState==0U||
      static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Phantom)||
      (mob.size!=1U&&mob.size!=2U&&mob.size!=4U)||
@@ -511,7 +511,7 @@ bool EntityManager::hasHostileTarget(float ox,float oy,float oz,float dx,float d
   const float along=tx*dx+ty*dy+tz*dz;
   if(along<0.0f||along>reach)continue;
   const float px=tx-along*dx,py=ty-along*dy,pz=tz-along*dz;
-  const float targetRadius=mob.kind==HostileKind::Enderman?0.75f:(mob.kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(mob.size):0.55f);
+  const float targetRadius=(mob.kind==HostileKind::Enderman||mob.kind==HostileKind::Phantom)?0.75f:(mob.kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(mob.size):0.55f);
   if(px*px+py*py+pz*pz<=targetRadius*targetRadius)return true;
  }
  return false;
@@ -552,7 +552,7 @@ bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,floa
   const float along=tx*dx+ty*dy+tz*dz;
   if(along<0.0f||along>reach||along>=nearest)continue;
   const float px=tx-along*dx,py=ty-along*dy,pz=tz-along*dz;
-  const float targetRadius=it->kind==HostileKind::Enderman?0.75f:(it->kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(it->size):0.55f);
+  const float targetRadius=(it->kind==HostileKind::Enderman||it->kind==HostileKind::Phantom)?0.75f:(it->kind==HostileKind::Slime?0.35f+0.1f*static_cast<float>(it->size):0.55f);
   if(px*px+py*py+pz*pz<=targetRadius*targetRadius){nearest=along;target=it;}
  }
  if(target==hostiles_.end())return false;
