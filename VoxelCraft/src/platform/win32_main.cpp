@@ -245,6 +245,9 @@ void uploadChunkBuffer(ChunkPos position, const Mesh& mesh) {
     deleteChunkBuffer(position);
     if (!gVboReady || (gMultiDrawReady && gMultiDrawEnabled) || mesh.vertices.empty()) return;
     GLuint buffer = 0;
+    if (mesh.vertices.size() >
+        static_cast<std::size_t>(std::numeric_limits<GLsizeiptrCompat>::max()) /
+            sizeof(MeshVertex)) return;
     pglGenBuffers(1, &buffer);
     if (!buffer) return;
     pglBindBuffer(GL_ARRAY_BUFFER, buffer);
@@ -351,7 +354,8 @@ void writeOpenGLCapabilitiesLog() {
         << "VBO OpenGL 1.5 core: " << (atLeastOpenGL(1, 5) ? "yes" : "no") << '\n'
         << "VBO GL_ARB_vertex_buffer_object: " << (hasExtension(gOpenGL.extensions.c_str(), "GL_ARB_vertex_buffer_object") ? "yes" : "no") << '\n'
         << "VBO operation self-test: " << (gVboOperationTestPassed ? "passed" : "not passed") << '\n'
-        << "Vertex buffer objects active: " << (gVboReady ? "yes" : "no") << '\n'
+        << "Vertex buffer objects operationally available: " << (gVboReady ? "yes" : "no") << '\n'
+        << "Vertex buffer objects enabled: " << (gVboEnabled ? "yes" : "no") << '\n'
         << "Extensions: " << gOpenGL.extensions << '\n'
         << "Note: capability detection does not benchmark performance or prove GPU execution.\n";
 }
@@ -411,8 +415,10 @@ void rebuildCombinedMeshIfNeeded() {
     // representable by the GL 1.1 GLint/GLsizei interface. Terrain meshes are
     // emitted as complete quads, so reject malformed counts and keep the
     // per-chunk renderer active rather than publishing a partial combined mesh.
-    const std::size_t maxCombinedVertices =
-        static_cast<std::size_t>(std::numeric_limits<GLint>::max());
+    const std::size_t maxCombinedVertices = std::min(
+        static_cast<std::size_t>(std::numeric_limits<GLint>::max()),
+        static_cast<std::size_t>(std::numeric_limits<GLsizeiptrCompat>::max()) /
+            sizeof(MeshVertex));
     std::size_t totalVertices = 0;
     for (const auto& entry : gMeshes) {
         const std::size_t count = entry.second.vertices.size();
@@ -448,7 +454,23 @@ void rebuildCombinedMeshIfNeeded() {
             vertex.z += worldZ;
             combined.push_back(vertex);
         }
+        const std::size_t first = static_cast<std::size_t>(range.first);
+        const std::size_t count = static_cast<std::size_t>(range.count);
+        if (first > combined.size() || count > combined.size() - first ||
+            (count % 4) != 0) {
+            return;
+        }
         ranges.emplace(entry.first, range);
+    }
+
+    // Validate the complete index map before publishing it to the render loop.
+    // This makes every MultiDraw first/count pair provably address the packed
+    // client array (and, when uploaded, the same-sized VBO).
+    for (const auto& entry : ranges) {
+        if (entry.second.first < 0 || entry.second.count <= 0) return;
+        const std::size_t first = static_cast<std::size_t>(entry.second.first);
+        const std::size_t count = static_cast<std::size_t>(entry.second.count);
+        if (first > combined.size() || count > combined.size() - first) return;
     }
 
     gCombinedVertices = std::move(combined);
@@ -1039,6 +1061,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
                 }
                 gCombinedDirty=true;
                 gCombinedQuietFrames=0;
+                writeOpenGLCapabilitiesLog();
             }
             if(wParam==VK_F9&&gMultiDrawReady) {
                 gMultiDrawEnabled=!gMultiDrawEnabled;
@@ -1056,6 +1079,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
                 gCombinedRanges.clear();
                 gCombinedDirty=true;
                 gCombinedQuietFrames=0;
+                writeOpenGLCapabilitiesLog();
             }
         }
         if(!gInventoryOpen&&wParam>='1'&&wParam<='9')gInventory.selectHotbar(static_cast<std::size_t>(wParam-'1'));
