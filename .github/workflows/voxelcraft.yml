@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - voxelcraft/legacy-gl-fallback
+      - voxelcraft/item-behaviors
     paths:
       - "VoxelCraft/**"
       - ".github/workflows/voxelcraft.yml"
