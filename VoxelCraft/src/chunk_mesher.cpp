@@ -62,12 +62,11 @@ Mesh ChunkMesher::build(const ChunkManager& world, ChunkPos position,
                                 world.getBlockLight(ix, baseY + y, iz));
             };
 
-        Mesh part = GreedyMesher::build(block, BlockRegistry::defaults(),
-                                        uvSampler, light);
-        for (auto& vertex : part.vertices) vertex.y += static_cast<float>(baseY);
-        result.quadCount += part.quadCount;
-        result.vertices.insert(result.vertices.end(),
-                               part.vertices.begin(), part.vertices.end());
+        // Append each section directly to the chunk mesh. This avoids a
+        // temporary vertex vector, a second copy of every section vertex,
+        // and a separate pass to apply the section's Y offset.
+        GreedyMesher::append(result, block, BlockRegistry::defaults(),
+                             uvSampler, light, static_cast<float>(baseY));
     }
     return result;
 }
