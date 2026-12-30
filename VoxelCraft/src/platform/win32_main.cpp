@@ -1050,6 +1050,13 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             }
             if(wParam==VK_F8&&gVboReady) {
                 gVboEnabled=!gVboEnabled;
+                // The combined VBO is not used while VBO mode is disabled.
+                // Release it immediately instead of retaining a full duplicate
+                // of the packed CPU mesh until MultiDraw is toggled again.
+                if (gMultiDrawEnabled && !gVboEnabled && gCombinedBuffer) {
+                    pglDeleteBuffers(1, &gCombinedBuffer);
+                    gCombinedBuffer = 0;
+                }
                 if (!gMultiDrawEnabled) {
                     if (gVboEnabled) {
                         for (const auto& entry : gMeshes) uploadChunkBuffer(entry.first, entry.second);
