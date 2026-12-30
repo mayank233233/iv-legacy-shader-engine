@@ -41,13 +41,14 @@ void SurvivalSystem::update(SurvivalState& s,float dt,bool moving)noexcept{
   if(!effect.active())continue;
   const float elapsed=std::min(dt,effect.duration);
   effect.duration=std::max(0.0f,effect.duration-elapsed);
-  if(effect.kind==StatusEffectKind::Poison||effect.kind==StatusEffectKind::Regeneration||effect.kind==StatusEffectKind::Burning){
+  if(effect.kind==StatusEffectKind::Poison||effect.kind==StatusEffectKind::Regeneration||effect.kind==StatusEffectKind::Burning||effect.kind==StatusEffectKind::Wither){
    effect.tickTimer+=elapsed;
-   const float interval=(effect.kind==StatusEffectKind::Poison||effect.kind==StatusEffectKind::Burning)?1.0f:0.5f;
+   const float interval=(effect.kind==StatusEffectKind::Poison||effect.kind==StatusEffectKind::Burning||effect.kind==StatusEffectKind::Wither)?1.0f:0.5f;
    while(effect.tickTimer>=interval){
     effect.tickTimer-=interval;
     if(effect.kind==StatusEffectKind::Poison){if(s.health>1)--s.health;}
     else if(effect.kind==StatusEffectKind::Burning)s.health=std::max(0,s.health-2);
+    else if(effect.kind==StatusEffectKind::Wither)s.health=std::max(0,s.health-1);
     else if(s.health<20)++s.health;
    }
   }
@@ -75,7 +76,7 @@ void SurvivalSystem::damage(SurvivalState& s,int amount,Inventory* inventory,boo
  s.health=std::max(0,s.health-applied);
 }
 bool SurvivalSystem::applyEffect(SurvivalState& s,StatusEffectKind kind,float duration,std::uint8_t amplifier)noexcept{
- if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(StatusEffectKind::Burning)||
+ if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(StatusEffectKind::Wither)||
     !std::isfinite(duration)||duration<=0.0f||duration>3600.0f||amplifier>3||s.creative||!s.alive())return false;
  for(auto& effect:s.effects)if(effect.active()&&effect.kind==kind){
   effect.duration=std::max(effect.duration,duration);
