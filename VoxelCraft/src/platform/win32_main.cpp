@@ -39,7 +39,7 @@ constexpr float kPi=3.14159265358979323846f;
 HDC gDevice=nullptr; HGLRC gContext=nullptr; HWND gWindow=nullptr;
 float gYaw=0.0f,gPitch=0.0f;
 bool gKeys[256]{};
-bool gJumpPending=false,gMouseKnown=false,gInventoryOpen=false,gMiningHeld=false;
+bool gJumpPending=false,gMouseKnown=false,gInventoryOpen=false,gMiningHeld=false,gShieldBlocking=false;
 float gAttackCooldown=0.0f;
 int gInventorySwapSource=-1;
 int gMouseX=0,gMouseY=0;
@@ -283,7 +283,8 @@ void setTitle(double fps,SIZE_T memoryBytes) {
     std::ostringstream s;
     s<<"VoxelCraft 0.5.2 | FPS "<<static_cast<int>(fps)
      <<" | "<<(gSurvival.creative?"CREATIVE":"SURVIVAL")
-     <<" HP "<<gSurvival.health<<" Armor "<<static_cast<int>(gInventory.armorPoints())<<" Hunger "<<gSurvival.hunger
+     <<" HP "<<gSurvival.health<<" Armor "<<static_cast<int>(gInventory.armorPoints())
+     <<(gShieldBlocking?" SHIELD-UP":"")<<" Hunger "<<gSurvival.hunger
      <<" | Light "<<(gLighting.busy()?"BUILD":"READY")
      <<" | TX "<<(gPackTexturesLoaded?"PACK":"FALLBACK")
      <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
@@ -518,11 +519,18 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
         else gMiningHeld=true;
         return 0;
     case WM_LBUTTONUP:gMiningHeld=false;gMining.reset();return 0;
-    case WM_RBUTTONDOWN:SetFocus(window);if(!gInventoryOpen)interactWithBlock(true);return 0;
+    case WM_RBUTTONDOWN:
+        SetFocus(window);
+        if(!gInventoryOpen){
+            if(gInventory.equipment(EquipmentSlot::Offhand).item==ItemRegistry::defaults().find("minecraft:shield"))gShieldBlocking=true;
+            else interactWithBlock(true);
+        }
+        return 0;
+    case WM_RBUTTONUP:gShieldBlocking=false;return 0;
     case WM_MOUSEWHEEL:gInventory.cycleHotbar(GET_WHEEL_DELTA_WPARAM(wParam)>0?-1:1);return 0;
     case WM_KILLFOCUS:
         for(bool& key:gKeys)key=false;
-        gMouseKnown=false;gMiningHeld=false;gMining.reset();return 0;
+        gMouseKnown=false;gMiningHeld=false;gShieldBlocking=false;gMining.reset();return 0;
     case WM_CLOSE:DestroyWindow(window);return 0;
     case WM_DESTROY:savePlayerState();PostQuitMessage(0);return 0;
     default:return DefWindowProcA(window,message,wParam,lParam);
