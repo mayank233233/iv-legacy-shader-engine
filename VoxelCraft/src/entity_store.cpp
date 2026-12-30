@@ -17,8 +17,9 @@
 namespace voxelcraft {
 namespace {
 constexpr std::array<std::uint8_t,8> kMagic{{'V','X','E','N','T','I','T','Y'}};
-constexpr std::uint32_t kVersion=1;
+constexpr std::uint32_t kVersion=2;
 constexpr std::uint32_t kMaxDrops=4096;
+constexpr std::uint32_t kMaxAnimals=24;
 constexpr std::uint64_t kMaxBytes=1024ULL*1024ULL;
 
 void fail(std::string* error,const char* message){if(error)*error=message;}
@@ -56,6 +57,15 @@ std::uint32_t checksum(const std::uint8_t* data,std::size_t size){
     }
     return ~value;
 }
+bool validAnimal(const AnimalEntity& animal) noexcept {
+    return std::isfinite(animal.x)&&std::isfinite(animal.y)&&std::isfinite(animal.z)&&
+        std::isfinite(animal.yaw)&&std::isfinite(animal.thinkTimer)&&std::isfinite(animal.walkTimer)&&
+        std::fabs(animal.x)<=10000000.0f&&std::fabs(animal.y)<=10000000.0f&&std::fabs(animal.z)<=10000000.0f&&
+        animal.yaw>=0.0f&&animal.yaw<360.0f&&animal.health>=1&&animal.health<=10&&
+        animal.thinkTimer>=0.0f&&animal.thinkTimer<=60.0f&&
+        animal.walkTimer>=0.0f&&animal.walkTimer<=60.0f&&animal.randomState!=0U&&
+        static_cast<std::uint8_t>(animal.kind)<=static_cast<std::uint8_t>(AnimalKind::Cow);
+}
 bool validDrop(const ItemDrop& drop) noexcept {
     if(!std::isfinite(drop.x)||!std::isfinite(drop.y)||!std::isfinite(drop.z)||
        !std::isfinite(drop.pickupDelay)||!std::isfinite(drop.velocityY)||
@@ -73,11 +83,14 @@ bool EntityStore::save(const EntityManager& entities,const std::filesystem::path
     try{
         if(path.empty()){fail(error,"Entity save path is empty.");return false;}
         const auto& drops=entities.drops();
+        const auto& animals=entities.animals();
         if(drops.size()>kMaxDrops){fail(error,"Too many dropped items to save.");return false;}
+        if(animals.size()>kMaxAnimals){fail(error,"Too many animals to save.");return false;}
         std::vector<std::uint8_t> bytes;
         bytes.reserve(16U+drops.size()*64U+4U);
         bytes.insert(bytes.end(),kMagic.begin(),kMagic.end());
         put32(bytes,kVersion);put32(bytes,static_cast<std::uint32_t>(drops.size()));
+        put32(bytes,static_cast<std::uint32_t>(animals.size()));
         const auto& registry=ItemRegistry::defaults();
         for(const auto& drop:drops){
             if(!validDrop(drop)){fail(error,"Dropped-item state is invalid.");return false;}
@@ -90,6 +103,14 @@ bool EntityStore::save(const EntityManager& entities,const std::filesystem::path
             bytes.insert(bytes.end(),identifier,identifier+length);
             put16(bytes,drop.count);
             if(bytes.size()+4U>kMaxBytes){fail(error,"Dropped items exceed the save-size limit.");return false;}
+        }
+        for(const auto& animal:animals){
+            if(!validAnimal(animal)){fail(error,"Animal state is invalid.");return false;}
+            putFloat(bytes,animal.x);putFloat(bytes,animal.y);putFloat(bytes,animal.z);
+            putFloat(bytes,animal.yaw);put32(bytes,static_cast<std::uint32_t>(animal.health));
+            putFloat(bytes,animal.thinkTimer);putFloat(bytes,animal.walkTimer);
+            put32(bytes,animal.randomState);put8(bytes,static_cast<std::uint8_t>(animal.kind));
+            if(bytes.size()+4U>kMaxBytes){fail(error,"Entities exceed the save-size limit.");return false;}
         }
         put32(bytes,checksum(bytes.data(),bytes.size()));
         const auto parent=path.parent_path();
@@ -135,8 +156,12 @@ bool EntityStore::load(EntityManager& entities,const std::filesystem::path& path
             fail(error,"Entity save signature or checksum failed.");return false;
         }
         const std::uint32_t version=get32(bytes,8U),count=get32(bytes,12U);
-        if(version!=kVersion||count>kMaxDrops){fail(error,"Entity save version or drop count is unsupported.");return false;}
-        std::size_t offset=16U;
+        if((version!=1U&&version!=kVersion)||count>kMaxDrops){
+            fail(error,"Entity save version or drop count is unsupported.");return false;
+        }
+        const std::uint32_t animalCount=version>=2U?get32(bytes,16U):0U;
+        if(animalCount>kMaxAnimals){fail(error,"Entity save animal count is unsupported.");return false;}
+        std::size_t offset=version>=2U?20U:16U;
         std::vector<ItemDrop> drops;drops.reserve(count);
         for(std::uint32_t i=0;i<count;++i){
             if(offset+25U>bytes.size()-4U){fail(error,"Entity save contains a truncated drop.");return false;}
@@ -155,8 +180,25 @@ bool EntityStore::load(EntityManager& entities,const std::filesystem::path& path
             if(!validDrop(drop)){fail(error,"Entity save contains invalid dropped-item state.");return false;}
             drops.push_back(drop);
         }
+        std::vector<AnimalEntity> animals;animals.reserve(animalCount);
+        for(std::uint32_t i=0;i<animalCount;++i){
+            if(offset+33U>bytes.size()-4U){fail(error,"Entity save contains a truncated animal.");return false;}
+            AnimalEntity animal;
+            animal.x=getFloat(bytes,offset);offset+=4U;
+            animal.y=getFloat(bytes,offset);offset+=4U;
+            animal.z=getFloat(bytes,offset);offset+=4U;
+            animal.yaw=getFloat(bytes,offset);offset+=4U;
+            animal.health=static_cast<int>(get32(bytes,offset));offset+=4U;
+            animal.thinkTimer=getFloat(bytes,offset);offset+=4U;
+            animal.walkTimer=getFloat(bytes,offset);offset+=4U;
+            animal.randomState=get32(bytes,offset);offset+=4U;
+            animal.kind=static_cast<AnimalKind>(bytes[offset++]);
+            if(!validAnimal(animal)){fail(error,"Entity save contains invalid animal state.");return false;}
+            animals.push_back(animal);
+        }
         if(offset!=bytes.size()-4U){fail(error,"Entity save contains trailing data.");return false;}
         if(!entities.restoreDrops(drops)){fail(error,"Could not restore dropped items.");return false;}
+        if(!entities.restoreAnimals(animals)){fail(error,"Could not restore animals.");return false;}
         if(error)error->clear();return true;
     }catch(...){fail(error,"Unexpected entity-load failure.");return false;}
 }
