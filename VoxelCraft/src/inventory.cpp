@@ -1,5 +1,6 @@
 #include "voxelcraft/inventory.hpp"
 #include <algorithm>
+#include <string>
 namespace voxelcraft {
 namespace {
 std::uint16_t stackLimit(ItemId id) noexcept {
