@@ -149,6 +149,7 @@ bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,fl
    target->knockbackZ=std::max(-5.0f,std::min(5.0f,target->knockbackZ+dz/fallbackLength*impulse));
   }
  }
+ if(target->kind==HostileKind::Piglin)target->primed=true;
  target->health=std::max(0,target->health-damage);
  if(target->health==0){
   const auto& registry=ItemRegistry::defaults();
@@ -306,6 +307,15 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   }else mob.burningTimer=0.0f;
   const float dx=player.x-mob.x,dz=player.z-mob.z;
   const float distance=std::sqrt(dx*dx+dz*dz);
+  if(mob.kind==HostileKind::Piglin&&!mob.primed){
+   const auto& registry=ItemRegistry::defaults();
+   const bool goldArmor=
+    inventory.equipment(EquipmentSlot::Head).item==registry.find("minecraft:golden_helmet")||
+    inventory.equipment(EquipmentSlot::Chest).item==registry.find("minecraft:golden_chestplate")||
+    inventory.equipment(EquipmentSlot::Legs).item==registry.find("minecraft:golden_leggings")||
+    inventory.equipment(EquipmentSlot::Feet).item==registry.find("minecraft:golden_boots");
+   if(goldArmor)continue;
+  }
   if(distance>36.0f){mob.health=0;continue;}
   if(distance>0.001f){mob.yaw=std::atan2(dx,dz)*57.2957795131f;if(mob.yaw<0.0f)mob.yaw+=360.0f;}
   if(mob.kind==HostileKind::Vex){
