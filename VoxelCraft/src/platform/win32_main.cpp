@@ -316,6 +316,8 @@ void writeOpenGLCapabilitiesLog() {
         << "Multitexture: " << (gOpenGL.multitexture ? "yes" : "no") << '\n'
         << "Texture compression: " << (gOpenGL.textureCompression ? "yes" : "no") << '\n'
         << "Vertex buffer objects advertised: " << (gOpenGL.vertexBufferObjects ? "yes" : "no") << '\n'
+        << "VBO OpenGL 1.5 core: " << (atLeastOpenGL(1, 5) ? "yes" : "no") << '\n'
+        << "VBO GL_ARB_vertex_buffer_object: " << (hasExtension(gOpenGL.extensions.c_str(), "GL_ARB_vertex_buffer_object") ? "yes" : "no") << '\n'
         << "VBO operation self-test: " << (gVboOperationTestPassed ? "passed" : "not passed") << '\n'
         << "Vertex buffer objects active: " << (gVboReady ? "yes" : "no") << '\n'
         << "Extensions: " << gOpenGL.extensions << '\n'
