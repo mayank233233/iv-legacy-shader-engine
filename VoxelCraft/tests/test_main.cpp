@@ -15,6 +15,7 @@
 #include "voxelcraft/survival.hpp"
 #include "voxelcraft/player_store.hpp"
 #include "voxelcraft/entities.hpp"
+#include "voxelcraft/entity_store.hpp"
 #include "voxelcraft/item_catalog.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -807,6 +808,39 @@ void testPlayerStoreRoundTripAndCorruption(){
 }
 
 
+void testDroppedItemPersistence(){
+ using namespace voxelcraft;
+ const auto path=std::filesystem::temp_directory_path()/"voxelcraft-entity-store.vxe";
+ std::error_code ignored;std::filesystem::remove(path,ignored);
+ EntityManager source;
+ CHECK(source.spawnDrop(itemId("minecraft:apple"),4,1.25f,8.5f,-2.0f,2.5f));
+ CHECK(source.spawnDrop(itemId("minecraft:oak_planks"),64,-3.0f,12.0f,7.25f,-1.2f));
+ CHECK(!source.spawnDrop(itemId("minecraft:apple"),65,0.0f,0.0f,0.0f));
+ std::string error;
+ CHECK(EntityStore::save(source,path,&error));CHECK(error.empty());
+ EntityManager restored;
+ CHECK(EntityStore::load(restored,path,&error));CHECK(error.empty());
+ CHECK(restored.drops().size()==2);
+ if(restored.drops().size()==2){
+  const auto& apple=restored.drops()[0];
+  CHECK(apple.item==itemId("minecraft:apple")&&apple.count==4);
+  CHECK(apple.x==1.25f&&apple.y==8.5f&&apple.z==-2.0f);
+  CHECK(apple.pickupDelay==0.5f&&apple.velocityY==2.5f&&apple.rotation==0.0f);
+  const auto& planks=restored.drops()[1];
+  CHECK(planks.item==itemId("minecraft:oak_planks")&&planks.count==64);
+  CHECK(planks.x==-3.0f&&planks.y==12.0f&&planks.z==7.25f&&planks.velocityY==-1.2f);
+ }
+ restored.clear();CHECK(restored.spawnDrop(itemId("minecraft:apple"),2,10.0f,20.0f,30.0f));
+ {
+  std::fstream file(path,std::ios::binary|std::ios::in|std::ios::out);
+  file.seekg(20);char value=0;file.read(&value,1);value=static_cast<char>(value^0x40);
+  file.seekp(20);file.write(&value,1);
+ }
+ CHECK(!EntityStore::load(restored,path,&error));CHECK(!error.empty());
+ CHECK(restored.drops().size()==1&&restored.drops()[0].count==2);
+ std::filesystem::remove(path,ignored);
+}
+
 void testPassiveAnimalSpawningAndWander(){
  using namespace voxelcraft;
  ChunkManager world(64,4);
@@ -944,7 +978,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
