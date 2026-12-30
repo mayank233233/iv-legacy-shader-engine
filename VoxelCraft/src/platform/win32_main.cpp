@@ -134,6 +134,9 @@ bool gMultiDrawEnabled = true;
 bool gVboReady = false;
 bool gVboOperationTestPassed = false;
 bool gVboEnabled = true;
+std::ofstream gRendererBenchmarkLog;
+bool gRendererBenchmarkRecording = false;
+std::uint64_t gRendererBenchmarkFrame = 0;
 
 PROC loadGLProc(const char* coreName, const char* arbName) {
     PROC proc = wglGetProcAddress(coreName);
@@ -954,6 +957,23 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             if(wParam=='F')SurvivalSystem::eatApple(gSurvival,gInventory);
             if(wParam=='G')gSurvival.creative=!gSurvival.creative;
             if(wParam=='R'&&!gSurvival.alive())SurvivalSystem::respawn(gSurvival);
+            if(wParam==VK_F10) {
+                if (gRendererBenchmarkRecording) {
+                    gRendererBenchmarkLog.flush();
+                    gRendererBenchmarkLog.close();
+                    gRendererBenchmarkRecording = false;
+                } else {
+                    gRendererBenchmarkLog.open("renderer_benchmark.csv", std::ios::out | std::ios::trunc);
+                    if (gRendererBenchmarkLog) {
+                        gRendererBenchmarkLog
+                            << "frame,frame_ms,update_ms,stream_ms,lighting_ms,meshing_ms,render_ms,"
+                            << "vbo_ready,vbo_enabled,multidraw_ready,multidraw_enabled,"
+                            << "resident_chunks,visible_chunks,culled_chunks,draw_calls,vertices,mesh_queue\\n";
+                        gRendererBenchmarkFrame = 0;
+                        gRendererBenchmarkRecording = true;
+                    }
+                }
+            }
             if(wParam==VK_F8&&gVboReady) {
                 gVboEnabled=!gVboEnabled;
                 if (!gMultiDrawEnabled) {
@@ -1088,6 +1108,17 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         const double frameSample=elapsedMilliseconds(now,stageEnd,frequency);
         smoothTiming(gFrameMs,frameSample);
         recordFrameSample(frameSample);
+        if (gRendererBenchmarkRecording && gRendererBenchmarkLog) {
+            gRendererBenchmarkLog
+                << gRendererBenchmarkFrame++ << ','
+                << frameSample << ',' << updateSample << ',' << streamingSample << ','
+                << lightingSample << ',' << meshingSample << ',' << renderSample << ','
+                << (gVboReady ? 1 : 0) << ',' << (gVboEnabled ? 1 : 0) << ','
+                << (gMultiDrawReady ? 1 : 0) << ',' << (gMultiDrawEnabled ? 1 : 0) << ','
+                << gWorld.loadedChunkCount() << ',' << gVisibleChunkCount << ','
+                << gFrustumCulledChunkCount << ',' << gChunkDrawCalls << ','
+                << gSubmittedVertices << ',' << gPendingMeshBuilds.size() << '\\n';
+        }
         gTimingInitialized=true;
         ++frames;
         static LARGE_INTEGER titleStart=now;
@@ -1097,6 +1128,10 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
             const SIZE_T memory=GetProcessMemoryInfo(GetCurrentProcess(),&counters,sizeof(counters))?counters.WorkingSetSize:0;
             setTitle(frames/titleElapsed,memory);frames=0.0;titleStart=now;
         }
+    }
+    if (gRendererBenchmarkLog.is_open()) {
+        gRendererBenchmarkLog.flush();
+        gRendererBenchmarkLog.close();
     }
     if(gVboReady) {
         if(gCombinedBuffer) pglDeleteBuffers(1,&gCombinedBuffer);
