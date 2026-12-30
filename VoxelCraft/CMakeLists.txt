@@ -10,7 +10,7 @@ add_library(voxelcraft_core STATIC
  src/block.cpp src/item_catalog.cpp src/chunk.cpp src/world.cpp src/greedy_mesher.cpp src/chunk_mesher.cpp
  src/player.cpp src/mining.cpp src/world_store.cpp src/terrain_generator.cpp src/chunk_streamer.cpp
  src/chunk_store.cpp src/texture_atlas.cpp src/lighting.cpp src/inventory.cpp
- src/crafting.cpp src/survival.cpp src/player_store.cpp src/entities.cpp)
+ src/crafting.cpp src/survival.cpp src/player_store.cpp src/entities.cpp src/entity_store.cpp)
 target_include_directories(voxelcraft_core PUBLIC include)
 target_compile_features(voxelcraft_core PUBLIC cxx_std_17)
 if(MSVC)
