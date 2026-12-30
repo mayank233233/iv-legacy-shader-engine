@@ -217,7 +217,7 @@ void updateMining(float dt) {
     const ToolType heldTool=ItemRegistry::defaults().toolFor(gInventory.selected().item);
     const MiningResult result=gMining.update(hit,dt,gSurvival.creative,heldTool);
     if(!result.completed)return;
-    const ItemId drop=result.shouldDrop?itemForBlock(result.block):kInvalidItem;
+    const ItemId drop=result.shouldDrop?dropForBlock(result.block):kInvalidItem;
     if(drop!=kInvalidItem&&!gInventory.add(drop,1))return;
     if(gWorld.setBlock(result.x,result.y,result.z,kAir)){
         if(!gSurvival.creative&&heldTool!=ToolType::None)gInventory.damageSelected(1);
