@@ -402,8 +402,25 @@ void rebuildCombinedMeshIfNeeded() {
     }
     if (++gCombinedQuietFrames < 3) return;
 
+    // Validate the aggregate before reserve(): summing individual mesh sizes
+    // without a bound can wrap size_t, and each MultiDraw range must remain
+    // representable by the GL 1.1 GLint/GLsizei interface. Terrain meshes are
+    // emitted as complete quads, so reject malformed counts and keep the
+    // per-chunk renderer active rather than publishing a partial combined mesh.
+    const std::size_t maxCombinedVertices =
+        static_cast<std::size_t>(std::numeric_limits<GLint>::max());
     std::size_t totalVertices = 0;
-    for (const auto& entry : gMeshes) totalVertices += entry.second.vertices.size();
+    for (const auto& entry : gMeshes) {
+        const std::size_t count = entry.second.vertices.size();
+        if (count == 0) continue;
+        if ((count % 4) != 0 ||
+            count > static_cast<std::size_t>(std::numeric_limits<GLsizei>::max()) ||
+            totalVertices > maxCombinedVertices ||
+            count > maxCombinedVertices - totalVertices) {
+            return;
+        }
+        totalVertices += count;
+    }
     std::vector<MeshVertex> combined;
     combined.reserve(totalVertices);
     std::map<ChunkPos, ChunkDrawRange> ranges;
