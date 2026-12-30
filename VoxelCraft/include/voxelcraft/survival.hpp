@@ -4,6 +4,7 @@ namespace voxelcraft {
 struct SurvivalState{
  int health=20;
  int hunger=20;
+ float saturation=5.0f;
  bool creative=false;
  float hungerTimer=0.0f;
  float healthTimer=0.0f;
