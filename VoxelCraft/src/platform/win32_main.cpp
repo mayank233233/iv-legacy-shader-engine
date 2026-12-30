@@ -132,7 +132,9 @@ PFNGLGETBUFFERPARAMETERIVPROC pglGetBufferParameteriv = nullptr;
 PFNGLMULTIDRAWARRAYSPROC pglMultiDrawArrays = nullptr;
 bool gMultiDrawReady = false;
 bool gMultiDrawOperationTestPassed = false;
-bool gMultiDrawEnabled = true;
+// Keep combined MultiDraw opt-in until a driver has passed visual and A/B
+// validation. The startup test proves only that the API call accepts a request.
+bool gMultiDrawEnabled = false;
 bool gVboReady = false;
 bool gVboOperationTestPassed = false;
 bool gVboEnabled = true;
@@ -338,7 +340,9 @@ void writeOpenGLCapabilitiesLog() {
         << "MultiDrawArrays advertised: " << (gOpenGL.multiDrawArrays ? "yes" : "no") << '\n'
         << "MultiDrawArrays function loaded: " << (pglMultiDrawArrays ? "yes" : "no") << '\n'
         << "MultiDrawArrays operation self-test: " << (gMultiDrawOperationTestPassed ? "passed" : "not passed") << '\n'
-        << "MultiDrawArrays active: " << (gMultiDrawReady ? "yes" : "no") << '\n'
+        << "MultiDrawArrays operationally available: " << (gMultiDrawReady ? "yes" : "no") << '\n'
+        << "MultiDrawArrays enabled: " << (gMultiDrawEnabled ? "yes" : "no") << '\n'
+        << "MultiDrawArrays active: " << ((gMultiDrawReady && gMultiDrawEnabled) ? "yes" : "no") << '\n'
         << "Maximum texture size: " << gOpenGL.maxTextureSize << '\n'
         << "Fixed-function texture units: " << gOpenGL.maxTextureUnits << '\n'
         << "Multitexture: " << (gOpenGL.multitexture ? "yes" : "no") << '\n'
