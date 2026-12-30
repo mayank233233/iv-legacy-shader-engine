@@ -72,8 +72,7 @@ bool Inventory::restoreSlot(std::size_t i,ItemId id,std::uint16_t count,std::uin
     if(i>=kInventorySlots)return false;
     if(count==0){if(id!=kInvalidItem||damage!=0)return false;slots_[i]={};return true;}
     const auto& def=ItemRegistry::defaults().get(id);
-    if(def.id==kInvalidItem||count>def.maxStackSize||damage>def.maxDamage||
-       (damage!=0&&(def.maxDamage==0||count!=1)))return false;
+    if(def.id==kInvalidItem||count>def.maxStackSize||(damage!=0&&(def.maxDamage==0||damage>=def.maxDamage||count!=1)))return false;
     slots_[i]={id,count,damage};return true;
 }
 bool Inventory::swapSlots(std::size_t a,std::size_t b) noexcept {if(a>=kInventorySlots||b>=kInventorySlots)return false;if(a!=b)std::swap(slots_[a],slots_[b]);return true;}
@@ -115,7 +114,7 @@ bool Inventory::restoreEquipmentSlot(EquipmentSlot slot,ItemId id,std::uint16_t 
     if(count==0){if(id!=kInvalidItem||damage!=0)return false;equipment_[index]={};return true;}
     const auto& def=ItemRegistry::defaults().get(id);
     if(def.id==kInvalidItem||count!=1||ItemRegistry::defaults().equipmentSlotFor(id)!=slot||
-       damage>def.maxDamage||(damage!=0&&def.maxDamage==0))return false;
+       (damage!=0&&(def.maxDamage==0||damage>=def.maxDamage)))return false;
     equipment_[index]={id,count,damage};return true;
 }
 bool Inventory::damageEquipment(EquipmentSlot slot,std::uint16_t amount) noexcept {
