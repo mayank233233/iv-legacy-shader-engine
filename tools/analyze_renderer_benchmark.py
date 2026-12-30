@@ -80,6 +80,7 @@ def analyze_rows(rows: list[dict[str, str]], warmup_frames: int = 120) -> list[d
             "median_draw_calls": statistics.median([number(r, "draw_calls") for r in stable]),
             "median_vertices": statistics.median([number(r, "vertices") for r in stable]),
             "excluded_unstable_scene_rows": len(path_rows) - len(stable),
+            "scene_signature": dict(zip(SCENE_FIELDS, signature)),
         })
     return results
 
@@ -122,6 +123,7 @@ def main() -> int:
         parser.error("warmup and minimum duration must be non-negative")
 
     failed = False
+    reference_signature = None
     for path in args.csv_files:
         try:
             with path.open(newline="", encoding="utf-8-sig") as handle:
