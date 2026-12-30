@@ -137,7 +137,7 @@ bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,fl
  return true;
 }
 bool EntityManager::spawnHostile(HostileKind kind,float x,float y,float z,std::uint32_t seed)noexcept{
- if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(HostileKind::Witch)||
+ if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(HostileKind::Stray)||
     !std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||
     std::fabs(x)>10000000.0f||std::fabs(y)>10000000.0f||std::fabs(z)>10000000.0f||
     hostiles_.size()>=kMaxHostiles)return false;
@@ -158,7 +158,7 @@ bool EntityManager::restoreHostiles(const std::vector<HostileMob>& hostiles)noex
      mob.yaw<0.0f||mob.yaw>=360.0f||mob.health<1||mob.health>26||
      mob.attackCooldown<0.0f||mob.attackCooldown>30.0f||mob.fuseTimer<0.0f||mob.fuseTimer>2.0f||mob.burningTimer<0.0f||mob.burningTimer>=1.0f||
      std::fabs(mob.knockbackX)>8.0f||std::fabs(mob.knockbackZ)>8.0f||mob.randomState==0U||
-     static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Witch))return false;
+     static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Stray))return false;
  }
  try{
   hostiles_=hostiles;
@@ -177,7 +177,7 @@ bool EntityManager::restoreProjectiles(const std::vector<MobProjectile>& project
      !std::isfinite(p.lifetime)||std::fabs(p.x)>10000000.0f||std::fabs(p.y)>10000000.0f||
      std::fabs(p.z)>10000000.0f||std::fabs(p.velocityX)>30.0f||std::fabs(p.velocityY)>30.0f||
      std::fabs(p.velocityZ)>30.0f||p.lifetime<0.0f||p.lifetime>10.0f||
-     static_cast<std::uint8_t>(p.kind)>static_cast<std::uint8_t>(ProjectileKind::PoisonPotion))return false;
+     static_cast<std::uint8_t>(p.kind)>static_cast<std::uint8_t>(ProjectileKind::WeaknessPotion))return false;
  }
  try{projectiles_=projectiles;return true;}catch(...){return false;}
 }
@@ -198,7 +198,9 @@ void EntityManager::spawnHostilesNear(const ChunkManager& world,float px,float p
   if(dx*dx+dz*dz<64.0f)continue;
   const std::uint32_t rare=(r>>20U)&0xffU;
   const HostileKind kind=rare==0U?HostileKind::Witch:
-                         rare<20U?HostileKind::CaveSpider:
+                         rare<12U?HostileKind::Stray:
+                         rare<24U?HostileKind::Husk:
+                         rare<40U?HostileKind::CaveSpider:
                          static_cast<HostileKind>((r>>25U)%4U);
   spawnHostile(kind,static_cast<float>(x)+0.5f,feet,static_cast<float>(z)+0.5f,r|1U);
  }
@@ -282,20 +284,29 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
    }else{mob.primed=false;mob.fuseTimer=0.0f;}
    if(mob.primed)continue;
   }
-  const bool rangedMob=mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Witch;
-  const float minimumRange=mob.kind==HostileKind::Witch?3.0f:4.0f;
-  if(rangedMob&&distance>=minimumRange&&distance<=13.0f){
+  const bool witch=mob.kind==HostileKind::Witch;
+  const bool rangedMob=mob.kind==HostileKind::Skeleton||witch||
+      mob.kind==HostileKind::Stray||mob.kind==HostileKind::Drowned;
+  const float minimumRange=witch?3.0f:(mob.kind==HostileKind::Drowned?5.0f:4.0f);
+  const float maximumRange=mob.kind==HostileKind::Drowned?15.0f:13.0f;
+  if(rangedMob&&distance>=minimumRange&&distance<=maximumRange){
    if(mob.attackCooldown<=0.0f&&projectiles_.size()<kMaxProjectiles){
     const float tx=player.x-mob.x,ty=(player.y+1.0f)-(mob.y+1.15f),tz=player.z-mob.z;
     const float length=std::sqrt(tx*tx+ty*ty+tz*tz);
     if(length>0.001f){
-     const float speed=mob.kind==HostileKind::Witch?7.0f:9.0f;
+     const float speed=witch?7.0f:(mob.kind==HostileKind::Drowned?11.0f:9.0f);
      const float flightTime=std::min(1.5f,length/speed);
      const float verticalVelocity=ty/length*speed+2.0f*flightTime;
      try{
-      const ProjectileKind projectileKind=mob.kind==HostileKind::Witch?ProjectileKind::PoisonPotion:ProjectileKind::Arrow;
+      ProjectileKind projectileKind=ProjectileKind::Arrow;
+      if(witch){
+       const std::uint32_t potionRoll=nextRandom(mob.randomState)%4U;
+       projectileKind=potionRoll==0U?ProjectileKind::SlownessPotion:
+                      potionRoll==1U?ProjectileKind::WeaknessPotion:ProjectileKind::PoisonPotion;
+      }else if(mob.kind==HostileKind::Stray)projectileKind=ProjectileKind::SlownessArrow;
+      else if(mob.kind==HostileKind::Drowned)projectileKind=ProjectileKind::Trident;
       projectiles_.push_back({mob.x,mob.y+1.15f,mob.z,tx/length*speed,verticalVelocity,tz/length*speed,3.0f,projectileKind});
-      mob.attackCooldown=mob.kind==HostileKind::Witch?2.8f:2.0f;
+      mob.attackCooldown=witch?2.8f:(mob.kind==HostileKind::Drowned?2.5f:2.0f);
      }catch(...){mob.attackCooldown=0.25f;}
     }
    }
@@ -315,6 +326,7 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
     const int damage=spiderMob?2:3;
     SurvivalSystem::damage(survival,damage,&inventory,false,true);
     if(mob.kind==HostileKind::CaveSpider)SurvivalSystem::applyEffect(survival,StatusEffectKind::Poison,5.0f,0);
+    if(mob.kind==HostileKind::Husk)SurvivalSystem::drainHunger(survival,2);
     const float inv=distance>0.001f?1.0f/distance:0.0f;
     player.velocityX+=(distance>0.001f?dx*inv:0.0f)*2.0f;
     player.velocityZ+=(distance>0.001f?dz*inv:1.0f)*2.0f;
@@ -323,7 +335,7 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
    continue;
   }
   if(distance>0.001f){
-   const float speed=spiderMob?2.8f:(mob.kind==HostileKind::Skeleton?1.8f:(mob.kind==HostileKind::Witch?1.6f:2.2f));
+   const float speed=spiderMob?2.8f:((mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Stray)?1.8f:(witch?1.6f:2.2f));
    static constexpr float steeringAngles[]={0.0f,0.7853981634f,-0.7853981634f,
      1.5707963268f,-1.5707963268f,2.3561944902f,-2.3561944902f,3.1415926536f};
    float bestScore=std::numeric_limits<float>::max();
@@ -362,8 +374,16 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
    if(BlockRegistry::defaults().get(block).solid){consumed=true;break;}
    const float tx=it->x-player.x,tz=it->z-player.z,ty=it->y-(player.y+0.9f);
    if(tx*tx+tz*tz<=0.45f*0.45f&&std::fabs(ty)<=1.0f){
-    if(it->kind==ProjectileKind::PoisonPotion)SurvivalSystem::applyEffect(survival,StatusEffectKind::Poison,7.0f,0);
-    else SurvivalSystem::damage(survival,2,&inventory,false,true);
+    switch(it->kind){
+    case ProjectileKind::PoisonPotion:SurvivalSystem::applyEffect(survival,StatusEffectKind::Poison,7.0f,0);break;
+    case ProjectileKind::SlownessPotion:SurvivalSystem::applyEffect(survival,StatusEffectKind::Slowness,7.0f,0);break;
+    case ProjectileKind::WeaknessPotion:SurvivalSystem::applyEffect(survival,StatusEffectKind::Weakness,7.0f,0);break;
+    case ProjectileKind::SlownessArrow:
+     SurvivalSystem::damage(survival,2,&inventory,false,true);
+     SurvivalSystem::applyEffect(survival,StatusEffectKind::Slowness,6.0f,0);break;
+    case ProjectileKind::Trident:SurvivalSystem::damage(survival,4,&inventory,false,true);break;
+    case ProjectileKind::Arrow:default:SurvivalSystem::damage(survival,2,&inventory,false,true);break;
+    }
     const float len=std::sqrt(tx*tx+tz*tz);
     if(len>0.001f){player.velocityX+=tx/len*1.25f;player.velocityZ+=tz/len*1.25f;}
     consumed=true;break;
