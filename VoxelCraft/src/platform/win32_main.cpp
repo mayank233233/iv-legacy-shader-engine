@@ -179,9 +179,20 @@ void uploadChunkBuffer(ChunkPos position, const Mesh& mesh) {
     if (!buffer) return;
     pglBindBuffer(GL_ARRAY_BUFFER, buffer);
     const std::size_t byteCount = mesh.vertices.size() * sizeof(MeshVertex);
+    if (byteCount > static_cast<std::size_t>(std::numeric_limits<GLsizeiptrCompat>::max())) {
+        pglBindBuffer(GL_ARRAY_BUFFER, 0);
+        pglDeleteBuffers(1, &buffer);
+        return;
+    }
+    while (glGetError() != GL_NO_ERROR) {}
     pglBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptrCompat>(byteCount),
                   mesh.vertices.data(), GL_STATIC_DRAW);
+    const GLenum uploadError = glGetError();
     pglBindBuffer(GL_ARRAY_BUFFER, 0);
+    if (uploadError != GL_NO_ERROR) {
+        pglDeleteBuffers(1, &buffer);
+        return;
+    }
     gMeshBuffers[position] = buffer;
 }
 
@@ -355,9 +366,21 @@ void rebuildCombinedMeshIfNeeded() {
         if (gCombinedBuffer) {
             pglBindBuffer(GL_ARRAY_BUFFER, gCombinedBuffer);
             const std::size_t bytes = gCombinedVertices.size() * sizeof(MeshVertex);
-            pglBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptrCompat>(bytes),
-                          gCombinedVertices.data(), GL_STATIC_DRAW);
-            pglBindBuffer(GL_ARRAY_BUFFER, 0);
+            if (bytes <= static_cast<std::size_t>(std::numeric_limits<GLsizeiptrCompat>::max())) {
+                while (glGetError() != GL_NO_ERROR) {}
+                pglBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptrCompat>(bytes),
+                              gCombinedVertices.data(), GL_STATIC_DRAW);
+                const GLenum uploadError = glGetError();
+                pglBindBuffer(GL_ARRAY_BUFFER, 0);
+                if (uploadError != GL_NO_ERROR) {
+                    pglDeleteBuffers(1, &gCombinedBuffer);
+                    gCombinedBuffer = 0;
+                }
+            } else {
+                pglBindBuffer(GL_ARRAY_BUFFER, 0);
+                pglDeleteBuffers(1, &gCombinedBuffer);
+                gCombinedBuffer = 0;
+            }
         }
     }
     gCombinedDirty = false;
