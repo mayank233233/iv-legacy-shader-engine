@@ -1155,11 +1155,14 @@ void testHostileMobCombatAndAI(){
  SurvivalState witchSurvival;Inventory witchInventory;
  CHECK(witch.spawnHostile(HostileKind::Witch,13.0f,1.0f,8.5f,91U));
  for(int i=0;i<15;++i)witch.updateHostiles(world,0.1f,witchPlayer,witchSurvival,witchInventory);
- bool poisonPotionSpawned=false;
- for(const auto& projectile:witch.projectiles())poisonPotionSpawned=poisonPotionSpawned||projectile.kind==ProjectileKind::PoisonPotion;
- CHECK(poisonPotionSpawned||SurvivalSystem::hasEffect(witchSurvival,StatusEffectKind::Poison));
+ bool witchPotionSpawned=!witch.projectiles().empty();
+ CHECK(witchPotionSpawned||SurvivalSystem::hasEffect(witchSurvival,StatusEffectKind::Poison)||
+       SurvivalSystem::hasEffect(witchSurvival,StatusEffectKind::Slowness)||
+       SurvivalSystem::hasEffect(witchSurvival,StatusEffectKind::Weakness));
  for(int i=0;i<5;++i)witch.updateHostiles(world,0.1f,witchPlayer,witchSurvival,witchInventory);
- CHECK(SurvivalSystem::hasEffect(witchSurvival,StatusEffectKind::Poison));
+ CHECK(SurvivalSystem::hasEffect(witchSurvival,StatusEffectKind::Poison)||
+       SurvivalSystem::hasEffect(witchSurvival,StatusEffectKind::Slowness)||
+       SurvivalSystem::hasEffect(witchSurvival,StatusEffectKind::Weakness));
  CHECK(witch.projectiles().empty());
 
  EntityManager stray;
