@@ -142,7 +142,7 @@ bool EntityManager::spawnHostile(HostileKind kind,float x,float y,float z,std::u
     hostiles_.size()>=kMaxHostiles)return false;
  try{
   HostileMob mob;mob.x=x;mob.y=y;mob.z=z;mob.kind=kind;mob.randomState=seed?seed:1U;
-  mob.health=kind==HostileKind::Spider?16:20;
+  mob.health=(kind==HostileKind::Spider||kind==HostileKind::CaveSpider)?16:(kind==HostileKind::Witch?26:20);
   mob.attackCooldown=0.35f+static_cast<float>(nextRandom(mob.randomState)%100U)/100.0f;
   hostiles_.push_back(mob);return true;
  }catch(...){return false;}
@@ -157,7 +157,7 @@ bool EntityManager::restoreHostiles(const std::vector<HostileMob>& hostiles)noex
      mob.yaw<0.0f||mob.yaw>=360.0f||mob.health<1||mob.health>20||
      mob.attackCooldown<0.0f||mob.attackCooldown>30.0f||mob.fuseTimer<0.0f||mob.fuseTimer>2.0f||mob.burningTimer<0.0f||mob.burningTimer>=1.0f||
      std::fabs(mob.knockbackX)>8.0f||std::fabs(mob.knockbackZ)>8.0f||mob.randomState==0U||
-     static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Spider))return false;
+     static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Witch))return false;
  }
  try{
   hostiles_=hostiles;
@@ -176,7 +176,7 @@ bool EntityManager::restoreProjectiles(const std::vector<MobProjectile>& project
      !std::isfinite(p.lifetime)||std::fabs(p.x)>10000000.0f||std::fabs(p.y)>10000000.0f||
      std::fabs(p.z)>10000000.0f||std::fabs(p.velocityX)>30.0f||std::fabs(p.velocityY)>30.0f||
      std::fabs(p.velocityZ)>30.0f||p.lifetime<0.0f||p.lifetime>10.0f||
-     static_cast<std::uint8_t>(p.kind)>static_cast<std::uint8_t>(ProjectileKind::Arrow))return false;
+     static_cast<std::uint8_t>(p.kind)>static_cast<std::uint8_t>(ProjectileKind::PoisonPotion))return false;
  }
  try{projectiles_=projectiles;return true;}catch(...){return false;}
 }
@@ -195,7 +195,10 @@ void EntityManager::spawnHostilesNear(const ChunkManager& world,float px,float p
   if(world.getSkyLight(x,lightY,z)>7U||world.getBlockLight(x,lightY,z)>7U)continue;
   const float dx=static_cast<float>(x)+0.5f-px,dz=static_cast<float>(z)+0.5f-pz;
   if(dx*dx+dz*dz<64.0f)continue;
-  const HostileKind kind=static_cast<HostileKind>((r>>25U)%4U);
+  const std::uint32_t rare=(r>>20U)&0xffU;
+  const HostileKind kind=rare==0U?HostileKind::Witch:
+                         rare<20U?HostileKind::CaveSpider:
+                         static_cast<HostileKind>((r>>25U)%4U);
   spawnHostile(kind,static_cast<float>(x)+0.5f,feet,static_cast<float>(z)+0.5f,r|1U);
  }
 }
@@ -278,36 +281,48 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
    }else{mob.primed=false;mob.fuseTimer=0.0f;}
    if(mob.primed)continue;
   }
-  if(mob.kind==HostileKind::Skeleton&&distance>=4.0f&&distance<=13.0f){
+  const bool rangedMob=mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Witch;
+  const float minimumRange=mob.kind==HostileKind::Witch?3.0f:4.0f;
+  if(rangedMob&&distance>=minimumRange&&distance<=13.0f){
    if(mob.attackCooldown<=0.0f&&projectiles_.size()<kMaxProjectiles){
     const float tx=player.x-mob.x,ty=(player.y+1.0f)-(mob.y+1.15f),tz=player.z-mob.z;
     const float length=std::sqrt(tx*tx+ty*ty+tz*tz);
     if(length>0.001f){
-     const float speed=9.0f;
+     const float speed=mob.kind==HostileKind::Witch?7.0f:9.0f;
      const float flightTime=std::min(1.5f,length/speed);
      const float verticalVelocity=ty/length*speed+2.0f*flightTime;
      try{
-      projectiles_.push_back({mob.x,mob.y+1.15f,mob.z,tx/length*speed,verticalVelocity,tz/length*speed,3.0f,ProjectileKind::Arrow});
-      mob.attackCooldown=2.0f;
+      const ProjectileKind projectileKind=mob.kind==HostileKind::Witch?ProjectileKind::PoisonPotion:ProjectileKind::Arrow;
+      projectiles_.push_back({mob.x,mob.y+1.15f,mob.z,tx/length*speed,verticalVelocity,tz/length*speed,3.0f,projectileKind});
+      mob.attackCooldown=mob.kind==HostileKind::Witch?2.8f:2.0f;
      }catch(...){mob.attackCooldown=0.25f;}
     }
    }
    continue;
   }
-  const float range=mob.kind==HostileKind::Spider?1.5f:1.25f;
+  if(mob.kind==HostileKind::Witch&&distance<minimumRange&&distance>0.001f){
+   const float nx=mob.x-dx/distance*1.5f*dt,nz=mob.z-dz/distance*1.5f*dt;float ny=0.0f;
+   if(findSolidSurface(world,static_cast<int>(std::floor(nx)),static_cast<int>(std::floor(nz)),ny)&&std::fabs(ny-mob.y)<=1.05f){
+    mob.x=nx;mob.z=nz;mob.y=ny;
+   }
+   continue;
+  }
+  const bool spiderMob=mob.kind==HostileKind::Spider||mob.kind==HostileKind::CaveSpider;
+  const float range=spiderMob?1.5f:1.25f;
   if(distance<=range){
    if(mob.attackCooldown<=0.0f){
-    const int damage=mob.kind==HostileKind::Spider?2:3;
+    const int damage=spiderMob?2:3;
     SurvivalSystem::damage(survival,damage,&inventory,false,true);
+    if(mob.kind==HostileKind::CaveSpider)SurvivalSystem::applyEffect(survival,StatusEffectKind::Poison,5.0f,0);
     const float inv=distance>0.001f?1.0f/distance:0.0f;
     player.velocityX+=(distance>0.001f?dx*inv:0.0f)*2.0f;
     player.velocityZ+=(distance>0.001f?dz*inv:1.0f)*2.0f;
-    mob.attackCooldown=mob.kind==HostileKind::Spider?1.0f:1.25f;
+    mob.attackCooldown=spiderMob?1.0f:1.25f;
    }
    continue;
   }
   if(distance>0.001f){
-   const float speed=mob.kind==HostileKind::Spider?2.8f:(mob.kind==HostileKind::Skeleton?1.8f:2.2f);
+   const float speed=spiderMob?2.8f:(mob.kind==HostileKind::Skeleton?1.8f:(mob.kind==HostileKind::Witch?1.6f:2.2f));
    const float nx=mob.x+dx/distance*speed*dt;
    const float nz=mob.z+dz/distance*speed*dt;float ny=0.0f;
    if(findSolidSurface(world,static_cast<int>(std::floor(nx)),static_cast<int>(std::floor(nz)),ny)&&
@@ -327,7 +342,8 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
    if(BlockRegistry::defaults().get(block).solid){consumed=true;break;}
    const float tx=it->x-player.x,tz=it->z-player.z,ty=it->y-(player.y+0.9f);
    if(tx*tx+tz*tz<=0.45f*0.45f&&std::fabs(ty)<=1.0f){
-    SurvivalSystem::damage(survival,2,&inventory,false,true);
+    if(it->kind==ProjectileKind::PoisonPotion)SurvivalSystem::applyEffect(survival,StatusEffectKind::Poison,7.0f,0);
+    else SurvivalSystem::damage(survival,2,&inventory,false,true);
     const float len=std::sqrt(tx*tx+tz*tz);
     if(len>0.001f){player.velocityX+=tx/len*1.25f;player.velocityZ+=tz/len*1.25f;}
     consumed=true;break;
@@ -358,7 +374,10 @@ void EntityManager::dropHostileLoot(HostileMob& mob)noexcept{
   spawnDrop(items.find("minecraft:bone"),count,mob.x,mob.y+0.2f,mob.z);
   if((nextRandom(mob.randomState)&1U)!=0U)spawnDrop(items.find("minecraft:arrow"),1,mob.x,mob.y+0.25f,mob.z);
  }else if(mob.kind==HostileKind::Creeper)spawnDrop(items.find("minecraft:gunpowder"),count,mob.x,mob.y+0.2f,mob.z);
- else{
+ else if(mob.kind==HostileKind::Witch){
+  spawnDrop(items.find("minecraft:redstone"),count,mob.x,mob.y+0.2f,mob.z);
+  if((nextRandom(mob.randomState)&1U)!=0U)spawnDrop(items.find("minecraft:glass_bottle"),1,mob.x,mob.y+0.25f,mob.z);
+ }else{
   spawnDrop(items.find("minecraft:string"),count,mob.x,mob.y+0.2f,mob.z);
   if((nextRandom(mob.randomState)&3U)==0U)spawnDrop(items.find("minecraft:spider_eye"),1,mob.x,mob.y+0.25f,mob.z);
  }
