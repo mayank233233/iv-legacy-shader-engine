@@ -3,8 +3,8 @@
 #include <array>
 #include <cstdint>
 namespace voxelcraft {
-enum class StatusEffectKind:std::uint8_t{Poison=0,Slowness=1,Weakness=2,Regeneration=3,Burning=4};
-constexpr std::size_t kStatusEffectSlots=5;
+enum class StatusEffectKind:std::uint8_t{Poison=0,Slowness=1,Weakness=2,Regeneration=3,Burning=4,Wither=5};
+constexpr std::size_t kStatusEffectSlots=6;
 struct StatusEffectState{
  StatusEffectKind kind=StatusEffectKind::Poison;
  std::uint8_t amplifier=0;
