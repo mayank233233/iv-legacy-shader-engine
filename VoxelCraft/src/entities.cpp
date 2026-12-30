@@ -496,7 +496,7 @@ bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,floa
    const std::uint8_t childSize=static_cast<std::uint8_t>(defeated.size/2U);
    const std::uint32_t childCount=2U+(nextRandom(defeated.randomState)&1U);
    for(std::uint32_t child=0;child<childCount&&hostiles_.size()<kMaxHostiles;++child){
-    const float offset=(child%2U==0U?0.35f:-0.35f);
+    const float offset=(child%2U==0U?0.25f:-0.25f);
     if(spawnHostile(HostileKind::Slime,defeated.x+offset,defeated.y,defeated.z-offset,defeated.randomState+child+1U)){
      hostiles_.back().size=childSize;
      hostiles_.back().health=static_cast<int>(childSize*childSize);
