@@ -6,7 +6,7 @@ VoxelCraft is an independently authored C++17 voxel sandbox engine. Minecraft Ja
 
 - Native Windows x86 application using Win32 + WGL.
 - **OpenGL 1.1 is the enforced minimum.** The renderer currently calls only OpenGL 1.1 entry points: fixed-function state, immediate-mode UI geometry, and client-side vertex/texture-coordinate arrays.
-- **OpenGL 1.4 is used when available for chunk submission.** The renderer packs chunk meshes into one world-space client-side vertex array and uses the OpenGL 1.4 `glMultiDrawArrays` entry point to submit visible chunk ranges in one call. If the driver is older or the entry point cannot be loaded, it uses the OpenGL 1.1 `glDrawArrays` fallback. The window title reports GL version, vendor, renderer, and active submission path. Press F3 to switch between the 1.4 multi-draw path and the 1.1 per-range path when multi-draw is available, allowing an in-game A/B comparison. The title reports separate average frame and render milliseconds plus sample counts for each path; press F5 to reset both measurement buckets. Frame time includes simulation, streaming, lighting, mesh rebuild and rendering, while render time covers the render call including buffer swap. This is a CPU/driver-call reduction strategy, not a claim of measured FPS improvement; target-PC benchmarking is still required. No VBOs, shaders, or OpenGL 2+ APIs are introduced.
+- **OpenGL 1.4 is used when available for chunk submission.** The renderer packs chunk meshes into one world-space client-side vertex array and uses the OpenGL 1.4 `glMultiDrawArrays` entry point to submit visible chunk ranges in one call. If the driver is older or the entry point cannot be loaded, it uses the OpenGL 1.1 `glDrawArrays` fallback. The window title reports GL version, vendor, renderer, and active submission path. Press F3 to switch between the 1.4 multi-draw path and the 1.1 per-range path when multi-draw is available, allowing an in-game A/B comparison. The title reports separate average frame and render milliseconds plus sample counts for each path; press F5 to reset only the currently selected path's measurement bucket, preserving the other path's results for direct comparison. Frame time includes simulation, streaming, lighting, mesh rebuild and rendering, while render time covers the render call including buffer swap. This is a CPU/driver-call reduction strategy, not a claim of measured FPS improvement; target-PC benchmarking is still required. No VBOs, shaders, or OpenGL 2+ APIs are introduced.
 - No GLSL, programmable shaders, VBOs, VAOs, FBOs, compute shaders, Vulkan, or modern OpenGL loader.
 - Intended physical target: Windows 8.1 32-bit, Pentium Dual-Core E5200, 3 GB RAM, Intel GMA 3100. CI builds are not physical-hardware runtime or FPS verification.
 
@@ -63,7 +63,7 @@ The resulting application is `build/Release/VoxelCraft.exe`.
 ## Controls
 
 - W / A / S / D: move; mouse: look; Space: jump.
-- `[` / `]`: decrease / increase render distance; F3: toggle OpenGL 1.4 multi-draw versus OpenGL 1.1 per-range submission when supported; F5: reset per-path performance measurements.
+- `[` / `]`: decrease / increase render distance; F3: toggle OpenGL 1.4 multi-draw versus OpenGL 1.1 per-range submission when supported; F5: reset the active path's performance measurements.
 - E: open/close inventory; click two slots to move, merge, or swap stacks; use the secondary click for stack splitting.
 - Number keys 1–9 / mouse wheel: select hotbar slot.
 - C: open/close crafting panel; Up/Down select a recipe; Enter or click a recipe to craft.
