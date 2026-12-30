@@ -47,7 +47,8 @@ void SurvivalSystem::damage(SurvivalState& s,int amount,Inventory* inventory,boo
  if(inventory){
   const float armor=static_cast<float>(inventory->armorPoints());
   if(armor>0.0f){
-   const float effective=std::min(20.0f,std::max(armor/5.0f,armor-static_cast<float>(amount)/2.0f));
+   const float toughness=inventory->armorToughness();
+   const float effective=std::min(20.0f,std::max(armor/5.0f,armor-static_cast<float>(amount)/(2.0f+toughness/4.0f)));
    applied=std::max(1,static_cast<int>(std::ceil(static_cast<float>(amount)*(1.0f-effective/25.0f))));
    for(EquipmentSlot slot:{EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet})
     inventory->damageEquipment(slot,1);
