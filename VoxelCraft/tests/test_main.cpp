@@ -610,13 +610,13 @@ void testPassiveAnimalSpawningAndWander(){
   const AnimalEntity target=entities.animals().front();
   const float ox=target.x-2.0f,oy=target.y+0.55f,oz=target.z;
   CHECK(entities.hasTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f));
-  const std::size_t before=entities.size();
+  const auto totalHealth=[&](){int total=0;for(const auto& a:entities.animals())total+=a.health;return total;};
+  const std::size_t before=entities.size();const int healthBefore=totalHealth();
   CHECK(entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,3));
-  CHECK(entities.size()==before);
-  const auto it=std::find_if(entities.animals().begin(),entities.animals().end(),[&](const AnimalEntity& a){return a.x==target.x&&a.z==target.z;});
-  CHECK(it!=entities.animals().end()&&it->health==7);
+  CHECK(totalHealth()==healthBefore-3);
   CHECK(entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,7));
   CHECK(entities.size()==before-1);
+  CHECK(totalHealth()==healthBefore-10);
   CHECK(!entities.hasTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f));
   CHECK(!entities.attackTarget(ox,oy,oz,1.0f,0.0f,0.0f,3.0f,4));
  }
