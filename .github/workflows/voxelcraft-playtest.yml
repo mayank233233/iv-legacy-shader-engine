@@ -82,6 +82,12 @@ jobs:
             $index++
           }
           if ($proc.HasExited) { throw "VoxelCraft exited before screenshot capture." }
+          $capabilityLog = "build-voxelcraft/Release/renderer_capabilities.txt"
+          if (Test-Path $capabilityLog) {
+            Copy-Item $capabilityLog "captures/renderer_capabilities.txt"
+          } else {
+            "renderer_capabilities.txt was not produced" | Add-Content captures/run-status.txt
+          }
           # Exercise the inventory toggle and capture the actual overlay.
           [WindowCapture]::SetForegroundWindow($windows[0]) | Out-Null
           [WindowCapture]::keybd_event(0x45, 0, 0, [UIntPtr]::Zero) # E down
