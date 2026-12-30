@@ -71,4 +71,29 @@ Mesh ChunkMesher::build(const ChunkManager& world, ChunkPos position,
     return result;
 }
 
+CombinedChunkMesh ChunkMeshBatcher::build(const std::map<ChunkPos, Mesh>& meshes) {
+    CombinedChunkMesh result;
+    std::size_t totalVertices = 0;
+    for (const auto& entry : meshes) totalVertices += entry.second.vertices.size();
+    result.vertices.reserve(totalVertices);
+
+    for (const auto& entry : meshes) {
+        const Mesh& mesh = entry.second;
+        if (mesh.vertices.empty()) continue;
+        ChunkMeshDrawRange range;
+        range.firstVertex = result.vertices.size();
+        range.vertexCount = mesh.vertices.size();
+        const float worldX = static_cast<float>(static_cast<double>(entry.first.x) * 16.0);
+        const float worldZ = static_cast<float>(static_cast<double>(entry.first.z) * 16.0);
+        for (const MeshVertex& source : mesh.vertices) {
+            MeshVertex vertex = source;
+            vertex.x += worldX;
+            vertex.z += worldZ;
+            result.vertices.push_back(vertex);
+        }
+        result.ranges.emplace(entry.first, range);
+    }
+    return result;
+}
+
 } // namespace voxelcraft
