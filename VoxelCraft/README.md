@@ -32,6 +32,12 @@ VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It
 
 This is an early engine prototype, not complete Minecraft gameplay. The visual application now streams original deterministic terrain around the player and culls meshes outside the selected square render distance. Generated chunks outside the active area can be evicted; chunks containing player edits are deliberately pinned in memory so they cannot silently disappear. Edited chunks are saved to `worlds/default/chunks` and may be evicted after a successful save. A save failure keeps the edited chunk resident and reports an error rather than discarding it. Placeholder block colors remain the fallback when optional PNG files are absent. The CurseForge pack is not bundled; see `docs/CURSEFORGE_TEXTURE_PACK.md` for the licensed import procedure. Stack splitting, drag-and-drop, item names/count labels, broad crafting recipes, equipment, damage sources, hostile mobs, full animal behaviors, entities persistence and multiplayer are still unfinished. The current survival rules and two recipes are a limited sandbox foundation, not complete Minecraft survival. Lighting is recomputed in bounded batches after world changes; this is not yet an optimized per-edit removal/addition solver. The world-save and physics modules are tested; the application does not yet expose save/load menus.
 
+## Vanilla compatibility workbench
+
+The long-term reference is Minecraft: Java Edition 26.4.1. Compatibility claims are tracked separately as specified, implemented, unit-tested, differentially verified, or hardware verified. See [docs/VANILLA_COMPATIBILITY.md](docs/VANILLA_COMPATIBILITY.md).
+
+A deterministic chunk fingerprint utility is built as `voxelcraft_worldgen_fingerprint`. It records reproducible outputs from the current prototype generator; it does **not** imply that the current terrain matches vanilla. Run `build/voxelcraft_worldgen_fingerprint [seed [chunk_x [chunk_z]]]` to capture a fingerprint for later fixture comparison.
+
 ## Build on Windows
 
 Install Visual Studio 2022 with the Desktop development with C++ workload and CMake.
