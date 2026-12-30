@@ -37,6 +37,21 @@ void SurvivalSystem::update(SurvivalState& s,float dt,bool moving)noexcept{
  while(s.hungerTimer>=hungerInterval){s.hungerTimer-=hungerInterval;if(s.saturation>0.0f)s.saturation=std::max(0.0f,s.saturation-1.0f);else if(s.hunger>0)--s.hunger;}
  if(s.hunger>=18&&s.health<20&&s.healthTimer>=8.0f){s.healthTimer=0.0f;++s.health;}
  else if(s.hunger==0&&s.health>0&&s.healthTimer>=4.0f){s.healthTimer=0.0f;--s.health;}
+ for(auto& effect:s.effects){
+  if(!effect.active())continue;
+  const float elapsed=std::min(dt,effect.duration);
+  effect.duration=std::max(0.0f,effect.duration-elapsed);
+  if(effect.kind==StatusEffectKind::Poison||effect.kind==StatusEffectKind::Regeneration){
+   effect.tickTimer+=elapsed;
+   const float interval=effect.kind==StatusEffectKind::Poison?1.0f:0.5f;
+   while(effect.tickTimer>=interval){
+    effect.tickTimer-=interval;
+    if(effect.kind==StatusEffectKind::Poison){if(s.health>1)--s.health;}
+    else if(s.health<20)++s.health;
+   }
+  }
+  if(effect.duration<=0.0f)effect={};
+ }
 }
 void SurvivalSystem::damage(SurvivalState& s,int amount,Inventory* inventory,bool shieldBlocking,bool incomingFromFront)noexcept{
  if(s.creative||amount<=0||!s.alive())return;
@@ -57,6 +72,30 @@ void SurvivalSystem::damage(SurvivalState& s,int amount,Inventory* inventory,boo
   }
  }
  s.health=std::max(0,s.health-applied);
+}
+bool SurvivalSystem::applyEffect(SurvivalState& s,StatusEffectKind kind,float duration,std::uint8_t amplifier)noexcept{
+ if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(StatusEffectKind::Regeneration)||
+    !std::isfinite(duration)||duration<=0.0f||duration>3600.0f||amplifier>3||s.creative||!s.alive())return false;
+ for(auto& effect:s.effects)if(effect.active()&&effect.kind==kind){
+  effect.duration=std::max(effect.duration,duration);
+  effect.amplifier=std::max(effect.amplifier,amplifier);
+  return true;
+ }
+ for(auto& effect:s.effects)if(!effect.active()){
+  effect.kind=kind;effect.amplifier=amplifier;effect.duration=duration;effect.tickTimer=0.0f;return true;
+ }
+ return false;
+}
+bool SurvivalSystem::hasEffect(const SurvivalState& s,StatusEffectKind kind)noexcept{
+ for(const auto& effect:s.effects)if(effect.active()&&effect.kind==kind)return true;
+ return false;
+}
+float SurvivalSystem::movementMultiplier(const SurvivalState& s)noexcept{
+ for(const auto& effect:s.effects)if(effect.active()&&effect.kind==StatusEffectKind::Slowness){
+  static constexpr float multipliers[]={0.85f,0.65f,0.45f,0.25f};
+  return multipliers[std::min<std::size_t>(effect.amplifier,3U)];
+ }
+ return 1.0f;
 }
 bool SurvivalSystem::eatSelectedFood(SurvivalState& s,Inventory& inv)noexcept{
  if(s.creative||s.hunger>=20||!s.alive())return false;
@@ -87,5 +126,5 @@ bool SurvivalSystem::eatApple(SurvivalState& s,Inventory& inv)noexcept{
  if(s.creative||s.hunger>=20||apple==kInvalidItem||!inv.remove(apple,1))return false;
  s.hunger=std::min(20,s.hunger+4);s.saturation=std::min(static_cast<float>(s.hunger),s.saturation+2.4f);s.healthTimer=0.0f;return true;
 }
-void SurvivalSystem::respawn(SurvivalState& s)noexcept{s.health=20;s.hunger=20;s.saturation=5.0f;s.hungerTimer=0.0f;s.healthTimer=0.0f;}
+void SurvivalSystem::respawn(SurvivalState& s)noexcept{s.health=20;s.hunger=20;s.saturation=5.0f;s.hungerTimer=0.0f;s.healthTimer=0.0f;s.effects={};}
 } // namespace voxelcraft
