@@ -155,7 +155,7 @@ bool EntityManager::spawnHostile(HostileKind kind,float x,float y,float z,std::u
     hostiles_.size()>=kMaxHostiles)return false;
  try{
   HostileMob mob;mob.x=x;mob.y=y;mob.z=z;mob.kind=kind;mob.randomState=seed?seed:1U;
-  mob.health=(kind==HostileKind::ElderGuardian?80:(kind==HostileKind::Ravager?60:(kind==HostileKind::Enderman?40:(kind==HostileKind::Slime?4:((kind==HostileKind::Spider||kind==HostileKind::CaveSpider||kind==HostileKind::Guardian)?16:((kind==HostileKind::Witch||kind==HostileKind::Pillager||kind==HostileKind::Vindicator||kind==HostileKind::Evoker)?24:20))))));
+  mob.health=(kind==HostileKind::ElderGuardian?80:(kind==HostileKind::Ravager?60:(kind==HostileKind::Guardian?30:(kind==HostileKind::Enderman?40:(kind==HostileKind::Slime?4:((kind==HostileKind::Spider||kind==HostileKind::CaveSpider)?16:((kind==HostileKind::Witch||kind==HostileKind::Pillager||kind==HostileKind::Vindicator||kind==HostileKind::Evoker)?24:20))))));
   mob.size=kind==HostileKind::Slime?2U:1U;
   mob.attackCooldown=0.35f+static_cast<float>(nextRandom(mob.randomState)%100U)/100.0f;
   hostiles_.push_back(mob);return true;
