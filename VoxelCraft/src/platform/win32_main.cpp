@@ -173,7 +173,7 @@ bool createContext(HWND window) {
     gContext=wglCreateContext(gDevice);
     return gContext&&wglMakeCurrent(gDevice,gContext);
 }
-bool supportsOpenGL14() {
+bool supportsOpenGL11() {
     const char* version=reinterpret_cast<const char*>(glGetString(GL_VERSION));
     if(!version) return false;
     char* endMajor=nullptr;
@@ -182,7 +182,9 @@ bool supportsOpenGL14() {
     char* endMinor=nullptr;
     const long minor=std::strtol(endMajor+1,&endMinor,10);
     if(endMinor==endMajor+1||major<0||minor<0) return false;
-    return major>1||(major==1&&minor>=4);
+    // Every OpenGL call used by this renderer is part of the OpenGL 1.1
+    // fixed-function API. Newer versions are welcome, but not required.
+    return major>1||(major==1&&minor>=1);
 }
 void interactWithBlock(bool place) {
     const float yaw=gYaw*kPi/180.0f,pitch=gPitch*kPi/180.0f;
@@ -430,8 +432,8 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
     if(!gWindow||!createContext(gWindow)){
         MessageBoxA(gWindow,"Could not create a Win32/WGL OpenGL context.","VoxelCraft",MB_ICONERROR);return 2;
     }
-    if(!supportsOpenGL14()){
-        MessageBoxA(gWindow,"VoxelCraft requires an OpenGL 1.4 compatible driver.","Unsupported OpenGL",MB_ICONERROR);
+    if(!supportsOpenGL11()){
+        MessageBoxA(gWindow,"VoxelCraft requires an OpenGL 1.1 compatible driver.","Unsupported OpenGL",MB_ICONERROR);
         wglMakeCurrent(nullptr,nullptr);wglDeleteContext(gContext);ReleaseDC(gWindow,gDevice);return 3;
     }
     setWorkingDirectoryToExecutable();
