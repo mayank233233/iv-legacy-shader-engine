@@ -44,14 +44,14 @@ bool PlayerStore::save(const std::filesystem::path& path,const PlayerState& p,co
   std::array<bool,kStatusEffectSlots> seenEffects{};
   for(const auto& effect:s.effects)if(effect.active()){
    const std::uint8_t kind=static_cast<std::uint8_t>(effect.kind);
-   if(kind>static_cast<std::uint8_t>(StatusEffectKind::Regeneration)||effect.amplifier>3||
+   if(kind>static_cast<std::uint8_t>(StatusEffectKind::Burning)||effect.amplifier>3||
       !std::isfinite(effect.duration)||effect.duration<=0.0f||effect.duration>3600.0f||
       !std::isfinite(effect.tickTimer)||effect.tickTimer<0.0f||effect.tickTimer>1.0f||seenEffects[kind]){
     fail(error,"Player status effect is invalid.");return false;
    }
    seenEffects[kind]=true;
   }
-  std::vector<std::uint8_t> b;b.insert(b.end(),magic.begin(),magic.end());u32(b,6);
+  std::vector<std::uint8_t> b;b.insert(b.end(),magic.begin(),magic.end());u32(b,7);
   f32(b,p.x);f32(b,p.y);f32(b,p.z);u16(b,static_cast<std::uint16_t>(s.health));u16(b,static_cast<std::uint16_t>(s.hunger));
   f32(b,s.saturation);u16(b,static_cast<std::uint16_t>(inv.selectedSlot()));u16(b,s.creative?1U:0U);
   for(const auto& effect:s.effects){
@@ -95,7 +95,7 @@ bool PlayerStore::load(const std::filesystem::path& path,PlayerState& p,Inventor
    fail(error,"Player save signature or checksum failed.");return false;
   }
   const std::uint32_t version=r32(b,8);
-  if(version<1||version>6){fail(error,"Unsupported player-save version.");return false;}
+  if(version<1||version>7){fail(error,"Unsupported player-save version.");return false;}
   if(version==1&&b.size()!=8+4+12+8+36*4+4){fail(error,"Legacy player save has an invalid length.");return false;}
   PlayerState cp=p;Inventory ci;ci.clear();SurvivalState cs=s;
   cp.x=rf32(b,12);cp.y=rf32(b,16);cp.z=rf32(b,20);
@@ -109,11 +109,12 @@ bool PlayerStore::load(const std::filesystem::path& path,PlayerState& p,Inventor
    fail(error,"Player save contains invalid state.");return false;
   }
   cs.saturation=saturation;cs.creative=(flags&1U)!=0;cs.effects={};
-  std::size_t pos=version>=6?76U:(version>=5?36U:32U);
+  std::size_t pos=version>=7?86U:(version>=6?76U:(version>=5?36U:32U));
   if(version>=6){
-   if(36U+4U*kStatusEffectSlots*10U>b.size()-4U){fail(error,"Player status-effect data is truncated.");return false;}
+   const std::size_t effectCount=version>=7?kStatusEffectSlots:4U;
+   if(36U+10U*effectCount>b.size()-4U){fail(error,"Player status-effect data is truncated.");return false;}
    std::array<bool,kStatusEffectSlots> seen{};
-   for(std::size_t i=0;i<kStatusEffectSlots;++i){
+   for(std::size_t i=0;i<effectCount;++i){
     const std::uint8_t kind=b[36U+i*10U],amplifier=b[37U+i*10U];
     const float duration=rf32(b,38U+i*10U),tickTimer=rf32(b,42U+i*10U);
     if(kind==0xffU){
