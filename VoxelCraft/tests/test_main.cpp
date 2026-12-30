@@ -43,6 +43,12 @@ void testBlockInteractionDefinitions(){
     const auto& unknown=registry.get(65535);
     CHECK(unknown.id==kAir);
     CHECK(unknown.hardness==0.0f);
+    CHECK(!registry.get(kAir).hasCollisionShape);
+    CHECK(!registry.get(kWater).hasCollisionShape);
+    CHECK(registry.get(kWater).hasSelectionShape);
+    CHECK(registry.get(kStone).hasCollisionShape);
+    CHECK(registry.get(kStone).collisionShape.minX==0.0f);
+    CHECK(registry.get(kStone).collisionShape.maxY==1.0f);
 }
 void testNibbleStorage(){
     voxelcraft::NibbleArray n;n.set(0,3);n.set(1,12);n.set(4095,15);
