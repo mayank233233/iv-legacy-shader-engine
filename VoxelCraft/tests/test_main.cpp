@@ -1227,6 +1227,27 @@ void testNaturalHostileSpawnLightConditions(){
   CHECK(mob.y>=1.0f);
  }
 }
+void testNaturalDrownedSpawnUnderwater(){
+ using namespace voxelcraft;
+ ChunkManager world(96,2);
+ for(int cz=0;cz<8;++cz)for(int cx=0;cx<8;++cx){
+  Chunk* chunk=world.createChunk({cx,cz});CHECK(chunk!=nullptr);
+  if(chunk){
+   for(int z=0;z<16;++z)for(int x=0;x<16;++x){
+    chunk->setLocal(x,0,z,kStone);
+    chunk->setLocal(x,1,z,kWater);
+    chunk->setLocal(x,2,z,kWater);
+   }
+  }
+ }
+ for(int z=0;z<128;++z)for(int x=0;x<128;++x){world.setSkyLight(x,2,z,0);world.setBlockLight(x,2,z,0);}
+ PlayerState player;player.x=64.5f;player.y=1.0f;player.z=64.5f;
+ SurvivalState survival;Inventory inventory;EntityManager entities;
+ for(int i=0;i<10;++i)entities.updateHostiles(world,0.1f,player,survival,inventory);
+ bool drownedSpawned=false;
+ for(const auto& mob:entities.hostiles())drownedSpawned=drownedSpawned||mob.kind==HostileKind::Drowned;
+ CHECK(drownedSpawned);
+}
 void testHostileSunlightBurn(){
  using namespace voxelcraft;
  ChunkManager world(2,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
@@ -1415,7 +1436,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
