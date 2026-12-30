@@ -17,7 +17,10 @@ Mesh ChunkMesher::build(const ChunkManager& world, ChunkPos position,
     for (std::size_t sectionIndex = 0; sectionIndex < chunk->sectionCount(); ++sectionIndex) {
         const int baseY = static_cast<int>(sectionIndex) * 16;
         const ChunkSection* section = chunk->section(sectionIndex);
-        if (!section) continue;
+        // Empty sections cannot contribute visible faces. Avoid the full greedy
+        // sweep (6 directions x 17 planes x 256 cells) for common air-only
+        // vertical space above terrain and caves.
+        if (!section || section->nonAirBlockCount() == 0) continue;
 
         // The greedy mesher samples thousands of voxels. Most samples belong
         // to this chunk section; serve those directly instead of performing a
