@@ -88,7 +88,7 @@ def self_test() -> None:
     rows = []
     for i in range(400):
         rows.append({
-            "frame": str(i), "frame_ms": "10" if i % 100 else "20",
+            "frame": str(i), "frame_ms": "10" if i % 20 else "20",
             "render_ms": "4", "mesh_queue": "0", "resident_chunks": "25",
             "visible_chunks": "12", "culled_chunks": "13", "draw_calls": "12",
             "vertices": "6000", "width": "960", "height": "540",
