@@ -58,6 +58,18 @@ bool EntityManager::findSolidSurface(const ChunkManager& world,int x,int z,float
  }
  return false;
 }
+bool EntityManager::findWaterSurface(const ChunkManager& world,int x,int z,float& feetY)const noexcept{
+ for(int y=static_cast<int>(world.sectionCount())*16-3;y>=0;--y){
+  const BlockId id=world.getBlock(x,y,z);
+  if(id==kAir||id==kWater)continue;
+  const auto& definition=BlockRegistry::defaults().get(id);
+  if(!definition.solid||!definition.occludes)continue;
+  if(world.getBlock(x,y+1,z)!=kWater||world.getBlock(x,y+2,z)!=kWater)continue;
+  feetY=static_cast<float>(y+1);
+  return true;
+ }
+ return false;
+}
 bool EntityManager::restoreAnimals(const std::vector<AnimalEntity>& animals)noexcept{
  if(animals.size()>kMaxAnimals)return false;
  for(const auto& animal:animals){
@@ -191,13 +203,16 @@ void EntityManager::spawnHostilesNear(const ChunkManager& world,float px,float p
   const int z=static_cast<int>(std::floor(pz+std::sin(angle)*static_cast<float>(distance)));
   const ChunkPos chunk{ChunkManager::chunkCoordinate(x),ChunkManager::chunkCoordinate(z)};
   if(!world.findChunk(chunk))continue;
-  float feet=0.0f;if(!findSolidSurface(world,x,z,feet))continue;
+  float feet=0.0f;
+  const bool underwater=findWaterSurface(world,x,z,feet);
+  if(!underwater&&!findSolidSurface(world,x,z,feet))continue;
   const int lightY=static_cast<int>(feet)+1;
   if(world.getSkyLight(x,lightY,z)>7U||world.getBlockLight(x,lightY,z)>7U)continue;
   const float dx=static_cast<float>(x)+0.5f-px,dz=static_cast<float>(z)+0.5f-pz;
   if(dx*dx+dz*dz<64.0f)continue;
   const std::uint32_t rare=(r>>20U)&0xffU;
-  const HostileKind kind=rare==0U?HostileKind::Witch:
+  const HostileKind kind=underwater?HostileKind::Drowned:
+                         rare==0U?HostileKind::Witch:
                          rare<12U?HostileKind::Stray:
                          rare<24U?HostileKind::Husk:
                          rare<40U?HostileKind::CaveSpider:
@@ -332,6 +347,19 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
     player.velocityZ+=(distance>0.001f?dz*inv:1.0f)*2.0f;
     mob.attackCooldown=spiderMob?1.0f:1.25f;
    }
+   continue;
+  }
+  if(mob.kind==HostileKind::Drowned&&distance>0.001f){
+   const float speed=3.0f;
+   const float nx=mob.x+dx/distance*speed*dt;
+   const float nz=mob.z+dz/distance*speed*dt;
+   const float vertical=std::max(-speed*dt,std::min(speed*dt,(player.y+0.6f)-(mob.y+0.6f)));
+   const float ny=mob.y+vertical;
+   const int bx=static_cast<int>(std::floor(nx)),by=static_cast<int>(std::floor(ny+0.6f)),bz=static_cast<int>(std::floor(nz));
+   const ChunkPos destination{ChunkManager::chunkCoordinate(bx),ChunkManager::chunkCoordinate(bz)};
+   const BlockId body=world.getBlock(bx,by,bz);
+   if(world.findChunk(destination)&&(body==kWater||body==kAir)&&
+      !BlockRegistry::defaults().get(body).solid){mob.x=nx;mob.y=ny;mob.z=nz;}
    continue;
   }
   if(distance>0.001f){
