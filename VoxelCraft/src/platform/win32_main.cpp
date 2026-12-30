@@ -78,11 +78,12 @@ void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
         }
     }
 
-    std::size_t built = 0;
-    while (!gPendingMeshBuilds.empty() && built < maxBuildsPerFrame) {
+    std::size_t processed = 0;
+    while (!gPendingMeshBuilds.empty() && processed < maxBuildsPerFrame) {
         const ChunkPos position = gPendingMeshBuilds.front();
         gPendingMeshBuilds.pop_front();
         gPendingMeshSet.erase(position);
+        ++processed;
 
         if (!gWorld.findChunk(position)) {
             gMeshes.erase(position);
@@ -92,7 +93,6 @@ void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
         Mesh mesh = ChunkMesher::build(gWorld, position, uvSampler);
         if (mesh.quadCount == 0) gMeshes.erase(position);
         else gMeshes[position] = std::move(mesh);
-        ++built;
     }
 }
 
