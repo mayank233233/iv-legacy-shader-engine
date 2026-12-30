@@ -12,7 +12,7 @@ struct SurvivalState{
 class SurvivalSystem{
 public:
  static void update(SurvivalState& state,float dt,bool moving)noexcept;
- static void damage(SurvivalState& state,int amount,Inventory* inventory=nullptr)noexcept;
+ static void damage(SurvivalState& state,int amount,Inventory* inventory=nullptr,bool shieldBlocking=false,bool incomingFromFront=true)noexcept;
  static bool eatApple(SurvivalState& state,Inventory& inventory)noexcept;
  static bool eatSelectedFood(SurvivalState& state,Inventory& inventory)noexcept;
  static void respawn(SurvivalState& state)noexcept;
