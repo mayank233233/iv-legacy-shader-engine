@@ -59,6 +59,20 @@ void testVanillaItemRegistry(){
     CHECK(items.find("minecraft:not_a_real_item")==kInvalidItem);
     CHECK(items.get(kInvalidItem).id==kInvalidItem);
 }
+void testBlockItemMappingsAndDrops(){
+ using namespace voxelcraft;
+ CHECK(blockForItem(itemId("minecraft:stone"))==kStone);
+ CHECK(blockForItem(itemId("minecraft:coal_ore"))==kCoalOre);
+ CHECK(blockForItem(itemId("minecraft:water_bucket"))==kAir);
+ CHECK(itemForBlock(kOakLog)==itemId("minecraft:oak_log"));
+ CHECK(dropForBlock(kStone)==itemId("minecraft:cobblestone"));
+ CHECK(dropForBlock(kGrass)==itemId("minecraft:dirt"));
+ CHECK(dropForBlock(kCoalOre)==itemId("minecraft:coal"));
+ CHECK(dropForBlock(kGlowstone)==itemId("minecraft:glowstone_dust"));
+ CHECK(dropForBlock(kGlass)==kInvalidItem);
+ CHECK(dropForBlock(kOakLeaves)==kInvalidItem);
+ CHECK(dropForBlock(kWater)==kInvalidItem);
+}
 void testBlockInteractionDefinitions(){
     using namespace voxelcraft;
     const auto& registry=BlockRegistry::defaults();
@@ -581,7 +595,7 @@ void testWorldSaveLoadAndCorruption(){
 }
 }
 int main(){
-    testVanillaItemRegistry();
+    testVanillaItemRegistry();testBlockItemMappingsAndDrops();
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
