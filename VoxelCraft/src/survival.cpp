@@ -1,7 +1,30 @@
 #include "voxelcraft/survival.hpp"
 #include "voxelcraft/item_catalog.hpp"
 #include <algorithm>
+#include <cstring>
 namespace voxelcraft {
+namespace {
+int foodPoints(const char* id) noexcept {
+ struct Food {const char* id;int points;};
+ static constexpr Food foods[]={
+  {"minecraft:apple",4},{"minecraft:golden_apple",4},{"minecraft:enchanted_golden_apple",4},
+  {"minecraft:bread",5},{"minecraft:carrot",3},{"minecraft:potato",1},{"minecraft:baked_potato",5},
+  {"minecraft:beetroot",1},{"minecraft:melon_slice",2},{"minecraft:sweet_berries",2},
+  {"minecraft:glow_berries",2},{"minecraft:dried_kelp",1},{"minecraft:cookie",2},
+  {"minecraft:pumpkin_pie",8},{"minecraft:cooked_beef",8},{"minecraft:cooked_porkchop",8},
+  {"minecraft:cooked_mutton",6},{"minecraft:cooked_chicken",6},{"minecraft:cooked_rabbit",5},
+  {"minecraft:cooked_cod",5},{"minecraft:cooked_salmon",6},{"minecraft:beef",3},
+  {"minecraft:porkchop",3},{"minecraft:mutton",2},{"minecraft:chicken",2},
+  {"minecraft:rabbit",3},{"minecraft:cod",2},{"minecraft:salmon",2},
+  {"minecraft:tropical_fish",1},{"minecraft:pufferfish",1},{"minecraft:rotten_flesh",4},
+  {"minecraft:spider_eye",2},{"minecraft:poisonous_potato",2},{"minecraft:chorus_fruit",4},
+  {"minecraft:honey_bottle",6},{"minecraft:mushroom_stew",6},{"minecraft:rabbit_stew",10},
+  {"minecraft:beetroot_soup",6},{"minecraft:suspicious_stew",6}
+ };
+ for(const auto& food:foods)if(std::strcmp(id,food.id)==0)return food.points;
+ return 0;
+}
+}
 void SurvivalSystem::update(SurvivalState& s,float dt,bool moving)noexcept{
  if(s.creative||!s.alive()||dt<=0.0f)return;
  dt=std::min(dt,1.0f);
@@ -14,6 +37,15 @@ void SurvivalSystem::update(SurvivalState& s,float dt,bool moving)noexcept{
 void SurvivalSystem::damage(SurvivalState& s,int amount)noexcept{
  if(s.creative||amount<=0||!s.alive())return;
  s.health=std::max(0,s.health-amount);
+}
+bool SurvivalSystem::eatSelectedFood(SurvivalState& s,Inventory& inv)noexcept{
+ if(s.creative||s.hunger>=20||!s.alive())return false;
+ const auto& slot=inv.selected();if(slot.empty())return false;
+ const auto& def=ItemRegistry::defaults().get(slot.item);
+ if(!def.hasFlag(ItemFood))return false;
+ const int nutrition=foodPoints(def.identifier);
+ if(nutrition<=0||!inv.consumeSelected(1))return false;
+ s.hunger=std::min(20,s.hunger+nutrition);s.healthTimer=0.0f;return true;
 }
 bool SurvivalSystem::eatApple(SurvivalState& s,Inventory& inv)noexcept{
  const ItemId apple=ItemRegistry::defaults().find("minecraft:apple");
