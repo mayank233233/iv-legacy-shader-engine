@@ -90,7 +90,7 @@ bool validProjectile(const MobProjectile& p) noexcept {
         std::isfinite(p.lifetime)&&std::fabs(p.x)<=10000000.0f&&std::fabs(p.y)<=10000000.0f&&
         std::fabs(p.z)<=10000000.0f&&std::fabs(p.velocityX)<=30.0f&&std::fabs(p.velocityY)<=30.0f&&
         std::fabs(p.velocityZ)<=30.0f&&p.lifetime>=0.0f&&p.lifetime<=10.0f&&
-        static_cast<std::uint8_t>(p.kind)<=static_cast<std::uint8_t>(ProjectileKind::WeaknessPotion);
+        static_cast<std::uint8_t>(p.kind)<=static_cast<std::uint8_t>(ProjectileKind::EvokerBolt);
 }
 bool validDrop(const ItemDrop& drop) noexcept {
     if(!std::isfinite(drop.x)||!std::isfinite(drop.y)||!std::isfinite(drop.z)||
