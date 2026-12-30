@@ -83,6 +83,7 @@ void testVanillaItemRegistry(){
  CHECK(items.miningSpeed(items.find("minecraft:diamond_pickaxe"))==8.0f);
  CHECK(items.miningSpeed(items.find("minecraft:netherite_pickaxe"))==9.0f);
  CHECK(items.miningSpeed(items.find("minecraft:golden_pickaxe"))==12.0f);
+ CHECK(items.miningSpeed(items.find("minecraft:shears"))==15.0f);
  CHECK(items.miningSpeed(items.find("minecraft:apple"))==1.0f);
  CHECK(!items.get(items.find("minecraft:cod_bucket")).hasFlag(ItemFood));
  CHECK(!items.get(items.find("minecraft:pufferfish_bucket")).hasFlag(ItemFood));
