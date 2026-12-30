@@ -7,10 +7,18 @@ constexpr BlockId kAir=0,kStone=1,kDirt=2,kGrass=3,kGlass=4,kGlowstone=5;
 constexpr BlockId kOakLog=6,kOakLeaves=7,kOakPlanks=8,kSand=9,kWater=10,kCoalOre=11;
 constexpr BlockId kAppleItem=100,kStickItem=101;
 enum class RenderLayer:std::uint8_t{Opaque,Cutout,Translucent};
+enum class ToolType:std::uint8_t{None,Pickaxe,Axe,Shovel,Hoe,Shears};
 struct BlockDefinition {
  BlockId id;const char* name;bool solid;bool occludes;RenderLayer layer;
  std::uint8_t lightEmission;std::uint8_t lightOpacity;
  std::array<std::uint8_t,4> color;std::array<std::uint16_t,6> faceTextures;
+ // Prototype interaction data. Values are provisional until checked against
+ // the exact Java 26.4.1 reference fixtures; they are not parity claims.
+ float hardness=0.0f;
+ float blastResistance=0.0f;
+ float friction=0.6f;
+ ToolType preferredTool=ToolType::None;
+ bool requiresCorrectTool=false;
 };
 class BlockRegistry {
 public:
