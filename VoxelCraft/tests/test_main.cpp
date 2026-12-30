@@ -188,6 +188,27 @@ void testEmptyAndSingleBlockMeshes(){
     const Mesh mesh=GreedyMesher::build(single);CHECK(mesh.quadCount==6);CHECK(mesh.vertices.size()==24);
     CHECK(mesh.byteSize()==mesh.vertices.size()*sizeof(MeshVertex));
 }
+void testGreedyMesherAppendMatchesBuild(){
+    using namespace voxelcraft;
+    const auto single=[](int x,int y,int z){return x==0&&y==0&&z==0?kStone:kAir;};
+    const Mesh built=GreedyMesher::build(single);
+    Mesh appended;
+    GreedyMesher::append(appended,single);
+    GreedyMesher::append(appended,single,BlockRegistry::defaults(),{}, {},12.0f);
+    CHECK(appended.quadCount==built.quadCount*2);
+    CHECK(appended.vertices.size()==built.vertices.size()*2);
+    for(std::size_t i=0;i<built.vertices.size()&&i<appended.vertices.size()/2;++i){
+        const auto& a=built.vertices[i];const auto& b=appended.vertices[i];
+        const auto& shifted=appended.vertices[i+built.vertices.size()];
+        CHECK(a.x==b.x&&a.y==b.y&&a.z==b.z);
+        CHECK(a.nx==b.nx&&a.ny==b.ny&&a.nz==b.nz);
+        CHECK(a.r==b.r&&a.g==b.g&&a.b==b.b&&a.a==b.a);
+        CHECK(a.texture==b.texture&&a.u==b.u&&a.v==b.v);
+        CHECK(shifted.x==a.x&&shifted.y==a.y+12.0f&&shifted.z==a.z);
+        CHECK(shifted.nx==a.nx&&shifted.ny==a.ny&&shifted.nz==a.nz);
+        CHECK(shifted.texture==a.texture&&shifted.u==a.u&&shifted.v==a.v);
+    }
+}
 void testGreedySolidSection(){
     using namespace voxelcraft;const auto solid=[](int x,int y,int z){return x>=0&&x<16&&y>=0&&y<16&&z>=0&&z<16?kStone:kAir;};
     const Mesh mesh=GreedyMesher::build(solid);const std::size_t naive=GreedyMesher::countVisibleUnitFaces(solid);
@@ -577,7 +598,7 @@ void testWorldSaveLoadAndCorruption(){
 int main(){
     testVanillaItemRegistry();
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
-    testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
+    testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedyMesherAppendMatchesBuild();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
     testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
