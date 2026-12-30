@@ -1224,7 +1224,9 @@ void testEndermanTeleportAndDrops(){
  CHECK(lethal.hostiles().empty());
  CHECK(!lethal.drops().empty());
  CHECK(lethal.drops()[0].item==itemId("minecraft:ender_pearl"));
- CHECK(!lethal.restoreHostiles({HostileMob{.health=41,.kind=HostileKind::Enderman}}));
+ HostileMob invalidEnderman;invalidEnderman.health=41;invalidEnderman.kind=HostileKind::Enderman;
+ CHECK(!lethal.restoreHostiles({invalidEnderman}));
+ CHECK(lethal.hostiles().empty());
 }
 void testSlimeSplittingAndSmallLoot(){
  using namespace voxelcraft;
@@ -1376,7 +1378,8 @@ void testHostileEntityPersistence(){
  HostileMob drownedMob;drownedMob.kind=HostileKind::Drowned;drownedMob.x=11.5f;drownedMob.y=2.0f;drownedMob.z=12.5f;
  HostileMob strayMob;strayMob.kind=HostileKind::Stray;strayMob.x=13.5f;strayMob.y=1.0f;strayMob.z=12.5f;
  HostileMob largeSlime;largeSlime.kind=HostileKind::Slime;largeSlime.size=4;largeSlime.health=16;largeSlime.x=10.5f;largeSlime.y=1.0f;largeSlime.z=12.5f;
- mobsWithBurningState.push_back(drownedMob);mobsWithBurningState.push_back(strayMob);mobsWithBurningState.push_back(largeSlime);
+ HostileMob savedEnderman;savedEnderman.kind=HostileKind::Enderman;savedEnderman.health=40;savedEnderman.x=14.5f;savedEnderman.y=1.0f;savedEnderman.z=12.5f;savedEnderman.primed=true;
+ mobsWithBurningState.push_back(drownedMob);mobsWithBurningState.push_back(strayMob);mobsWithBurningState.push_back(largeSlime);mobsWithBurningState.push_back(savedEnderman);
  CHECK(source.restoreHostiles(mobsWithBurningState));
  const auto beforeMobs=source.hostiles();const auto beforeProjectiles=source.projectiles();
  std::string error;CHECK(EntityStore::save(source,path,&error));CHECK(error.empty());
