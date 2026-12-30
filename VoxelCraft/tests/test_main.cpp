@@ -1247,6 +1247,30 @@ void testVexFlyingMeleeAndWallPhasing(){
  CHECK(defeat.hostiles().empty());
  CHECK(defeat.drops().empty());
 }
+void testBreezeWindChargeCombat(){
+ using namespace voxelcraft;
+ ChunkManager world(4,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
+ if(floor)for(int z=0;z<16;++z)for(int x=0;x<16;++x)floor->setLocal(x,0,z,kStone);
+ for(int z=0;z<64;++z)for(int x=0;x<64;++x)world.setSkyLight(x,2,z,15);
+ CHECK(world.setBlock(10,2,8,kStone));
+ PlayerState player;player.x=8.5f;player.y=1.0f;player.z=8.5f;
+ SurvivalState survival;Inventory inventory;EntityManager breeze;
+ CHECK(breeze.spawnHostile(HostileKind::Breeze,14.5f,1.0f,8.5f,0xB2EE2U));
+ CHECK(breeze.hostiles()[0].health==30);
+ HostileMob ready=breeze.hostiles()[0];ready.attackCooldown=0.0f;
+ CHECK(breeze.restoreHostiles({ready}));
+ for(int i=0;i<12;++i)breeze.updateHostiles(world,0.1f,player,survival,inventory);
+ CHECK(breeze.projectiles().empty());
+ CHECK(std::fabs(player.velocityX)+std::fabs(player.velocityZ)>0.1f);
+ CHECK(world.getBlock(10,2,8)==kStone);
+ EntityManager defeated;
+ CHECK(defeated.spawnHostile(HostileKind::Breeze,10.5f,1.0f,8.5f,0xB2EE3U));
+ CHECK(defeated.attackHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f,30));
+ CHECK(defeated.hostiles().empty());
+ bool rod=false;
+ for(const auto& drop:defeated.drops())rod=rod||drop.item==itemId("minecraft:breeze_rod");
+ CHECK(rod);
+}
 void testWardenSonicBoomAndKnockbackResistance(){
  using namespace voxelcraft;
  ChunkManager world(4,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
@@ -1603,6 +1627,7 @@ void testHostileEntityPersistence(){
  persistedProjectiles.push_back({7.8f,3.1f,8.5f,8.0f,0.0f,0.0f,2.5f,ProjectileKind::Fireball});
  persistedProjectiles.push_back({8.0f,3.2f,8.5f,8.0f,0.0f,0.0f,2.5f,ProjectileKind::LargeFireball});
  persistedProjectiles.push_back({8.2f,3.3f,8.5f,24.0f,0.0f,0.0f,1.5f,ProjectileKind::SonicBoom});
+ persistedProjectiles.push_back({8.4f,3.4f,8.5f,10.0f,0.0f,0.0f,2.0f,ProjectileKind::WindCharge});
  CHECK(ranged.restoreProjectiles(persistedProjectiles));
  for(const auto& mob:ranged.hostiles())CHECK(source.spawnHostile(mob.kind,mob.x,mob.y,mob.z,mob.randomState));
  if(!ranged.projectiles().empty())CHECK(source.restoreProjectiles(ranged.projectiles()));
@@ -1623,7 +1648,8 @@ void testHostileEntityPersistence(){
  HostileMob savedBlaze;savedBlaze.kind=HostileKind::Blaze;savedBlaze.health=20;savedBlaze.x=7.5f;savedBlaze.y=4.0f;savedBlaze.z=9.5f;savedBlaze.fuseTimer=4.5f;
  HostileMob savedGhast;savedGhast.kind=HostileKind::Ghast;savedGhast.health=10;savedGhast.x=6.5f;savedGhast.y=8.0f;savedGhast.z=9.5f;savedGhast.fuseTimer=3.5f;
  HostileMob savedWarden;savedWarden.kind=HostileKind::Warden;savedWarden.health=500;savedWarden.x=7.5f;savedWarden.y=1.0f;savedWarden.z=9.5f;
- mobsWithBurningState.push_back(savedVex);mobsWithBurningState.push_back(savedBlaze);mobsWithBurningState.push_back(savedGhast);mobsWithBurningState.push_back(savedWarden);mobsWithBurningState.push_back(drownedMob);mobsWithBurningState.push_back(strayMob);mobsWithBurningState.push_back(largeSlime);mobsWithBurningState.push_back(savedEnderman);mobsWithBurningState.push_back(savedPhantom);mobsWithBurningState.push_back(savedPillager);mobsWithBurningState.push_back(savedVindicator);mobsWithBurningState.push_back(savedEvoker);mobsWithBurningState.push_back(savedGuardian);mobsWithBurningState.push_back(savedElderGuardian);mobsWithBurningState.push_back(savedRavager);
+ HostileMob savedBreeze;savedBreeze.kind=HostileKind::Breeze;savedBreeze.health=30;savedBreeze.x=7.0f;savedBreeze.y=1.0f;savedBreeze.z=9.5f;
+ mobsWithBurningState.push_back(savedVex);mobsWithBurningState.push_back(savedBlaze);mobsWithBurningState.push_back(savedGhast);mobsWithBurningState.push_back(savedWarden);mobsWithBurningState.push_back(savedBreeze);mobsWithBurningState.push_back(drownedMob);mobsWithBurningState.push_back(strayMob);mobsWithBurningState.push_back(largeSlime);mobsWithBurningState.push_back(savedEnderman);mobsWithBurningState.push_back(savedPhantom);mobsWithBurningState.push_back(savedPillager);mobsWithBurningState.push_back(savedVindicator);mobsWithBurningState.push_back(savedEvoker);mobsWithBurningState.push_back(savedGuardian);mobsWithBurningState.push_back(savedElderGuardian);mobsWithBurningState.push_back(savedRavager);
  CHECK(source.restoreHostiles(mobsWithBurningState));
  const auto beforeMobs=source.hostiles();const auto beforeProjectiles=source.projectiles();
  std::string error;CHECK(EntityStore::save(source,path,&error));CHECK(error.empty());
@@ -1767,7 +1793,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testBurningStatusEffect();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreV6Migration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testWardenSonicBoomAndKnockbackResistance();testBlazeAndGhastFireballs();testVexFlyingMeleeAndWallPhasing();testGuardianAndRavagerCombat();testIllagerCombatVariants();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testBurningStatusEffect();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreV6Migration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testBreezeWindChargeCombat();testWardenSonicBoomAndKnockbackResistance();testBlazeAndGhastFireballs();testVexFlyingMeleeAndWallPhasing();testGuardianAndRavagerCombat();testIllagerCombatVariants();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
