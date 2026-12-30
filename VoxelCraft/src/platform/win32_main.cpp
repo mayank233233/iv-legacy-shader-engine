@@ -196,10 +196,11 @@ void interactWithBlock(bool place) {
     const RaycastHit hit=PlayerPhysics::raycast(gWorld,gPlayer.x,gPlayer.y+1.62f,gPlayer.z,dx,dy,dz,6.0f);
     if(!hit.hit)return;
     const InventorySlot& selected=gInventory.selected();
-    if(selected.empty()||selected.block>kCoalOre)return;
+    const BlockId placement=blockForItem(selected.item);
+    if(selected.empty()||placement==kAir)return;
     const int x=hit.previousX,y=hit.previousY,z=hit.previousZ;
     if(gWorld.getBlock(x,y,z)!=kAir)return;
-    if(gWorld.setBlock(x,y,z,selected.block)){
+    if(gWorld.setBlock(x,y,z,placement)){
         if(PlayerPhysics::intersectsSolid(gPlayer,gWorld))gWorld.setBlock(x,y,z,kAir);
         else if(!gSurvival.creative)gInventory.consumeSelected();
         rebuildDirtyMeshes();
@@ -213,9 +214,11 @@ void updateMining(float dt) {
     const float yaw=gYaw*kPi/180.0f,pitch=gPitch*kPi/180.0f;
     const float cp=std::cos(pitch),dx=-std::sin(yaw)*cp,dy=std::sin(pitch),dz=-std::cos(yaw)*cp;
     const RaycastHit hit=PlayerPhysics::raycast(gWorld,gPlayer.x,gPlayer.y+1.62f,gPlayer.z,dx,dy,dz,6.0f);
-    const MiningResult result=gMining.update(hit,dt,gSurvival.creative,ToolType::None);
+    const ToolType heldTool=ItemRegistry::defaults().toolFor(gInventory.selected().item);
+    const MiningResult result=gMining.update(hit,dt,gSurvival.creative,heldTool);
     if(!result.completed)return;
-    if(result.shouldDrop&&!gInventory.add(result.block,1))return;
+    const ItemId drop=result.shouldDrop?itemForBlock(result.block):kInvalidItem;
+    if(drop!=kInvalidItem&&!gInventory.add(drop,1))return;
     if(gWorld.setBlock(result.x,result.y,result.z,kAir))rebuildDirtyMeshes();
 }
 void updatePlayer(float dt) {
@@ -240,10 +243,8 @@ void updatePlayer(float dt) {
     gPlayerSaveClock+=std::max(0.0f,dt);
     if(gPlayerSaveClock>=10.0f){savePlayerState();gPlayerSaveClock=0.0f;}
 }
-const char* itemName(BlockId id) {
-    if(id==kAppleItem)return "apple";
-    if(id==kStickItem)return "stick";
-    return BlockRegistry::defaults().get(id).name;
+const char* itemName(ItemId id) {
+    return ItemRegistry::defaults().get(id).displayName;
 }
 void setTitle(double fps,SIZE_T memoryBytes) {
     const InventorySlot& hand=gInventory.selected();
@@ -257,7 +258,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Mobs "<<gEntities.size()<<" | Pending "<<gStreamStatus.pending
      <<" | Save "<<(gPlayerSaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
      <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"
-     <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.block)<<" x"<<hand.count
+     <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
      <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
     const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
 }
@@ -288,11 +289,12 @@ void renderInventory(int width,int height) {
         glVertex2f(x+cell-1,y+cell-1);glVertex2f(x+1,y+cell-1);glEnd();
         const InventorySlot& slot=gInventory.slot(i);
         if(!slot.empty()){
-            const auto& color=BlockRegistry::defaults().get(slot.block).color;
-            glColor4ub(color[0],color[1],color[2],255);glBegin(GL_QUADS);
+            const BlockId block=blockForItem(slot.item);
+            if(block!=kAir){const auto& color=BlockRegistry::defaults().get(block).color;glColor4ub(color[0],color[1],color[2],255);}
+            else glColor4ub(185,190,205,255);glBegin(GL_QUADS);
             glVertex2f(x+8,y+8);glVertex2f(x+cell-8,y+8);
             glVertex2f(x+cell-8,y+cell-8);glVertex2f(x+8,y+cell-8);glEnd();
-            const float fill=static_cast<float>(slot.count)/static_cast<float>(kMaximumStack)*(cell-10.0f);
+            const float fill=static_cast<float>(slot.count)/static_cast<float>(ItemRegistry::defaults().get(slot.item).maxStackSize)*(cell-10.0f);
             glColor4ub(235,235,235,230);glBegin(GL_QUADS);
             glVertex2f(x+5,y+cell-5);glVertex2f(x+5+fill,y+cell-5);
             glVertex2f(x+5+fill,y+cell-3);glVertex2f(x+5,y+cell-3);glEnd();
@@ -332,7 +334,9 @@ void renderHotbar(int width,int height) {
         glVertex2f(x+1,top+1);glVertex2f(x+cell-1,top+1);glVertex2f(x+cell-1,top+cell-1);glVertex2f(x+1,top+cell-1);glEnd();
         const InventorySlot& slot=gInventory.slot(i);
         if(!slot.empty()){
-            const auto& c=BlockRegistry::defaults().get(slot.block).color;glColor4ub(c[0],c[1],c[2],255);
+            const BlockId block=blockForItem(slot.item);
+            if(block!=kAir){const auto& c=BlockRegistry::defaults().get(block).color;glColor4ub(c[0],c[1],c[2],255);}
+            else glColor4ub(185,190,205,255);
             glBegin(GL_QUADS);glVertex2f(x+9,top+8);glVertex2f(x+cell-9,top+8);
             glVertex2f(x+cell-9,top+cell-8);glVertex2f(x+9,top+cell-8);glEnd();
         }
