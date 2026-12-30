@@ -283,7 +283,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
     std::ostringstream s;
     s<<"VoxelCraft 0.5.2 | FPS "<<static_cast<int>(fps)
      <<" | "<<(gSurvival.creative?"CREATIVE":"SURVIVAL")
-     <<" HP "<<gSurvival.health<<" Hunger "<<gSurvival.hunger
+     <<" HP "<<gSurvival.health<<" Armor "<<static_cast<int>(gInventory.armorPoints())<<" Hunger "<<gSurvival.hunger
      <<" | Light "<<(gLighting.busy()?"BUILD":"READY")
      <<" | TX "<<(gPackTexturesLoaded?"PACK":"FALLBACK")
      <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
