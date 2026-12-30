@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <limits>
 #include <utility>
 #include <cstdlib>
 #include <sstream>
@@ -47,7 +48,14 @@ float gAttackCooldown=0.0f;
 int gInventorySwapSource=-1;
 int gMouseX=0,gMouseY=0;
 PlayerState gPlayer;
-std::map<ChunkPos, Mesh> gMeshes;
+struct MeshRange { GLint first=0; GLsizei count=0; std::size_t quadCount=0; };
+using MultiDrawArraysProc = void (APIENTRY *)(GLenum,const GLint*,const GLsizei*,GLsizei);
+std::map<ChunkPos, MeshRange> gMeshRanges;
+std::vector<MeshVertex> gMeshVertices;
+std::vector<GLint> gVisibleMeshFirsts;
+std::vector<GLsizei> gVisibleMeshCounts;
+MultiDrawArraysProc gMultiDrawArrays=nullptr;
+bool gUseOpenGL14Batch=false;
 ChunkManager gWorld(81,4);
 LightingEngine gLighting;
 Inventory gInventory;
@@ -67,21 +75,45 @@ bool gPackTexturesLoaded = false;
 
 void rebuildDirtyMeshes() {
     const std::vector<ChunkPos> dirty = gWorld.takeDirtyChunks();
+    if (dirty.empty()) return;
+    const TextureUvSampler uvSampler = [](std::uint16_t id) { return gTextureAtlas.uvRect(id); };
     for (const ChunkPos& position : dirty) {
-        if (!gWorld.findChunk(position)) {
-            gMeshes.erase(position);
-            continue;
+        std::size_t insertionIndex=gMeshVertices.size();
+        const auto existing=gMeshRanges.find(position);
+        if(existing!=gMeshRanges.end()){
+            insertionIndex=static_cast<std::size_t>(existing->second.first);
+            const std::size_t oldCount=static_cast<std::size_t>(existing->second.count);
+            if(insertionIndex<=gMeshVertices.size()&&oldCount<=gMeshVertices.size()-insertionIndex)
+                gMeshVertices.erase(gMeshVertices.begin()+static_cast<std::ptrdiff_t>(insertionIndex),
+                                    gMeshVertices.begin()+static_cast<std::ptrdiff_t>(insertionIndex+oldCount));
+            else insertionIndex=gMeshVertices.size();
+            gMeshRanges.erase(existing);
+            for(auto& range:gMeshRanges)
+                if(static_cast<std::size_t>(range.second.first)>insertionIndex)
+                    range.second.first-=static_cast<GLint>(oldCount);
         }
-        const TextureUvSampler uvSampler = [](std::uint16_t id) { return gTextureAtlas.uvRect(id); };
-        Mesh mesh = ChunkMesher::build(gWorld, position, uvSampler);
-        if (mesh.quadCount == 0) gMeshes.erase(position);
-        else gMeshes[position] = std::move(mesh);
+        if(!gWorld.findChunk(position)) continue;
+        Mesh mesh=ChunkMesher::build(gWorld,position,uvSampler);
+        const std::size_t newCount=mesh.vertices.size();
+        if(newCount==0||mesh.quadCount==0) continue;
+        if(newCount>static_cast<std::size_t>(std::numeric_limits<GLsizei>::max())||
+           gMeshVertices.size()>static_cast<std::size_t>(std::numeric_limits<GLint>::max())-newCount)
+            continue;
+        const float offsetX=static_cast<float>(static_cast<double>(position.x)*16.0);
+        const float offsetZ=static_cast<float>(static_cast<double>(position.z)*16.0);
+        for(MeshVertex& vertex:mesh.vertices){vertex.x+=offsetX;vertex.z+=offsetZ;}
+        gMeshVertices.insert(gMeshVertices.begin()+static_cast<std::ptrdiff_t>(insertionIndex),
+                             mesh.vertices.begin(),mesh.vertices.end());
+        for(auto& range:gMeshRanges)
+            if(static_cast<std::size_t>(range.second.first)>=insertionIndex)
+                range.second.first+=static_cast<GLint>(newCount);
+        gMeshRanges[position]={static_cast<GLint>(insertionIndex),static_cast<GLsizei>(newCount),mesh.quadCount};
     }
 }
 
 std::size_t totalMeshQuads() {
-    std::size_t total = 0;
-    for (const auto& entry : gMeshes) total += entry.second.quadCount;
+    std::size_t total=0;
+    for(const auto& entry:gMeshRanges) total+=entry.second.quadCount;
     return total;
 }
 RgbaImage makeWhiteFallbackTile() {
@@ -218,6 +250,19 @@ bool supportsOpenGL11() {
     // until a measured renderer feature has a real use for it.
     return major>1||(major==1&&minor>=1);
 }
+
+void initializeRendererCapabilities() {
+    gMultiDrawArrays=nullptr;
+    gUseOpenGL14Batch=false;
+    if(!gOpenGL14Available) return;
+    const PROC address=wglGetProcAddress("glMultiDrawArrays");
+    if(!address||address==reinterpret_cast<PROC>(static_cast<std::intptr_t>(1))||
+       address==reinterpret_cast<PROC>(static_cast<std::intptr_t>(2))||
+       address==reinterpret_cast<PROC>(static_cast<std::intptr_t>(3))||
+       address==reinterpret_cast<PROC>(static_cast<std::intptr_t>(-1))) return;
+    gMultiDrawArrays=reinterpret_cast<MultiDrawArraysProc>(address);
+    gUseOpenGL14Batch=gMultiDrawArrays!=nullptr;
+}
 void interactWithBlock(bool place) {
     if(!place)return;
     const float yaw=gYaw*kPi/180.0f,pitch=gPitch*kPi/180.0f;
@@ -321,7 +366,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
     std::ostringstream s;
     s<<"VoxelCraft 0.5.2 | FPS "<<static_cast<int>(fps)
      <<" | GL "<<(gGlVersion.empty()?"unknown":gGlVersion)
-     <<(gOpenGL14Available?" [1.4 capable]":" [1.1 baseline]")
+     <<(gUseOpenGL14Batch?" [1.4 multi-draw]":" [1.1 draw path]")
      <<" | "<<(gSurvival.creative?"CREATIVE":"SURVIVAL")
      <<" HP "<<gSurvival.health<<" Armor "<<static_cast<int>(gInventory.armorPoints())
      <<(gShieldBlocking?" SHIELD-UP":"")<<" Hunger "<<gSurvival.hunger
@@ -615,34 +660,39 @@ void renderFrame(int width,int height) {
         ChunkManager::chunkCoordinate(static_cast<std::int32_t>(std::floor(gPlayer.z)))
     };
     const std::int64_t renderRadius = gStreamer.renderDistance();
-    for (const auto& entry : gMeshes) {
-        const std::int64_t dx = static_cast<std::int64_t>(entry.first.x) - playerChunk.x;
-        const std::int64_t dz = static_cast<std::int64_t>(entry.first.z) - playerChunk.z;
-        if (std::llabs(dx) > renderRadius || std::llabs(dz) > renderRadius) continue;
-        const Mesh& mesh = entry.second;
-        if (mesh.vertices.empty()) continue;
-        glPushMatrix();
-        glTranslatef(static_cast<float>(static_cast<double>(entry.first.x) * 16.0),
-                     0.0f,
-                     static_cast<float>(static_cast<double>(entry.first.z) * 16.0));
+    if(!gMeshVertices.empty()){
         glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_COLOR_ARRAY);
-        glVertexPointer(3,GL_FLOAT,sizeof(MeshVertex),&mesh.vertices[0].x);
-        glColorPointer(4,GL_UNSIGNED_BYTE,sizeof(MeshVertex),&mesh.vertices[0].r);
-        if (gAtlasTexture != 0) {
-            glEnable(GL_TEXTURE_2D);
-            glBindTexture(GL_TEXTURE_2D,gAtlasTexture);
+        glVertexPointer(3,GL_FLOAT,sizeof(MeshVertex),&gMeshVertices[0].x);
+        glColorPointer(4,GL_UNSIGNED_BYTE,sizeof(MeshVertex),&gMeshVertices[0].r);
+        if(gAtlasTexture!=0){
+            glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,gAtlasTexture);
             glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-            glTexCoordPointer(2,GL_FLOAT,sizeof(MeshVertex),&mesh.vertices[0].u);
+            glTexCoordPointer(2,GL_FLOAT,sizeof(MeshVertex),&gMeshVertices[0].u);
             glTexEnvf(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
         }
-        glDrawArrays(GL_QUADS,0,static_cast<GLsizei>(mesh.vertices.size()));
-        if (gAtlasTexture != 0) {
-            glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-            glBindTexture(GL_TEXTURE_2D,0);
-            glDisable(GL_TEXTURE_2D);
+        gVisibleMeshFirsts.clear();gVisibleMeshCounts.clear();
+        if(gUseOpenGL14Batch){
+            gVisibleMeshFirsts.reserve(gMeshRanges.size());
+            gVisibleMeshCounts.reserve(gMeshRanges.size());
+        }
+        for(const auto& entry:gMeshRanges){
+            const std::int64_t dx=static_cast<std::int64_t>(entry.first.x)-playerChunk.x;
+            const std::int64_t dz=static_cast<std::int64_t>(entry.first.z)-playerChunk.z;
+            if(std::llabs(dx)>renderRadius||std::llabs(dz)>renderRadius) continue;
+            if(gUseOpenGL14Batch){
+                gVisibleMeshFirsts.push_back(entry.second.first);
+                gVisibleMeshCounts.push_back(entry.second.count);
+            }else{
+                glDrawArrays(GL_QUADS,entry.second.first,entry.second.count);
+            }
+        }
+        if(gUseOpenGL14Batch&&!gVisibleMeshFirsts.empty())
+            gMultiDrawArrays(GL_QUADS,gVisibleMeshFirsts.data(),gVisibleMeshCounts.data(),
+                             static_cast<GLsizei>(gVisibleMeshFirsts.size()));
+        if(gAtlasTexture!=0){
+            glDisableClientState(GL_TEXTURE_COORD_ARRAY);glBindTexture(GL_TEXTURE_2D,0);glDisable(GL_TEXTURE_2D);
         }
         glDisableClientState(GL_COLOR_ARRAY);glDisableClientState(GL_VERTEX_ARRAY);
-        glPopMatrix();
     }
     renderAnimals();
     renderItemDrops();
@@ -732,6 +782,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         MessageBoxA(gWindow,"VoxelCraft requires an OpenGL 1.1 compatible driver.","Unsupported OpenGL",MB_ICONERROR);
         wglMakeCurrent(nullptr,nullptr);wglDeleteContext(gContext);ReleaseDC(gWindow,gDevice);return 3;
     }
+    initializeRendererCapabilities();
     setWorkingDirectoryToExecutable();
     loadTextureAtlas();initializeWorld();ShowWindow(gWindow,showCommand);UpdateWindow(gWindow);
     LARGE_INTEGER frequency{},last{},now{};QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&last);
