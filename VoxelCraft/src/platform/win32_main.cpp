@@ -247,7 +247,7 @@ bool beginRangedUse(){
     const bool bow=std::strcmp(id,"minecraft:bow")==0;
     const bool crossbow=std::strcmp(id,"minecraft:crossbow")==0;
     if(!bow&&!crossbow)return false;
-    if(gInventory.countOf(ItemRegistry::defaults().find("minecraft:arrow"))==0)return true;
+    if(!gSurvival.creative&&gInventory.countOf(ItemRegistry::defaults().find("minecraft:arrow"))==0)return true;
     gRangedHeld=true;
     gRangedCharge=crossbow?1.0f:0.0f;
     return true;
@@ -262,15 +262,14 @@ void fireRangedUse(){
     const bool crossbow=std::strcmp(id,"minecraft:crossbow")==0;
     if((!bow&&!crossbow)||(bow&&gRangedCharge<0.15f))return;
     const ItemId arrow=ItemRegistry::defaults().find("minecraft:arrow");
-    if(gInventory.countOf(arrow)==0)return;
+    if(!gSurvival.creative&&gInventory.countOf(arrow)==0)return;
     const float yaw=gYaw*kPi/180.0f,pitch=gPitch*kPi/180.0f;
     const float cp=std::cos(pitch),dx=-std::sin(yaw)*cp,dy=std::sin(pitch),dz=-std::cos(yaw)*cp;
     const float charge=std::min(1.0f,gRangedCharge);
     const float speed=crossbow?27.0f:18.0f+12.0f*charge;
     const int damage=crossbow?7:4+static_cast<int>(charge*4.0f);
     if(gEntities.spawnProjectile(arrow,gPlayer.x+dx*0.55f,gPlayer.y+1.62f+dy*0.55f,gPlayer.z+dz*0.55f,dx,dy,dz,speed,damage)){
-        gInventory.remove(arrow,1);
-        if(!gSurvival.creative)gInventory.damageSelected(1);
+        if(!gSurvival.creative){gInventory.remove(arrow,1);gInventory.damageSelected(1);}
     }
 }
 bool dropSelectedItem(bool wholeStack){
