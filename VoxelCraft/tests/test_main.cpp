@@ -485,6 +485,17 @@ void testInventoryAndHotbar(){
  CHECK(durable.damageSelected(1));CHECK(durable.slot(0).empty());
  CHECK(!durable.damageSelected(1));CHECK(!durable.restoreSlot(1,sword,1,1562));
  CHECK(!durable.restoreSlot(1,sword,2,1));
+ Inventory stacks;const ItemId apple=itemId("minecraft:apple");
+ CHECK(stacks.restoreSlot(0,apple,10));CHECK(stacks.restoreSlot(1,apple,60));
+ CHECK(stacks.moveOrMergeSlots(0,1));CHECK(stacks.slot(0).count==6&&stacks.slot(1).count==64);
+ CHECK(stacks.splitStack(0,2));CHECK(stacks.slot(0).count==3&&stacks.slot(2).count==3);
+ CHECK(stacks.moveOrMergeSlots(2,3));CHECK(stacks.slot(2).empty()&&stacks.slot(3).count==3);
+ CHECK(stacks.restoreSlot(4,apple,1));CHECK(stacks.restoreSlot(5,stone,1));
+ CHECK(stacks.moveOrMergeSlots(4,5));CHECK(stacks.slot(4).item==stone&&stacks.slot(5).item==apple);
+ CHECK(!stacks.splitStack(4,6));
+ CHECK(!stacks.moveOrMergeSlots(4,1)); // full destination stack cannot merge
+ Inventory damaged;CHECK(damaged.restoreSlot(0,sword,1,10));CHECK(damaged.restoreSlot(1,sword,1,20));
+ CHECK(damaged.moveOrMergeSlots(0,1));CHECK(damaged.slot(0).damage==20&&damaged.slot(1).damage==10);
 }
 void testEquipmentSlotsAndArmor(){
  using namespace voxelcraft;
