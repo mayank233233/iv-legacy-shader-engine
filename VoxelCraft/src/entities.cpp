@@ -6,7 +6,21 @@
 #include <limits>
 #include <utility>
 namespace voxelcraft {
-namespace { constexpr std::size_t kMaxAnimals=24,kMaxHostiles=32,kMaxProjectiles=128; }
+namespace {
+constexpr std::size_t kMaxAnimals=24,kMaxHostiles=32,kMaxProjectiles=128;
+int maxHostileHealth(HostileKind kind,std::uint8_t size)noexcept{
+ switch(kind){
+ case HostileKind::Spider:case HostileKind::CaveSpider:return 16;
+ case HostileKind::Witch:case HostileKind::Pillager:case HostileKind::Vindicator:case HostileKind::Evoker:return 24;
+ case HostileKind::Guardian:return 30;
+ case HostileKind::Enderman:return 40;
+ case HostileKind::ElderGuardian:return 80;
+ case HostileKind::Ravager:return 60;
+ case HostileKind::Slime:return static_cast<int>(size)*static_cast<int>(size);
+ default:return 20;
+ }
+}
+}
 std::uint32_t EntityManager::nextRandom(std::uint32_t& s)noexcept{
  s^=s<<13U;s^=s>>17U;s^=s<<5U;return s;
 }
@@ -155,7 +169,8 @@ bool EntityManager::spawnHostile(HostileKind kind,float x,float y,float z,std::u
     hostiles_.size()>=kMaxHostiles)return false;
  try{
   HostileMob mob;mob.x=x;mob.y=y;mob.z=z;mob.kind=kind;mob.randomState=seed?seed:1U;
-  mob.health=(kind==HostileKind::ElderGuardian?80:(kind==HostileKind::Ravager?60:(kind==HostileKind::Guardian?30:(kind==HostileKind::Enderman?40:(kind==HostileKind::Slime?4:((kind==HostileKind::Spider||kind==HostileKind::CaveSpider)?16:((kind==HostileKind::Witch||kind==HostileKind::Pillager||kind==HostileKind::Vindicator||kind==HostileKind::Evoker)?24:20))))));
+  mob.size=kind==HostileKind::Slime?2U:1U;
+  mob.health=maxHostileHealth(kind,mob.size);
   mob.size=kind==HostileKind::Slime?2U:1U;
   mob.attackCooldown=0.35f+static_cast<float>(nextRandom(mob.randomState)%100U)/100.0f;
   hostiles_.push_back(mob);return true;
@@ -168,7 +183,7 @@ bool EntityManager::restoreHostiles(const std::vector<HostileMob>& hostiles)noex
      !std::isfinite(mob.yaw)||!std::isfinite(mob.attackCooldown)||!std::isfinite(mob.fuseTimer)||!std::isfinite(mob.burningTimer)||
      !std::isfinite(mob.knockbackX)||!std::isfinite(mob.knockbackZ)||
      std::fabs(mob.x)>10000000.0f||std::fabs(mob.y)>10000000.0f||std::fabs(mob.z)>10000000.0f||
-     mob.yaw<0.0f||mob.yaw>=360.0f||mob.health<1||mob.health>80||
+     mob.yaw<0.0f||mob.yaw>=360.0f||mob.health<1||mob.health>maxHostileHealth(mob.kind,mob.size)||
      mob.attackCooldown<0.0f||mob.attackCooldown>30.0f||mob.fuseTimer<0.0f||(mob.kind==HostileKind::Phantom?mob.fuseTimer>6.2833f:mob.fuseTimer>2.0f)||mob.burningTimer<0.0f||mob.burningTimer>=1.0f||
      std::fabs(mob.knockbackX)>8.0f||std::fabs(mob.knockbackZ)>8.0f||mob.randomState==0U||
      static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Ravager)||
