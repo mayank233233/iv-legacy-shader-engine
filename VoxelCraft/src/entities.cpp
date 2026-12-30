@@ -3,6 +3,7 @@
 #include "voxelcraft/item_catalog.hpp"
 #include <algorithm>
 #include <cmath>
+#include <utility>
 namespace voxelcraft {
 namespace { constexpr std::size_t kMaxAnimals=24,kMaxHostiles=32,kMaxProjectiles=128; }
 std::uint32_t EntityManager::nextRandom(std::uint32_t& s)noexcept{
@@ -179,7 +180,7 @@ bool EntityManager::restoreProjectiles(const std::vector<MobProjectile>& project
  try{projectiles_=projectiles;return true;}catch(...){return false;}
 }
 void EntityManager::spawnHostilesNear(const ChunkManager& world,float px,float py,float pz)noexcept{
- if(hostiles_.size()>=kMaxHostiles||!std::isfinite(px)||!std::isfinite(py)||!std::isfinite(pz))return;
+ if(hostiles_.size()>=kMaxHostiles||!std::isfinite(px)||!std::isfinite(py)||!std::isfinite(pz)||std::fabs(px)>10000000.0f||std::fabs(pz)>10000000.0f)return;
  for(int attempt=0;attempt<8&&hostiles_.size()<kMaxHostiles;++attempt){
   const std::uint32_t r=nextRandom(hostileRandomState_);
   const int distance=10+static_cast<int>((r>>5U)%13U);
@@ -247,8 +248,10 @@ void EntityManager::updateHostiles(const ChunkManager& world,float dt,PlayerStat
     const float length=std::sqrt(tx*tx+ty*ty+tz*tz);
     if(length>0.001f){
      const float speed=9.0f;
-     projectiles_.push_back({mob.x,mob.y+1.15f,mob.z,tx/length*speed,ty/length*speed,tz/length*speed,3.0f,ProjectileKind::Arrow});
-     mob.attackCooldown=2.0f;
+     try{
+      projectiles_.push_back({mob.x,mob.y+1.15f,mob.z,tx/length*speed,ty/length*speed,tz/length*speed,3.0f,ProjectileKind::Arrow});
+      mob.attackCooldown=2.0f;
+     }catch(...){mob.attackCooldown=0.25f;}
     }
    }
    continue;
