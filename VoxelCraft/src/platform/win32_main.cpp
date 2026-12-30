@@ -468,6 +468,19 @@ void renderFrame(int width,int height) {
         (1.0f + halfHorizontalTangent);
     gVisibleChunkCount = 0;
     gFrustumCulledChunkCount = 0;
+
+    // Vertex-array and texture state is invariant across chunk submissions.
+    // Set it once per frame; only the client pointers and chunk transform
+    // change for each visible mesh.
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    if (gAtlasTexture != 0) {
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, gAtlasTexture);
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    }
+
     for (const auto& entry : gMeshes) {
         const std::int64_t dx = static_cast<std::int64_t>(entry.first.x) - playerChunk.x;
         const std::int64_t dz = static_cast<std::int64_t>(entry.first.z) - playerChunk.z;
@@ -490,25 +503,22 @@ void renderFrame(int width,int height) {
         glTranslatef(static_cast<float>(static_cast<double>(entry.first.x) * 16.0),
                      0.0f,
                      static_cast<float>(static_cast<double>(entry.first.z) * 16.0));
-        glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_COLOR_ARRAY);
-        glVertexPointer(3,GL_FLOAT,sizeof(MeshVertex),&mesh.vertices[0].x);
-        glColorPointer(4,GL_UNSIGNED_BYTE,sizeof(MeshVertex),&mesh.vertices[0].r);
+        glVertexPointer(3, GL_FLOAT, sizeof(MeshVertex), &mesh.vertices[0].x);
+        glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(MeshVertex), &mesh.vertices[0].r);
         if (gAtlasTexture != 0) {
-            glEnable(GL_TEXTURE_2D);
-            glBindTexture(GL_TEXTURE_2D,gAtlasTexture);
-            glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-            glTexCoordPointer(2,GL_FLOAT,sizeof(MeshVertex),&mesh.vertices[0].u);
-            glTexEnvf(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
+            glTexCoordPointer(2, GL_FLOAT, sizeof(MeshVertex), &mesh.vertices[0].u);
         }
-        glDrawArrays(GL_QUADS,0,static_cast<GLsizei>(mesh.vertices.size()));
-        if (gAtlasTexture != 0) {
-            glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-            glBindTexture(GL_TEXTURE_2D,0);
-            glDisable(GL_TEXTURE_2D);
-        }
-        glDisableClientState(GL_COLOR_ARRAY);glDisableClientState(GL_VERTEX_ARRAY);
+        glDrawArrays(GL_QUADS, 0, static_cast<GLsizei>(mesh.vertices.size()));
         glPopMatrix();
     }
+
+    if (gAtlasTexture != 0) {
+        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glDisable(GL_TEXTURE_2D);
+    }
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
     renderAnimals();
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(-1,1,-1,1,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
