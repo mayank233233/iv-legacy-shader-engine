@@ -1,4 +1,4 @@
-# VoxelCraft 0.5.1 — terrain features, crafting and survival core
+# VoxelCraft 0.5.2 — terrain features, crafting and survival core
 
 VoxelCraft is an independently authored C++17 voxel sandbox engine prototype. It is not a Minecraft mod, launcher, embedded client, or a reimplementation based on copied Minecraft source.
 
