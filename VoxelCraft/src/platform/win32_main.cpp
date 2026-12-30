@@ -188,17 +188,34 @@ bool createContext(HWND window) {
     gContext=wglCreateContext(gDevice);
     return gContext&&wglMakeCurrent(gDevice,gContext);
 }
-bool supportsOpenGL11() {
-    const char* version=reinterpret_cast<const char*>(glGetString(GL_VERSION));
+std::string gGlVersion;
+std::string gGlVendor;
+std::string gGlRenderer;
+bool gOpenGL14Available=false;
+
+bool parseOpenGLVersion(const char* version,long& major,long& minor) {
     if(!version) return false;
     char* endMajor=nullptr;
-    const long major=std::strtol(version,&endMajor,10);
+    major=std::strtol(version,&endMajor,10);
     if(endMajor==version||*endMajor!='.') return false;
     char* endMinor=nullptr;
-    const long minor=std::strtol(endMajor+1,&endMinor,10);
-    if(endMinor==endMajor+1||major<0||minor<0) return false;
-    // Every OpenGL call used by this renderer is part of the OpenGL 1.1
-    // fixed-function API. Newer versions are welcome, but not required.
+    minor=std::strtol(endMajor+1,&endMinor,10);
+    return endMinor!=endMajor+1&&major>=0&&minor>=0;
+}
+
+bool supportsOpenGL11() {
+    const char* version=reinterpret_cast<const char*>(glGetString(GL_VERSION));
+    long major=0,minor=0;
+    if(!parseOpenGLVersion(version,major,minor)) return false;
+    gGlVersion=version;
+    const char* vendor=reinterpret_cast<const char*>(glGetString(GL_VENDOR));
+    const char* renderer=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+    gGlVendor=vendor?vendor:"unknown";
+    gGlRenderer=renderer?renderer:"unknown";
+    gOpenGL14Available=major>1||(major==1&&minor>=4);
+    // OpenGL 1.1 remains the minimum because all rendering calls currently
+    // use its fixed-function API. The detected 1.4 capability is diagnostic
+    // until a measured renderer feature has a real use for it.
     return major>1||(major==1&&minor>=1);
 }
 void interactWithBlock(bool place) {
@@ -303,6 +320,8 @@ void setTitle(double fps,SIZE_T memoryBytes) {
     const InventorySlot& hand=gInventory.selected();
     std::ostringstream s;
     s<<"VoxelCraft 0.5.2 | FPS "<<static_cast<int>(fps)
+     <<" | GL "<<(gGlVersion.empty()?"unknown":gGlVersion)
+     <<(gOpenGL14Available?" [1.4 capable]":" [1.1 baseline]")
      <<" | "<<(gSurvival.creative?"CREATIVE":"SURVIVAL")
      <<" HP "<<gSurvival.health<<" Armor "<<static_cast<int>(gInventory.armorPoints())
      <<(gShieldBlocking?" SHIELD-UP":"")<<" Hunger "<<gSurvival.hunger
