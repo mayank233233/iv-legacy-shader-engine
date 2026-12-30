@@ -57,6 +57,12 @@ std::vector<GLsizei> gVisibleMeshCounts;
 MultiDrawArraysProc gMultiDrawArrays=nullptr;
 bool gOpenGL14BatchAvailable=false;
 bool gUseOpenGL14Batch=false;
+struct RendererPerf {
+    std::uint64_t frames=0;
+    double frameSeconds=0.0;
+    double renderSeconds=0.0;
+};
+RendererPerf gOpenGL11Perf{},gOpenGL14Perf{};
 ChunkManager gWorld(81,4);
 LightingEngine gLighting;
 Inventory gInventory;
@@ -365,8 +371,18 @@ const char* itemName(ItemId id) {
 }
 void setTitle(double fps,SIZE_T memoryBytes) {
     const InventorySlot& hand=gInventory.selected();
+    const RendererPerf& perf11=gOpenGL11Perf;
+    const RendererPerf& perf14=gOpenGL14Perf;
+    const double frame11=perf11.frames?perf11.frameSeconds*1000.0/static_cast<double>(perf11.frames):0.0;
+    const double render11=perf11.frames?perf11.renderSeconds*1000.0/static_cast<double>(perf11.frames):0.0;
+    const double frame14=perf14.frames?perf14.frameSeconds*1000.0/static_cast<double>(perf14.frames):0.0;
+    const double render14=perf14.frames?perf14.renderSeconds*1000.0/static_cast<double>(perf14.frames):0.0;
     std::ostringstream s;
     s<<"VoxelCraft 0.5.2 | FPS "<<static_cast<int>(fps)
+     <<" | A/B 1.1 "<<static_cast<int>(frame11*10.0+0.5)/10.0<<"ms frame "
+     <<static_cast<int>(render11*10.0+0.5)/10.0<<"ms render ("<<perf11.frames<<")"
+     <<" | 1.4 "<<static_cast<int>(frame14*10.0+0.5)/10.0<<"ms frame "
+     <<static_cast<int>(render14*10.0+0.5)/10.0<<"ms render ("<<perf14.frames<<")"
      <<" | GL "<<(gGlVersion.empty()?"unknown":gGlVersion)
      <<" | "<<gGlVendor<<" / "<<gGlRenderer
      <<(gUseOpenGL14Batch?" [1.4 multi-draw]":" [1.1 draw path]")
@@ -722,6 +738,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
             if(gCraftingOpen&&wParam==VK_DOWN)gCraftingSelection=(gCraftingSelection+1)%CraftingSystem::recipeCount();
             if(gCraftingOpen&&wParam==VK_RETURN&&gCraftingSelection<CraftingSystem::recipeCount())CraftingSystem::craft(gInventory,CraftingSystem::recipeAt(gCraftingSelection).id);
             if(wParam==VK_F3&&gOpenGL14BatchAvailable)gUseOpenGL14Batch=!gUseOpenGL14Batch;
+            if(wParam==VK_F5){gOpenGL11Perf=RendererPerf{};gOpenGL14Perf=RendererPerf{};}
             if(wParam=='F')SurvivalSystem::eatSelectedFood(gSurvival,gInventory);
             if(wParam=='Z')equipSelectedItem();
             if(wParam=='X')unequipAllEquipment();
@@ -798,16 +815,23 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         }
         if(!running)break;
         QueryPerformanceCounter(&now);
+        const LARGE_INTEGER frameStart=now;
+        const bool measuredOpenGL14=gUseOpenGL14Batch;
         const float dt=static_cast<float>(static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart));
         last=now;updatePlayer(dt);
         gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1,1);
         gLighting.step(gWorld,8192);
         if(gLighting.takeCompleted())gWorld.markAllDirty();
         rebuildDirtyMeshes();
+        LARGE_INTEGER renderStart{},frameEnd{};
+        QueryPerformanceCounter(&renderStart);
         RECT client{};GetClientRect(gWindow,&client);renderFrame(client.right-client.left,client.bottom-client.top);
+        QueryPerformanceCounter(&frameEnd);
+        RendererPerf& measured=measuredOpenGL14?gOpenGL14Perf:gOpenGL11Perf;
+        ++measured.frames;
+        measured.frameSeconds+=static_cast<double>(frameEnd.QuadPart-frameStart.QuadPart)/static_cast<double>(frequency.QuadPart);
+        measured.renderSeconds+=static_cast<double>(frameEnd.QuadPart-renderStart.QuadPart)/static_cast<double>(frequency.QuadPart);
         ++frames;
-        const double elapsed=static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart);
-        (void)elapsed;
         static LARGE_INTEGER titleStart=now;
         const double titleElapsed=static_cast<double>(now.QuadPart-titleStart.QuadPart)/static_cast<double>(frequency.QuadPart);
         if(titleElapsed>=1.0){
