@@ -55,6 +55,8 @@ std::map<ChunkPos, GLuint> gMeshBuffers;
 struct ChunkDrawRange { GLint first = 0; GLsizei count = 0; };
 std::map<ChunkPos, ChunkDrawRange> gCombinedRanges;
 std::vector<MeshVertex> gCombinedVertices;
+std::vector<GLint> gVisibleFirst;
+std::vector<GLsizei> gVisibleDrawCounts;
 GLuint gCombinedBuffer = 0;
 bool gCombinedDirty = true;
 int gCombinedQuietFrames = 0;
@@ -346,6 +348,8 @@ void rebuildCombinedMeshIfNeeded() {
 
     gCombinedVertices = std::move(combined);
     gCombinedRanges = std::move(ranges);
+    gVisibleFirst.reserve(gMeshes.size());
+    gVisibleDrawCounts.reserve(gMeshes.size());
     if (gVboReady && gVboEnabled && !gCombinedVertices.empty()) {
         if (!gCombinedBuffer) pglGenBuffers(1, &gCombinedBuffer);
         if (gCombinedBuffer) {
@@ -752,10 +756,8 @@ void renderFrame(int width,int height) {
     }
 
     if (gMultiDrawReady && !gCombinedVertices.empty() && !gCombinedRanges.empty()) {
-        std::vector<GLint> first;
-        std::vector<GLsizei> count;
-        first.reserve(gMeshes.size());
-        count.reserve(gMeshes.size());
+        gVisibleFirst.clear();
+        gVisibleDrawCounts.clear();
         for (const auto& entry : gMeshes) {
             const std::int64_t dx = static_cast<std::int64_t>(entry.first.x) - playerChunk.x;
             const std::int64_t dz = static_cast<std::int64_t>(entry.first.z) - playerChunk.z;
@@ -773,8 +775,8 @@ void renderFrame(int width,int height) {
             }
             const auto range = gCombinedRanges.find(entry.first);
             if (range == gCombinedRanges.end() || range->second.count <= 0) continue;
-            first.push_back(range->second.first);
-            count.push_back(range->second.count);
+            gVisibleFirst.push_back(range->second.first);
+            gVisibleDrawCounts.push_back(range->second.count);
             ++gVisibleChunkCount;
             gSubmittedVertices += static_cast<std::size_t>(range->second.count);
         }
@@ -796,9 +798,9 @@ void renderFrame(int width,int height) {
                 glTexCoordPointer(2, GL_FLOAT, sizeof(MeshVertex), &gCombinedVertices[0].u);
             }
         }
-        if (!first.empty()) {
-            pglMultiDrawArrays(GL_QUADS, first.data(), count.data(),
-                               static_cast<GLsizei>(first.size()));
+        if (!gVisibleFirst.empty()) {
+            pglMultiDrawArrays(GL_QUADS, gVisibleFirst.data(), gVisibleDrawCounts.data(),
+                               static_cast<GLsizei>(gVisibleFirst.size()));
             gChunkDrawCalls = 1;
         }
         if (gVboReady) pglBindBuffer(GL_ARRAY_BUFFER, 0);
