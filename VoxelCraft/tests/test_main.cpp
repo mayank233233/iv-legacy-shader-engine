@@ -1162,6 +1162,24 @@ void testHostileMobCombatAndAI(){
  CHECK(SurvivalSystem::hasEffect(witchSurvival,StatusEffectKind::Poison));
  CHECK(witch.projectiles().empty());
 }
+void testHostileNavigationAroundObstacles(){
+ using namespace voxelcraft;
+ ChunkManager world(2,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
+ if(floor)for(int z=0;z<16;++z)for(int x=0;x<16;++x)floor->setLocal(x,0,z,kStone);
+ for(int z=6;z<=10;++z){CHECK(world.setBlock(10,1,z,kStone));CHECK(world.setBlock(10,2,z,kStone));}
+ PlayerState player;player.x=12.5f;player.y=1.0f;player.z=8.5f;
+ SurvivalState survival;Inventory inventory;EntityManager entities;
+ CHECK(entities.spawnHostile(HostileKind::Zombie,8.5f,1.0f,8.5f,0x515151U));
+ const float initialZ=entities.hostiles().empty()?0.0f:entities.hostiles()[0].z;
+ for(int i=0;i<80;++i)entities.updateHostiles(world,0.1f,player,survival,inventory);
+ CHECK(entities.hostiles().size()==1);
+ if(!entities.hostiles().empty()){
+  const auto& mob=entities.hostiles()[0];
+  CHECK(std::fabs(mob.z-initialZ)>2.0f);
+  CHECK(mob.x>8.5f);
+  CHECK(world.getBlock(static_cast<int>(std::floor(mob.x)),static_cast<int>(std::floor(mob.y)),static_cast<int>(std::floor(mob.z)))==kAir);
+ }
+}
 void testNaturalHostileSpawnLightConditions(){
  using namespace voxelcraft;
  ChunkManager world(96,2);
@@ -1364,7 +1382,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testNaturalHostileSpawnLightConditions();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
