@@ -350,7 +350,21 @@ void clickInventory(int x,int y,int width,int height){
     if(inCellX>cell||inCellY>cell)return;
     const int slot=row*9+column;
     if(gInventorySwapSource<0)gInventorySwapSource=slot;
-    else{gInventory.swapSlots(static_cast<std::size_t>(gInventorySwapSource),static_cast<std::size_t>(slot));gInventorySwapSource=-1;}
+    else{gInventory.moveOrMergeSlots(static_cast<std::size_t>(gInventorySwapSource),static_cast<std::size_t>(slot));gInventorySwapSource=-1;}
+}
+void splitInventoryAt(int x,int y,int width,int height){
+    constexpr float cell=38.0f,gap=5.0f;
+    const float gridW=9.0f*cell+8.0f*gap,gridH=4.0f*cell+3.0f*gap;
+    const float left=(static_cast<float>(width)-gridW)*0.5f,top=(static_cast<float>(height)-gridH)*0.5f;
+    const float rx=static_cast<float>(x)-left,ry=static_cast<float>(y)-top;
+    if(rx<0||ry<0)return;
+    const int column=static_cast<int>(rx/(cell+gap)),row=static_cast<int>(ry/(cell+gap));
+    if(column<0||column>=9||row<0||row>=4)return;
+    if(rx-static_cast<float>(column)*(cell+gap)>cell||ry-static_cast<float>(row)*(cell+gap)>cell)return;
+    const std::size_t source=static_cast<std::size_t>(row*9+column);
+    for(std::size_t destination=0;destination<kInventorySlots;++destination){
+        if(gInventory.slot(destination).empty()&&gInventory.splitStack(source,destination))return;
+    }
 }
 void renderHotbar(int width,int height) {
     const float cell=36.0f,gap=4.0f,total=kHotbarSlots*cell+(kHotbarSlots-1)*gap;
@@ -521,10 +535,9 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
     case WM_LBUTTONUP:gMiningHeld=false;gMining.reset();return 0;
     case WM_RBUTTONDOWN:
         SetFocus(window);
-        if(!gInventoryOpen){
-            if(gInventory.equipment(EquipmentSlot::Offhand).item==ItemRegistry::defaults().find("minecraft:shield"))gShieldBlocking=true;
-            else interactWithBlock(true);
-        }
+        if(gInventoryOpen){RECT r{};GetClientRect(window,&r);splitInventoryAt(GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam),r.right-r.left,r.bottom-r.top);}
+        else if(gInventory.equipment(EquipmentSlot::Offhand).item==ItemRegistry::defaults().find("minecraft:shield"))gShieldBlocking=true;
+        else interactWithBlock(true);
         return 0;
     case WM_RBUTTONUP:gShieldBlocking=false;return 0;
     case WM_MOUSEWHEEL:gInventory.cycleHotbar(GET_WHEEL_DELTA_WPARAM(wParam)>0?-1:1);return 0;
