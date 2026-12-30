@@ -9,7 +9,7 @@
 #include <vector>
 namespace voxelcraft {
 enum class AnimalKind:std::uint8_t{Sheep=0,Pig=1,Cow=2};
-enum class HostileKind:std::uint8_t{Zombie=0,Skeleton=1,Creeper=2,Spider=3,CaveSpider=4,Witch=5,Drowned=6,Husk=7,Stray=8,Slime=9,Enderman=10,Phantom=11,Pillager=12,Vindicator=13,Evoker=14,Guardian=15,ElderGuardian=16,Ravager=17,Vex=18,Blaze=19,Ghast=20,Warden=21,Breeze=22,MagmaCube=23,Bogged=24,WitherSkeleton=25};
+enum class HostileKind:std::uint8_t{Zombie=0,Skeleton=1,Creeper=2,Spider=3,CaveSpider=4,Witch=5,Drowned=6,Husk=7,Stray=8,Slime=9,Enderman=10,Phantom=11,Pillager=12,Vindicator=13,Evoker=14,Guardian=15,ElderGuardian=16,Ravager=17,Vex=18,Blaze=19,Ghast=20,Warden=21,Breeze=22,MagmaCube=23,Bogged=24,WitherSkeleton=25,Piglin=26,PiglinBrute=27,Hoglin=28,Zoglin=29,ZombieVillager=30,Silverfish=31,Endermite=32};
 enum class ProjectileKind:std::uint8_t{Arrow=0,PoisonPotion=1,SlownessArrow=2,Trident=3,SlownessPotion=4,WeaknessPotion=5,CrossbowBolt=6,EvokerBolt=7,GuardianBeam=8,ElderGuardianBeam=9,Fireball=10,LargeFireball=11,SonicBoom=12,WindCharge=13,PoisonArrow=14};
 struct ItemDrop{float x=0.0f,y=0.0f,z=0.0f;ItemId item=kInvalidItem;std::uint16_t count=0;float pickupDelay=0.5f;float velocityY=0.0f;float rotation=0.0f;};
 struct AnimalEntity{
