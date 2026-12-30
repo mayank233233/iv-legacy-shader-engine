@@ -15,6 +15,10 @@ class GreedyMesher{
 public:
  static Mesh build(const BlockSampler& sample,const BlockRegistry& registry=BlockRegistry::defaults(),
                    const TextureUvSampler& uvSampler={},const LightSampler& lightSampler={});
+ static void append(Mesh& destination,const BlockSampler& sample,
+                    const BlockRegistry& registry=BlockRegistry::defaults(),
+                    const TextureUvSampler& uvSampler={},const LightSampler& lightSampler={},
+                    float yOffset=0.0f);
  static std::size_t countVisibleUnitFaces(const BlockSampler& sample,const BlockRegistry& registry=BlockRegistry::defaults());
 };
 } // namespace voxelcraft
