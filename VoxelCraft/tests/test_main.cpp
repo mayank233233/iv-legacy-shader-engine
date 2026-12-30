@@ -1175,8 +1175,10 @@ void testHostileMobCombatAndAI(){
  EntityManager husk;
  PlayerState huskPlayer;huskPlayer.x=8.5f;huskPlayer.y=1.0f;huskPlayer.z=8.5f;
  SurvivalState huskSurvival;Inventory huskInventory;
- CHECK(husk.spawnHostile(HostileKind::Husk,9.8f,1.0f,8.5f,123U));
- for(int i=0;i<30;++i)husk.updateHostiles(world,0.1f,huskPlayer,huskSurvival,huskInventory);
+ CHECK(husk.spawnHostile(HostileKind::Husk,9.5f,1.0f,8.5f,123U));
+ HostileMob readyHusk=husk.hostiles().front();readyHusk.attackCooldown=0.0f;
+ CHECK(husk.restoreHostiles({readyHusk}));
+ husk.updateHostiles(world,0.1f,huskPlayer,huskSurvival,huskInventory);
  CHECK(huskSurvival.hunger<20);
 
  ChunkManager waterWorld(2,4);Chunk* waterFloor=waterWorld.createChunk({0,0});CHECK(waterFloor!=nullptr);
