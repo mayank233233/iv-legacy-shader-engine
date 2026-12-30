@@ -22,6 +22,7 @@ public:
  void update(const ChunkManager& world,float deltaSeconds);
  bool spawnDrop(ItemId item,std::uint16_t count,float x,float y,float z,float velocityY=2.5f)noexcept;
  bool restoreDrops(const std::vector<ItemDrop>& drops)noexcept;
+ bool restoreAnimals(const std::vector<AnimalEntity>& animals)noexcept;
  bool hasTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach)const noexcept;
  bool attackTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach,int damage)noexcept;
  bool collectNearbyDrops(Inventory& inventory,float x,float y,float z,float radius=1.5f)noexcept;
