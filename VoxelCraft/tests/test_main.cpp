@@ -602,8 +602,9 @@ void testSurvivalHealthHungerAndFood(){
  using namespace voxelcraft;
  Inventory inv;SurvivalState state;
  CHECK(inv.add(itemId("minecraft:apple"),2));state.hunger=15;
- CHECK(SurvivalSystem::eatApple(state,inv));CHECK(state.hunger==19);CHECK(inv.countOf(itemId("minecraft:apple"))==1);
- state.hungerTimer=27.0f;SurvivalSystem::update(state,1.0f,true);CHECK(state.hunger==18);
+ CHECK(SurvivalSystem::eatApple(state,inv));CHECK(state.hunger==19);CHECK(state.saturation==7.4f);CHECK(inv.countOf(itemId("minecraft:apple"))==1);
+ state.hungerTimer=27.0f;SurvivalSystem::update(state,1.0f,true);CHECK(state.hunger==19&&state.saturation==6.4f);
+ state.saturation=0.0f;state.hungerTimer=27.0f;SurvivalSystem::update(state,1.0f,true);CHECK(state.hunger==18);
  state.health=18;state.healthTimer=7.0f;SurvivalSystem::update(state,1.0f,false);CHECK(state.health==19);
  SurvivalSystem::damage(state,7);CHECK(state.health==12);
  Inventory armor;
@@ -650,7 +651,7 @@ void testSelectedFoodConsumption(){
  Inventory inv;SurvivalState state;state.hunger=10;
  CHECK(inv.add(itemId("minecraft:bread"),2));CHECK(inv.add(itemId("minecraft:stone"),1));
  CHECK(inv.selectHotbar(0));CHECK(SurvivalSystem::eatSelectedFood(state,inv));
- CHECK(state.hunger==15&&inv.slot(0).count==1);
+ CHECK(state.hunger==15&&inv.slot(0).count==1&&state.saturation==11.0f);
  CHECK(inv.selectHotbar(1));CHECK(!SurvivalSystem::eatSelectedFood(state,inv));
  CHECK(state.hunger==15&&inv.slot(1).count==1);
  state.hunger=19;CHECK(inv.selectHotbar(0));
@@ -663,7 +664,7 @@ void testSelectedFoodConsumption(){
  CHECK(stew.add(itemId("minecraft:mushroom_stew"),1));CHECK(stew.selectHotbar(0));
  CHECK(SurvivalSystem::eatSelectedFood(stewState,stew));
  CHECK(stew.countOf(itemId("minecraft:mushroom_stew"))==0);
- CHECK(stew.countOf(itemId("minecraft:bowl"))==1&&stewState.hunger==11);
+ CHECK(stew.countOf(itemId("minecraft:bowl"))==1&&stewState.hunger==11&&stewState.saturation==11.0f);
  Inventory honey;SurvivalState honeyState;honeyState.hunger=5;
  CHECK(honey.add(itemId("minecraft:honey_bottle"),1));CHECK(honey.selectHotbar(0));
  CHECK(SurvivalSystem::eatSelectedFood(honeyState,honey));
@@ -740,7 +741,7 @@ void testPlayerStoreV2Migration(){
  CHECK(inventory.countOf(itemId("minecraft:diamond_sword"))==1);
  CHECK(inventory.countOf(itemId("minecraft:apple"))==2);
  CHECK(inventory.slot(0).damage==0&&inventory.selectedSlot()==2);
- CHECK(state.health==18&&state.hunger==9);
+ CHECK(state.health==18&&state.hunger==9&&state.saturation==5.0f);
  std::error_code ignored;std::filesystem::remove(path,ignored);
 }
 void testPlayerStoreRoundTripAndCorruption(){
@@ -749,7 +750,7 @@ void testPlayerStoreRoundTripAndCorruption(){
  std::error_code ignored;std::filesystem::remove(path,ignored);
  PlayerState player;player.x=-12.5f;player.y=19.25f;player.z=44.75f;
  Inventory inv;CHECK(inv.add(itemId("minecraft:oak_planks"),37));CHECK(inv.add(itemId("minecraft:apple"),3));CHECK(inv.add(itemId("minecraft:diamond_sword"),1));CHECK(inv.restoreSlot(10,itemId("minecraft:diamond_sword"),1,321));CHECK(inv.restoreEquipmentSlot(EquipmentSlot::Chest,itemId("minecraft:diamond_chestplate"),1,123));CHECK(inv.restoreEquipmentSlot(EquipmentSlot::Offhand,itemId("minecraft:shield"),1,17));CHECK(inv.selectHotbar(4));
- SurvivalState state;state.health=13;state.hunger=7;state.creative=true;
+ SurvivalState state;state.health=13;state.hunger=7;state.saturation=3.5f;state.creative=true;
  std::string error;CHECK(PlayerStore::save(path,player,inv,state,&error));CHECK(error.empty());
  PlayerState loaded;Inventory loadedInv;SurvivalState loadedState;
  CHECK(PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
@@ -760,7 +761,7 @@ void testPlayerStoreRoundTripAndCorruption(){
  CHECK(loadedInv.equipment(EquipmentSlot::Chest).damage==123);
  CHECK(loadedInv.equipment(EquipmentSlot::Offhand).item==itemId("minecraft:shield"));
  CHECK(loadedInv.equipment(EquipmentSlot::Offhand).damage==17);
- CHECK(loadedInv.selectedSlot()==4);CHECK(loadedState.health==13&&loadedState.hunger==7&&loadedState.creative);
+ CHECK(loadedInv.selectedSlot()==4);CHECK(loadedState.health==13&&loadedState.hunger==7&&loadedState.saturation==3.5f&&loadedState.creative);
  {std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);f.seekp(22);char v=0;f.write(&v,1);}
  CHECK(!PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
  CHECK(loadedInv.countOf(itemId("minecraft:oak_planks"))==37);
