@@ -35,6 +35,12 @@ void testVanillaItemRegistry(){
     using namespace voxelcraft;
     const auto& items=ItemRegistry::defaults();
     CHECK(items.size()==kVanillaItemCount);
+    for(std::size_t i=0;i<items.size();++i){
+        CHECK(items.at(i).id==i);
+        CHECK(items.at(i).identifier&&items.at(i).identifier[0]!=0);
+        CHECK(items.at(i).displayName&&items.at(i).displayName[0]!=0);
+        CHECK(items.at(i).maxStackSize>=1&&items.at(i).maxStackSize<=99);
+    }
     const ItemId diamondSword=items.find("minecraft:diamond_sword");
     CHECK(diamondSword!=kInvalidItem);
     CHECK(std::string(items.get(diamondSword).displayName)=="Diamond Sword");
@@ -430,8 +436,8 @@ void testCraftingRecipes(){
  CHECK(CraftingSystem::craft(inv,CraftRecipe::OakPlanks));
  CHECK(inv.countOf(itemId("minecraft:oak_log"))==2);CHECK(inv.countOf(itemId("minecraft:oak_planks"))==4);
  CHECK(CraftingSystem::craft(inv,CraftRecipe::Sticks));
- CHECK(inv.countOf(kOakPlanks)==2);CHECK(inv.countOf(itemId("minecraft:stick"))==4);
- CHECK(CraftingSystem::craft(inv,CraftRecipe::Sticks));CHECK(inv.countOf(kStickItem)==8);
+ CHECK(inv.countOf(itemId("minecraft:oak_planks"))==2);CHECK(inv.countOf(itemId("minecraft:stick"))==4);
+ CHECK(CraftingSystem::craft(inv,CraftRecipe::Sticks));CHECK(inv.countOf(itemId("minecraft:stick"))==8);
  CHECK(!CraftingSystem::craft(inv,CraftRecipe::Sticks));
 }
 void testSurvivalHealthHungerAndFood(){
@@ -462,7 +468,7 @@ void testPlayerStoreRoundTripAndCorruption(){
  CHECK(loadedInv.selectedSlot()==4);CHECK(loadedState.health==13&&loadedState.hunger==7&&loadedState.creative);
  {std::fstream f(path,std::ios::binary|std::ios::in|std::ios::out);f.seekp(22);char v=0;f.write(&v,1);}
  CHECK(!PlayerStore::load(path,loaded,loadedInv,loadedState,&error));
- CHECK(loadedInv.countOf(kOakPlanks)==37);
+ CHECK(loadedInv.countOf(itemId("minecraft:oak_planks"))==37);
  std::filesystem::remove(path,ignored);
 }
 
