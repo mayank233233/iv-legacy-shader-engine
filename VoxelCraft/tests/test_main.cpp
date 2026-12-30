@@ -706,7 +706,7 @@ void testStatusEffects(){
  CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Regeneration,2.0f,0));
  const int healthBefore=state.health;SurvivalSystem::update(state,0.5f,false);
  CHECK(state.health==healthBefore+1);
- state.health=1;CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Poison,2.0f));
+ state.effects={};state.health=1;CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Poison,2.0f));
  SurvivalSystem::update(state,2.0f,false);CHECK(state.health==1);
  state.creative=true;CHECK(!SurvivalSystem::applyEffect(state,StatusEffectKind::Poison,1.0f));
  SurvivalSystem::respawn(state);CHECK(!SurvivalSystem::hasEffect(state,StatusEffectKind::Poison));
