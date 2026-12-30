@@ -10,7 +10,7 @@ The gameplay core now exposes:
 - `EntityManager::hasHostileTarget(...)` / `attackHostileTarget(...)` — player ray targeting, damage, knockback and item drops.
 - `EntityManager::hostiles()` — renderable hostile mob snapshots.
 - `EntityManager::projectiles()` — renderable projectile snapshots.
-- `EntityStore` — persists mobs and projectiles automatically in entity format v4; reads v1-v3 saves.
+- `EntityStore` — persists mobs, projectiles and hostile sunlight-burn timers in entity format v5; reads v1-v4 saves.
 
 ## Required Win32 update integration
 
@@ -26,7 +26,7 @@ In the existing attack-target path, obtain `const ItemCombatProfile profile = It
 
 ## Required rendering integration
 
-Draw entries from `gEntities.hostiles()` and `gEntities.projectiles()` in world space. Hostile kinds are `Zombie`, `Skeleton`, `Creeper`, and `Spider`; projectile kind is currently `Arrow`. Rendering must stay within the renderer owner's OpenGL 1.1 compatibility path and must not assume shaders, VBOs, or newer extensions.
+Draw entries from `gEntities.hostiles()` and `gEntities.projectiles()` in world space. Hostile kinds are `Zombie`, `Skeleton`, `Creeper`, and `Spider`; projectile kind is currently `Arrow`. Zombies and skeletons enter the burning state while exposed to strong sky light; the renderer should show a simple burning visual whenever `burningTimer` is positive. Rendering must stay within the renderer owner's OpenGL 1.1 compatibility path and must not assume shaders, VBOs, or newer extensions.
 
 ## Ownership
 
