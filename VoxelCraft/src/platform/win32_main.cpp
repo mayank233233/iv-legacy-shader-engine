@@ -969,7 +969,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
                             << "frame,frame_ms,update_ms,stream_ms,lighting_ms,meshing_ms,render_ms,"
                             << "vbo_ready,vbo_enabled,multidraw_ready,multidraw_enabled,"
                             << "resident_chunks,visible_chunks,culled_chunks,draw_calls,vertices,mesh_queue,"
-                            << "combined_mesh_ready,combined_vbo_buffer,chunk_vbo_buffers\\n"
+                            << "combined_mesh_ready,combined_vbo_buffer,chunk_vbo_buffers\n"
                             << std::setprecision(9);
                         gRendererBenchmarkFrame = 0;
                         gRendererBenchmarkRecording = true;
@@ -1121,7 +1121,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
                 << gFrustumCulledChunkCount << ',' << gChunkDrawCalls << ','
                 << gSubmittedVertices << ',' << gPendingMeshBuilds.size() << ','
                 << ((!gCombinedDirty && !gCombinedRanges.empty()) ? 1 : 0) << ','
-                << (gCombinedBuffer != 0 ? 1 : 0) << ',' << gMeshBuffers.size() << '\\n';
+                << (gCombinedBuffer != 0 ? 1 : 0) << ',' << gMeshBuffers.size() << '\n';
         }
         gTimingInitialized=true;
         ++frames;
