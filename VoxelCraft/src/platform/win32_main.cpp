@@ -245,9 +245,8 @@ bool supportsOpenGL11() {
     gGlVendor=vendor?vendor:"unknown";
     gGlRenderer=renderer?renderer:"unknown";
     gOpenGL14Available=major>1||(major==1&&minor>=4);
-    // OpenGL 1.1 remains the minimum because all rendering calls currently
-    // use its fixed-function API. The detected 1.4 capability is diagnostic
-    // until a measured renderer feature has a real use for it.
+    // OpenGL 1.1 remains the minimum. OpenGL 1.4 enables the optional
+    // multi-draw chunk submission path, provided WGL exposes its entry point.
     return major>1||(major==1&&minor>=1);
 }
 
