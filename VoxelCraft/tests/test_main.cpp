@@ -1050,12 +1050,15 @@ void testHostileMobCombatAndAI(){
 
  PlayerState creeperPlayer;creeperPlayer.x=8.5f;creeperPlayer.y=1.0f;creeperPlayer.z=8.5f;
  SurvivalState creeperSurvival;Inventory creeperInventory;EntityManager creeper;
+ for(int z=0;z<16;++z)for(int x=0;x<16;++x)world.setSkyLight(x,2,z,15);
+ CHECK(world.setBlock(10,1,8,kDirt));
  CHECK(creeper.spawnHostile(HostileKind::Creeper,10.8f,1.0f,8.5f,77U));
  const int creeperHealth=creeperSurvival.health;
  for(int i=0;i<18;++i)creeper.updateHostiles(world,0.1f,creeperPlayer,creeperSurvival,creeperInventory);
  CHECK(creeper.hostiles().empty());
  CHECK(creeperSurvival.health<creeperHealth);
  CHECK(std::fabs(creeperPlayer.velocityX)+std::fabs(creeperPlayer.velocityZ)>0.1f);
+ CHECK(world.getBlock(10,1,8)==kAir);
  bool hasPowder=false;
  for(const auto& drop:creeper.drops())if(drop.item==itemId("minecraft:gunpowder"))hasPowder=true;
  CHECK(hasPowder);
