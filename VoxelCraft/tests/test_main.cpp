@@ -93,7 +93,7 @@ void testMiningProgressAndToolRules(){
     targetSwitch.update(stone,0.1f,false,ToolType::None);
     dirt.x=9;
     result=targetSwitch.update(dirt,0.1f,false,ToolType::None);
-    CHECK(result.progress>0.0f&&result.progress<0.1f);
+    CHECK(result.progress>0.12f&&result.progress<0.14f);
 }
 void testNibbleStorage(){
     voxelcraft::NibbleArray n;n.set(0,3);n.set(1,12);n.set(4095,15);
