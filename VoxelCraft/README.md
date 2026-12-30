@@ -74,6 +74,16 @@ The resulting application is `build/Release/VoxelCraft.exe`.
 - Left mouse: mine the targeted block; right mouse: place a supported selected block.
 - Escape: close the active panel, or quit when no panel is open.
 
+## Renderer A/B test procedure
+
+1. Use the same world, standing position, display resolution, and render distance for both runs.
+2. Wait until the title reports `Light READY` and `Pending 0`; avoid moving or opening inventory during the sample.
+3. Select the OpenGL 1.1 path with F3 when necessary, press F5, and let the scene run untouched for at least 30 seconds. Record the 1.1 average frame and render milliseconds and its sample count from the title.
+4. Press F3 to select OpenGL 1.4 multi-draw, press F5 to reset only that path, and repeat the same 30-second sample.
+5. Repeat the pair at least three times. Compare average frame time first, then render time. Lower is better. Treat tiny differences as noise; do not claim a win unless the difference is repeatable.
+
+The frame-time average includes simulation, streaming, lighting, mesh rebuilding, and rendering. Render time includes the render call and buffer swap. This is an in-process diagnostic, not a substitute for an external frame-time profiler. The physical E5200/GMA 3100 machine is required for a valid hardware conclusion.
+
 ## Verification
 
 The current branch's latest known commit is checked by its matching GitHub Actions runs. CI evidence establishes compilation, automated core tests, and a hosted Windows GUI launch/capture only. It does not establish compatibility, visual correctness, or performance on the physical E5200/GMA 3100 system.
