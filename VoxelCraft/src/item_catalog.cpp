@@ -46,7 +46,8 @@ EquipmentSlot ItemRegistry::equipmentSlotFor(ItemId id) const noexcept {
 float ItemRegistry::miningSpeed(ItemId id) const noexcept {
  const auto& item=get(id);const std::string_view name(item.identifier?item.identifier:"");
  const auto ends=[&name](std::string_view suffix){return name.size()>=suffix.size()&&name.substr(name.size()-suffix.size())==suffix;};
- if(!(ends("_pickaxe")||ends("_axe")||ends("_shovel")||ends("_hoe")||name=="minecraft:shears"))return 1.0f;
+ if(name=="minecraft:shears")return 15.0f;
+ if(!(ends("_pickaxe")||ends("_axe")||ends("_shovel")||ends("_hoe")))return 1.0f;
  if(name.find("golden_")!=std::string_view::npos)return 12.0f;
  if(name.find("netherite_")!=std::string_view::npos)return 9.0f;
  if(name.find("diamond_")!=std::string_view::npos)return 8.0f;
