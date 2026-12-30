@@ -744,6 +744,8 @@ void testPassiveAnimalSpawningAndWander(){
   CHECK(!entities.collectNearbyDrops(loot,drop.x,drop.y,drop.z));
   CHECK(loot.countOf(drop.item)==0);
   for(int i=0;i<5;++i)entities.update(world,0.1f);
+  CHECK(entities.drops().front().velocityY==0.0f);
+  CHECK(entities.drops().front().y>=drop.y-0.05f);
   CHECK(entities.collectNearbyDrops(loot,drop.x,drop.y,drop.z));
   CHECK(loot.countOf(drop.item)==drop.count);
   CHECK(entities.drops().empty());
