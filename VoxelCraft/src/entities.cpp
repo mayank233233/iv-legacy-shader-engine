@@ -104,7 +104,20 @@ void EntityManager::update(const ChunkManager& world,float dt){
   if(!world.findChunk(*it))it=considered_.erase(it);else ++it;
  }
  dt=std::max(0.0f,std::min(dt,0.1f));
- for(auto& drop:drops_)drop.pickupDelay=std::max(0.0f,drop.pickupDelay-dt);
+ for(auto& drop:drops_){
+  drop.pickupDelay=std::max(0.0f,drop.pickupDelay-dt);
+  drop.rotation=std::fmod(drop.rotation+dt*90.0f,360.0f);
+  drop.velocityY=std::max(-18.0f,drop.velocityY-20.0f*dt);
+  drop.y+=drop.velocityY*dt;
+  const int bx=static_cast<int>(std::floor(drop.x));
+  const int by=static_cast<int>(std::floor(drop.y-0.10f));
+  const int bz=static_cast<int>(std::floor(drop.z));
+  const BlockId under=world.getBlock(bx,by,bz);
+  if(BlockRegistry::defaults().get(under).solid){
+   const float floorY=static_cast<float>(by)+1.12f;
+   if(drop.y<floorY){drop.y=floorY;drop.velocityY=0.0f;}
+  }
+ }
  for(auto& animal:animals_){
   animal.thinkTimer-=dt;
   if(animal.thinkTimer<=0.0f){
