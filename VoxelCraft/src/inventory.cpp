@@ -76,6 +76,30 @@ bool Inventory::restoreSlot(std::size_t i,ItemId id,std::uint16_t count,std::uin
     slots_[i]={id,count,damage};return true;
 }
 bool Inventory::swapSlots(std::size_t a,std::size_t b) noexcept {if(a>=kInventorySlots||b>=kInventorySlots)return false;if(a!=b)std::swap(slots_[a],slots_[b]);return true;}
+bool Inventory::moveOrMergeSlots(std::size_t source,std::size_t destination) noexcept {
+ if(source>=kInventorySlots||destination>=kInventorySlots||source==destination||slots_[source].empty())return false;
+ auto& from=slots_[source];auto& to=slots_[destination];
+ if(to.empty()){to=from;from={};return true;}
+ if(from.item==to.item&&from.damage==0&&to.damage==0){
+  const std::uint16_t limit=stackLimit(from.item);
+  if(to.count>=limit)return false;
+  const std::uint16_t moved=std::min<std::uint16_t>(from.count,static_cast<std::uint16_t>(limit-to.count));
+  if(!moved)return false;
+  to.count=static_cast<std::uint16_t>(to.count+moved);
+  from.count=static_cast<std::uint16_t>(from.count-moved);
+  if(from.count==0)from={};
+  return true;
+ }
+ std::swap(from,to);return true;
+}
+bool Inventory::splitStack(std::size_t source,std::size_t destination) noexcept {
+ if(source>=kInventorySlots||destination>=kInventorySlots||source==destination||
+    slots_[source].empty()||!slots_[destination].empty()||slots_[source].count<2||slots_[source].damage!=0)return false;
+ const std::uint16_t moved=static_cast<std::uint16_t>((slots_[source].count+1U)/2U);
+ slots_[destination]={slots_[source].item,moved,0};
+ slots_[source].count=static_cast<std::uint16_t>(slots_[source].count-moved);
+ return true;
+}
 namespace {
 std::size_t equipmentIndex(EquipmentSlot slot) noexcept {
     return static_cast<std::size_t>(slot);
