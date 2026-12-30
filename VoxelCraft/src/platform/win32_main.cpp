@@ -31,6 +31,7 @@
 #include <filesystem>
 #include <array>
 #include <deque>
+#include <iomanip>
 #include <map>
 #include <set>
 
@@ -65,6 +66,13 @@ GLuint gAtlasTexture = 0;
 bool gPackTexturesLoaded = false;
 std::size_t gVisibleChunkCount = 0;
 std::size_t gFrustumCulledChunkCount = 0;
+double gFrameMs = 0.0;
+double gUpdateMs = 0.0;
+double gStreamingMs = 0.0;
+double gLightingMs = 0.0;
+double gMeshingMs = 0.0;
+double gRenderMs = 0.0;
+bool gTimingInitialized = false;
 
 void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
     // Dirty notifications can arrive faster than this low-end CPU can mesh
@@ -94,6 +102,17 @@ void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
         if (mesh.quadCount == 0) gMeshes.erase(position);
         else gMeshes[position] = std::move(mesh);
     }
+}
+
+void smoothTiming(double& average, double sample) {
+    average = gTimingInitialized ? average * 0.9 + sample * 0.1 : sample;
+}
+
+double elapsedMilliseconds(const LARGE_INTEGER& begin, const LARGE_INTEGER& end,
+                           const LARGE_INTEGER& frequency) {
+    if (frequency.QuadPart <= 0) return 0.0;
+    return static_cast<double>(end.QuadPart - begin.QuadPart) * 1000.0 /
+           static_cast<double>(frequency.QuadPart);
 }
 
 std::size_t totalMeshQuads() {
@@ -283,6 +302,9 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
      <<" | DrawChunks "<<gVisibleChunkCount<<" | Culled "<<gFrustumCulledChunkCount
      <<" | MeshQ "<<gPendingMeshBuilds.size()
+     <<" | ms F:"<<std::fixed<<std::setprecision(1)<<gFrameMs
+     <<" U:"<<gUpdateMs<<" S:"<<gStreamingMs<<" L:"<<gLightingMs
+     <<" M:"<<gMeshingMs<<" R:"<<gRenderMs
      <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
     const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
 }
@@ -573,15 +595,41 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         if(!running)break;
         QueryPerformanceCounter(&now);
         const float dt=static_cast<float>(static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart));
-        last=now;updatePlayer(dt);
+        last=now;
+        LARGE_INTEGER stageStart{},stageEnd{};
+        QueryPerformanceCounter(&stageStart);
+        updatePlayer(dt);
+        QueryPerformanceCounter(&stageEnd);
+        const double updateSample=elapsedMilliseconds(stageStart,stageEnd,frequency);
+        smoothTiming(gUpdateMs,updateSample);
+
+        QueryPerformanceCounter(&stageStart);
         gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1,1);
+        QueryPerformanceCounter(&stageEnd);
+        const double streamingSample=elapsedMilliseconds(stageStart,stageEnd,frequency);
+        smoothTiming(gStreamingMs,streamingSample);
+
+        QueryPerformanceCounter(&stageStart);
         gLighting.step(gWorld,8192);
         if(gLighting.takeCompleted())gWorld.markAllDirty();
+        QueryPerformanceCounter(&stageEnd);
+        const double lightingSample=elapsedMilliseconds(stageStart,stageEnd,frequency);
+        smoothTiming(gLightingMs,lightingSample);
+
+        QueryPerformanceCounter(&stageStart);
         rebuildDirtyMeshes();
+        QueryPerformanceCounter(&stageEnd);
+        const double meshingSample=elapsedMilliseconds(stageStart,stageEnd,frequency);
+        smoothTiming(gMeshingMs,meshingSample);
+
+        QueryPerformanceCounter(&stageStart);
         RECT client{};GetClientRect(gWindow,&client);renderFrame(client.right-client.left,client.bottom-client.top);
+        QueryPerformanceCounter(&stageEnd);
+        const double renderSample=elapsedMilliseconds(stageStart,stageEnd,frequency);
+        smoothTiming(gRenderMs,renderSample);
+        smoothTiming(gFrameMs,elapsedMilliseconds(now,stageEnd,frequency));
+        gTimingInitialized=true;
         ++frames;
-        const double elapsed=static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart);
-        (void)elapsed;
         static LARGE_INTEGER titleStart=now;
         const double titleElapsed=static_cast<double>(now.QuadPart-titleStart.QuadPart)/static_cast<double>(frequency.QuadPart);
         if(titleElapsed>=1.0){
