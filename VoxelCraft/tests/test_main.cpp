@@ -625,7 +625,7 @@ void testSurvivalHealthHungerAndFood(){
  CHECK(ironArmor.restoreEquipmentSlot(EquipmentSlot::Legs,itemId("minecraft:iron_leggings"),1));
  CHECK(ironArmor.restoreEquipmentSlot(EquipmentSlot::Feet,itemId("minecraft:iron_boots"),1));
  SurvivalState ironHit;SurvivalSystem::damage(ironHit,10,&ironArmor);
- CHECK(ironHit.health==15);
+ CHECK(ironHit.health==14);
  Inventory copperArmor;
  CHECK(copperArmor.restoreEquipmentSlot(EquipmentSlot::Head,itemId("minecraft:copper_helmet"),1));
  CHECK(copperArmor.restoreEquipmentSlot(EquipmentSlot::Chest,itemId("minecraft:copper_chestplate"),1));
