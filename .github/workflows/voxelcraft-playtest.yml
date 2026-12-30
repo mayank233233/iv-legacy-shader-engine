@@ -34,7 +34,9 @@ jobs:
           $proc = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 12
           $proc.Refresh()
-          "PID=$($proc.Id) HasExited=$($proc.HasExited) ExitCode=$($proc.ExitCode) MainHWND=$($proc.MainWindowHandle) Title=$($proc.MainWindowTitle)" | Tee-Object -FilePath captures/run-status.txt
+          "Commit=$env:GITHUB_SHA" | Tee-Object -FilePath captures/run-status.txt
+          "Ref=$env:GITHUB_REF" | Add-Content captures/run-status.txt
+          "PID=$($proc.Id) HasExited=$($proc.HasExited) ExitCode=$($proc.ExitCode) MainHWND=$($proc.MainWindowHandle) Title=$($proc.MainWindowTitle)" | Add-Content captures/run-status.txt
           Add-Type -AssemblyName System.Drawing
           Add-Type @'
           using System;
@@ -82,6 +84,14 @@ jobs:
             $index++
           }
           if ($proc.HasExited) { throw "VoxelCraft exited before screenshot capture." }
+          $captureFiles = @("captures/window-0.png", "captures/inventory-open.png")
+          foreach ($captureFile in $captureFiles) {
+            if (-not (Test-Path $captureFile) -or (Get-Item $captureFile).Length -le 0) {
+              throw "Expected non-empty GUI capture was not produced: $captureFile"
+            }
+          }
+          "WindowCaptureBytes=$((Get-Item 'captures/window-0.png').Length)" | Add-Content captures/run-status.txt
+          "InventoryCaptureBytes=$((Get-Item 'captures/inventory-open.png').Length)" | Add-Content captures/run-status.txt
           $capabilityLog = "build-voxelcraft/Release/renderer_capabilities.txt"
           if (Test-Path $capabilityLog) {
             Copy-Item $capabilityLog "captures/renderer_capabilities.txt"
