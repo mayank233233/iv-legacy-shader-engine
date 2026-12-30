@@ -29,6 +29,7 @@ struct HostileMob{
  int health=20;
  float attackCooldown=0.0f;
  float fuseTimer=0.0f;
+ float burningTimer=0.0f;
  float knockbackX=0.0f,knockbackZ=0.0f;
  std::uint32_t randomState=1;
  HostileKind kind=HostileKind::Zombie;
@@ -67,6 +68,7 @@ private:
  bool findGrassSurface(const ChunkManager& world,int x,int z,float& feetY)const noexcept;
  bool findSolidSurface(const ChunkManager& world,int x,int z,float& feetY)const noexcept;
  void spawnHostilesNear(const ChunkManager& world,float playerX,float playerY,float playerZ)noexcept;
+ void dropHostileLoot(HostileMob& mob)noexcept;
  void spawnForChunks(const ChunkManager& world);
  std::vector<AnimalEntity> animals_;
  std::vector<HostileMob> hostiles_;
