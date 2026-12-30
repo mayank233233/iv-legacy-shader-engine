@@ -30,7 +30,9 @@
 #include <vector>
 #include <filesystem>
 #include <array>
+#include <deque>
 #include <map>
+#include <set>
 
 namespace {
 using namespace voxelcraft;
@@ -44,6 +46,8 @@ int gInventorySwapSource=-1;
 int gMouseX=0,gMouseY=0;
 PlayerState gPlayer;
 std::map<ChunkPos, Mesh> gMeshes;
+std::deque<ChunkPos> gPendingMeshBuilds;
+std::set<ChunkPos> gPendingMeshSet;
 ChunkManager gWorld(81,4);
 LightingEngine gLighting;
 Inventory gInventory;
@@ -62,9 +66,24 @@ bool gPackTexturesLoaded = false;
 std::size_t gVisibleChunkCount = 0;
 std::size_t gFrustumCulledChunkCount = 0;
 
-void rebuildDirtyMeshes() {
+void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 1) {
+    // Dirty notifications can arrive faster than this low-end CPU can mesh
+    // every chunk in one frame. Queue and deduplicate them, then rebuild a
+    // bounded number per frame so world edits and lighting do not cause a
+    // single unbounded frame-time spike.
     const std::vector<ChunkPos> dirty = gWorld.takeDirtyChunks();
     for (const ChunkPos& position : dirty) {
+        if (gPendingMeshSet.insert(position).second) {
+            gPendingMeshBuilds.push_back(position);
+        }
+    }
+
+    std::size_t built = 0;
+    while (!gPendingMeshBuilds.empty() && built < maxBuildsPerFrame) {
+        const ChunkPos position = gPendingMeshBuilds.front();
+        gPendingMeshBuilds.pop_front();
+        gPendingMeshSet.erase(position);
+
         if (!gWorld.findChunk(position)) {
             gMeshes.erase(position);
             continue;
@@ -73,6 +92,7 @@ void rebuildDirtyMeshes() {
         Mesh mesh = ChunkMesher::build(gWorld, position, uvSampler);
         if (mesh.quadCount == 0) gMeshes.erase(position);
         else gMeshes[position] = std::move(mesh);
+        ++built;
     }
 }
 
@@ -262,6 +282,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
      <<" | DrawChunks "<<gVisibleChunkCount<<" | Culled "<<gFrustumCulledChunkCount
+     <<" | MeshQ "<<gPendingMeshBuilds.size()
      <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
     const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
 }
