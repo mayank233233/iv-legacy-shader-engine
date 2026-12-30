@@ -59,6 +59,8 @@ ChunkStreamUpdate gStreamStatus{};
 TextureAtlas gTextureAtlas;
 GLuint gAtlasTexture = 0;
 bool gPackTexturesLoaded = false;
+std::size_t gVisibleChunkCount = 0;
+std::size_t gFrustumCulledChunkCount = 0;
 
 void rebuildDirtyMeshes() {
     const std::vector<ChunkPos> dirty = gWorld.takeDirtyChunks();
@@ -259,6 +261,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Save "<<(gPlayerSaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
      <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
+     <<" | DrawChunks "<<gVisibleChunkCount<<" | Culled "<<gFrustumCulledChunkCount
      <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
     const std::string title=s.str();SetWindowTextA(gWindow,title.c_str());
 }
@@ -407,12 +410,39 @@ void renderFrame(int width,int height) {
         ChunkManager::chunkCoordinate(static_cast<std::int32_t>(std::floor(gPlayer.z)))
     };
     const std::int64_t renderRadius = gStreamer.renderDistance();
+    // Conservative CPU-side horizontal frustum rejection. Each chunk is a
+    // 16x16 square; its horizontal half-diagonal pads the frustum planes so
+    // edge-intersecting chunks are retained. This uses only C++ math and GL 1.1.
+    const float yawRadians = gYaw * kPi / 180.0f;
+    const float forwardX = -std::sin(yawRadians);
+    const float forwardZ = -std::cos(yawRadians);
+    const float rightX = std::cos(yawRadians);
+    const float rightZ = -std::sin(yawRadians);
+    const float halfHorizontalTangent = 0.41421356237f *
+        static_cast<float>(width) / static_cast<float>(height);
+    constexpr float chunkHorizontalRadius = 11.313709f;
+    const float frustumPadding = chunkHorizontalRadius *
+        (1.0f + halfHorizontalTangent);
+    gVisibleChunkCount = 0;
+    gFrustumCulledChunkCount = 0;
     for (const auto& entry : gMeshes) {
         const std::int64_t dx = static_cast<std::int64_t>(entry.first.x) - playerChunk.x;
         const std::int64_t dz = static_cast<std::int64_t>(entry.first.z) - playerChunk.z;
         if (std::llabs(dx) > renderRadius || std::llabs(dz) > renderRadius) continue;
+        const float centerX = static_cast<float>(static_cast<double>(entry.first.x) * 16.0 + 8.0);
+        const float centerZ = static_cast<float>(static_cast<double>(entry.first.z) * 16.0 + 8.0);
+        const float relativeX = centerX - gPlayer.x;
+        const float relativeZ = centerZ - gPlayer.z;
+        const float forwardDistance = relativeX * forwardX + relativeZ * forwardZ;
+        const float lateralDistance = std::fabs(relativeX * rightX + relativeZ * rightZ);
+        if (forwardDistance < -chunkHorizontalRadius ||
+            lateralDistance > std::max(0.0f, forwardDistance) * halfHorizontalTangent + frustumPadding) {
+            ++gFrustumCulledChunkCount;
+            continue;
+        }
         const Mesh& mesh = entry.second;
         if (mesh.vertices.empty()) continue;
+        ++gVisibleChunkCount;
         glPushMatrix();
         glTranslatef(static_cast<float>(static_cast<double>(entry.first.x) * 16.0),
                      0.0f,
