@@ -15,11 +15,13 @@
 #include "voxelcraft/survival.hpp"
 #include "voxelcraft/player_store.hpp"
 #include "voxelcraft/entities.hpp"
+#include "voxelcraft/item_catalog.hpp"
 #include <cstdlib>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <string>
 #include <limits>
 
 namespace {
@@ -28,6 +30,28 @@ void check(bool condition,const char* expression,int line){
     if(!condition){++failures;std::cerr<<"FAIL line "<<line<<": "<<expression<<"\n";}
 }
 #define CHECK(x) check((x),#x,__LINE__)
+void testVanillaItemRegistry(){
+    using namespace voxelcraft;
+    const auto& items=ItemRegistry::defaults();
+    CHECK(items.size()==kVanillaItemCount);
+    const ItemId diamondSword=items.find("minecraft:diamond_sword");
+    CHECK(diamondSword!=kInvalidItem);
+    CHECK(std::string(items.get(diamondSword).displayName)=="Diamond Sword");
+    CHECK(items.get(diamondSword).maxStackSize==1);
+    CHECK(items.get(diamondSword).maxDamage==1561);
+    CHECK(items.get(diamondSword).hasFlag(ItemWeapon));
+    const ItemId apple=items.find("minecraft:apple");
+    CHECK(apple!=kInvalidItem);
+    CHECK(std::string(items.get(apple).displayName)=="Apple");
+    CHECK(items.get(apple).maxStackSize==64);
+    CHECK(items.get(apple).hasFlag(ItemFood));
+    const ItemId oak=items.find("minecraft:oak_planks");
+    CHECK(oak!=kInvalidItem&&items.get(oak).hasFlag(ItemBlock));
+    const ItemId bow=items.find("minecraft:bow");
+    CHECK(bow!=kInvalidItem&&items.get(bow).maxDamage==384);
+    CHECK(items.find("minecraft:not_a_real_item")==kInvalidItem);
+    CHECK(items.get(kInvalidItem).id==kInvalidItem);
+}
 void testBlockInteractionDefinitions(){
     using namespace voxelcraft;
     const auto& registry=BlockRegistry::defaults();
@@ -524,6 +548,7 @@ void testWorldSaveLoadAndCorruption(){
 }
 }
 int main(){
+    testVanillaItemRegistry();
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
