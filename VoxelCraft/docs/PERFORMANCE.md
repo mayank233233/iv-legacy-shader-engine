@@ -47,3 +47,18 @@ Do not compare performance across runs unless the same world seed, camera positi
 A GitHub-hosted Windows 2022 runner launched the Win32 executable and captured a visible rendered scene. At capture time the window title reported approximately 365 FPS, 18 MB process working set, 25 resident chunks, 3 passive entities and 3983 greedy mesh quads at a 2-chunk render distance. The screenshot was 976×579.
 
 These values are smoke-test telemetry from a hosted CI machine, not a controlled benchmark and not a prediction of E5200 / GMA 3100 performance. No target-hardware FPS, 1% lows or frame-time distribution have been measured.
+
+
+## Legacy renderer optimization branch
+
+The renderer branch adds conservative CPU-side horizontal chunk-frustum rejection before issuing legacy OpenGL client-array draws. It uses the existing camera yaw, the 45-degree vertical field-of-view projection, the current viewport aspect ratio, and a 16x16 chunk half-diagonal padding term. The padding is intentionally conservative: chunks intersecting the view boundary should remain visible. No OpenGL API newer than 1.1 is introduced.
+
+The window title now reports `DrawChunks` and `Culled` counts for the most recent rendered frame interval's last frame. These counters are diagnostic counts, not timing measurements.
+
+### Validation status
+
+- No before/after FPS improvement is claimed yet.
+- No E5200 / GMA 3100 benchmark has been run from this environment.
+- The Windows x86 workflow must compile this branch before the change is considered build-verified.
+- Compare the same seed, player position, yaw, pitch, resolution and render distance before/after. Record average FPS, 1% low, frame-time percentiles, visible chunk count, culled chunk count and total draw calls.
+- The culling test must include looking north/east/south/west, diagonal views, chunk-boundary positions and a low render distance. Verify there are no missing terrain strips at the screen edges.
