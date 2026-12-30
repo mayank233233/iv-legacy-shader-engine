@@ -6,7 +6,7 @@ VoxelCraft is an independently authored C++17 voxel sandbox engine. Minecraft Ja
 
 - Native Windows x86 application using Win32 + WGL.
 - **OpenGL 1.1 is the enforced minimum.** The renderer currently calls only OpenGL 1.1 entry points: fixed-function state, immediate-mode UI geometry, and client-side vertex/texture-coordinate arrays.
-- **OpenGL 1.4 is recommended, not required.** The application checks the reported version is at least 1.1. It does not request an OpenGL 1.4 context or require 1.4-only functions.
+- **OpenGL 1.4 capability is detected at runtime.** The window title reports the driver's GL version and whether it is at least 1.4. This is diagnostic only: no 1.4-only rendering calls are enabled yet, because the current single-atlas renderer has no demonstrated workload benefit from them. OpenGL 1.4 is not required.
 - No GLSL, programmable shaders, VBOs, VAOs, FBOs, compute shaders, Vulkan, or modern OpenGL loader.
 - Intended physical target: Windows 8.1 32-bit, Pentium Dual-Core E5200, 3 GB RAM, Intel GMA 3100. CI builds are not physical-hardware runtime or FPS verification.
 
