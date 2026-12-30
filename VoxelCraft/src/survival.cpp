@@ -52,11 +52,25 @@ void SurvivalSystem::damage(SurvivalState& s,int amount,Inventory* inventory)noe
 }
 bool SurvivalSystem::eatSelectedFood(SurvivalState& s,Inventory& inv)noexcept{
  if(s.creative||s.hunger>=20||!s.alive())return false;
- const auto& slot=inv.selected();if(slot.empty())return false;
+ const InventorySlot slot=inv.selected();if(slot.empty())return false;
  const auto& def=ItemRegistry::defaults().get(slot.item);
  if(!def.hasFlag(ItemFood))return false;
  const int nutrition=foodPoints(def.identifier);
- if(nutrition<=0||!inv.consumeSelected(1))return false;
+ if(nutrition<=0)return false;
+ ItemId container=kInvalidItem;
+ if(std::strcmp(def.identifier,"minecraft:mushroom_stew")==0||
+    std::strcmp(def.identifier,"minecraft:rabbit_stew")==0||
+    std::strcmp(def.identifier,"minecraft:beetroot_soup")==0||
+    std::strcmp(def.identifier,"minecraft:suspicious_stew")==0)
+  container=ItemRegistry::defaults().find("minecraft:bowl");
+ else if(std::strcmp(def.identifier,"minecraft:honey_bottle")==0)
+  container=ItemRegistry::defaults().find("minecraft:glass_bottle");
+ if(container!=kInvalidItem&&slot.count>1&&!inv.add(container,1))return false;
+ if(!inv.consumeSelected(1)){
+  if(container!=kInvalidItem&&slot.count>1)inv.remove(container,1);
+  return false;
+ }
+ if(container!=kInvalidItem&&slot.count==1&&!inv.add(container,1))return false;
  s.hunger=std::min(20,s.hunger+nutrition);s.healthTimer=0.0f;return true;
 }
 bool SurvivalSystem::eatApple(SurvivalState& s,Inventory& inv)noexcept{
