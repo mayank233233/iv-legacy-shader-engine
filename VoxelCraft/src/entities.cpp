@@ -659,10 +659,11 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
       player.velocityZ+=awayZ/distance*4.0f;
      }
     }
-    if(it->kind==ProjectileKind::Fireball||it->kind==ProjectileKind::LargeFireball){
+    if(it->kind==ProjectileKind::Fireball||it->kind==ProjectileKind::LargeFireball||it->kind==ProjectileKind::WitherSkull){
      const bool ghastBlast=it->kind==ProjectileKind::LargeFireball;
+     const bool witherBlast=it->kind==ProjectileKind::WitherSkull;
      const int cx=static_cast<int>(std::floor(it->x)),cy=static_cast<int>(std::floor(it->y)),cz=static_cast<int>(std::floor(it->z));
-     const float radius=ghastBlast?2.8f:1.6f;
+     const float radius=ghastBlast?2.8f:(witherBlast?2.4f:1.6f);
      for(int by=cy-3;by<=cy+3;++by)for(int bz=cz-3;bz<=cz+3;++bz)for(int bx=cx-3;bx<=cx+3;++bx){
       const float ox=static_cast<float>(bx-cx)+0.5f,oy=static_cast<float>(by-cy)+0.5f,oz=static_cast<float>(bz-cz)+0.5f;
       const float d2=ox*ox+oy*oy+oz*oz;
@@ -678,9 +679,10 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
      const float ex=it->x-player.x,ey=it->y-(player.y+0.9f),ez=it->z-player.z;
      const float distance=std::sqrt(ex*ex+ey*ey+ez*ez);
      if(distance<radius+0.8f){
-      const int damage=ghastBlast?8:4;
+      const int damage=ghastBlast?8:(witherBlast?8:4);
       SurvivalSystem::damage(survival,damage,&inventory,false,true);
-      SurvivalSystem::applyEffect(survival,StatusEffectKind::Burning,ghastBlast?6.0f:4.0f,0);
+      if(witherBlast)SurvivalSystem::applyEffect(survival,StatusEffectKind::Wither,8.0f,0);
+      else SurvivalSystem::applyEffect(survival,StatusEffectKind::Burning,ghastBlast?6.0f:4.0f,0);
       const float horizontal=std::sqrt(ex*ex+ez*ez);
       if(horizontal>0.001f){player.velocityX-=ex/horizontal*2.0f;player.velocityZ-=ez/horizontal*2.0f;}
      }
