@@ -75,6 +75,8 @@ EntityManager gEntities;
 ChunkStreamer gStreamer(2, std::filesystem::path("worlds") / "default" / "chunks");
 constexpr std::uint32_t kWorldSeed = 0xC0FFEEU;
 ChunkStreamUpdate gStreamStatus{};
+int gCaptureBiome=0;
+bool gWorldgenLogWritten=false;
 TextureAtlas gTextureAtlas;
 GLuint gAtlasTexture = 0;
 bool gPackTexturesLoaded = false;
@@ -631,6 +633,13 @@ void initializeWorld() {
     gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(8,8,kWorldSeed))+1.05f;
     std::string loadError;
     PlayerStore::load(gPlayerSavePath,gPlayer,gInventory,gSurvival,&loadError);
+    // Deterministic launch locations are used by the GUI playtest to capture
+    // separate real gameplay views; ordinary launches keep the saved position.
+    if(gCaptureBiome==1){gPlayer.x=64.5f;gPlayer.z=64.5f;}
+    else if(gCaptureBiome==2){gPlayer.x=-175.5f;gPlayer.z=0.5f;}
+    if(gCaptureBiome!=0)gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(
+        static_cast<std::int32_t>(std::floor(gPlayer.x)),
+        static_cast<std::int32_t>(std::floor(gPlayer.z)),kWorldSeed))+1.05f;
     gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1);
     rebuildDirtyMeshes();
     gEntities.update(gWorld,0.0f);
@@ -1140,7 +1149,9 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
     }
 }
 }
-int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
+int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR commandLine,int showCommand) {
+    if(commandLine&&std::strstr(commandLine,"--biome=desert"))gCaptureBiome=1;
+    else if(commandLine&&std::strstr(commandLine,"--biome=snowy"))gCaptureBiome=2;
     WNDCLASSA wc{};wc.style=CS_OWNDC;wc.lpfnWndProc=windowProc;wc.hInstance=instance;
     wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=kWindowClass;
     if(!RegisterClassA(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 1;
@@ -1180,6 +1191,42 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
 
         QueryPerformanceCounter(&stageStart);
         gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1,1);
+        if(!gWorldgenLogWritten&&gWorld.loadedChunkCount()>=9){
+            std::ofstream log("worldgen_runtime.txt",std::ios::out|std::ios::trunc);
+            if(log){
+                const auto name=[](Biome biome){
+                    switch(biome){case Biome::Plains:return "plains";case Biome::Forest:return "forest";
+                    case Biome::Desert:return "desert";case Biome::Snowy:return "snowy";}
+                    return "unknown";
+                };
+                log<<"seed="<<kWorldSeed<<"\nplayer_x="<<gPlayer.x<<" player_z="<<gPlayer.z<<"\n";
+                log<<"player_biome="<<name(TerrainGenerator::biomeAt(
+                    static_cast<std::int32_t>(std::floor(gPlayer.x)),
+                    static_cast<std::int32_t>(std::floor(gPlayer.z)),kWorldSeed))<<"\n";
+                log<<"loaded_chunks="<<gWorld.loadedChunkCount()<<"\n";
+                std::array<std::size_t,4> biomes{};std::array<std::size_t,6> surface{};
+                for(const auto& entry:gWorld.chunks()){
+                    const Chunk& chunk=entry.second;
+                    for(int z=0;z<16;++z)for(int x=0;x<16;++x){
+                        const int wx=entry.first.x*16+x,wz=entry.first.z*16+z;
+                        const auto b=static_cast<std::size_t>(TerrainGenerator::biomeAt(wx,wz,kWorldSeed));
+                        if(b<biomes.size())++biomes[b];
+                        for(int y=chunk.height()-1;y>=0;--y){
+                            const BlockId id=chunk.getLocal(x,y,z);if(id==kAir)continue;
+                            if(id==kGrass)++surface[0];else if(id==kSand)++surface[1];
+                            else if(id==kSnow)++surface[2];else if(id==kCactus)++surface[3];
+                            else if(id==kSpruceLog)++surface[4];else if(id==kOakLog)++surface[5];
+                            break;
+                        }
+                    }
+                }
+                log<<"biome_columns_plains="<<biomes[0]<<" forest="<<biomes[1]
+                   <<" desert="<<biomes[2]<<" snowy="<<biomes[3]<<"\n";
+                log<<"surface_grass="<<surface[0]<<" sand="<<surface[1]<<" snow="<<surface[2]
+                   <<" cactus="<<surface[3]<<" spruce_logs="<<surface[4]<<" oak_logs="<<surface[5]<<"\n";
+                gWorldgenLogWritten=true;
+            }
+        }
         QueryPerformanceCounter(&stageEnd);
         const double streamingSample=elapsedMilliseconds(stageStart,stageEnd,frequency);
         smoothTiming(gStreamingMs,streamingSample);
