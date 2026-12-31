@@ -625,6 +625,52 @@ void testWorldGenerationFeaturesAndDeterminism(){
  }
  CHECK(logs+spruceLogs>0);CHECK(snow>0);
  CHECK(coalOre>0);CHECK(ironOre>0);CHECK(copperOre>0);CHECK(caveAir>0);
+
+ // Find a real deterministic desert-well anchor and verify the generated
+ // basin, supports and roof in the chunk data (not just the biome metadata).
+ const auto floorDivTest=[](std::int64_t v,std::int64_t d){
+  const auto q=v/d;return q-((v%d)<0?1:0);
+ };
+ bool foundDesertWell=false;
+ for(std::int64_t gz=-8;gz<=8&&!foundDesertWell;++gz){
+  for(std::int64_t gx=-8;gx<=8&&!foundDesertWell;++gx){
+   std::uint32_t h=seed^0xD35E2711U;
+   h^=static_cast<std::uint32_t>(gx)*0x9E3779B9U;
+   h^=static_cast<std::uint32_t>(gz)*0x85EBCA6BU;
+   h^=h>>16U;h*=0x7FEB352DU;h^=h>>15U;h*=0x846CA68BU;h^=h>>16U;
+   const std::int64_t wx=gx*96+static_cast<int>((h>>8U)%96U);
+   const std::int64_t wz=gz*96+static_cast<int>((h>>16U)%96U);
+   if(TerrainGenerator::biomeAt(static_cast<std::int32_t>(wx),static_cast<std::int32_t>(wz),seed)!=BiomeKind::Desert)continue;
+   int low=64,high=0;bool desertFootprint=true;
+   for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx){
+    const auto sx=static_cast<std::int32_t>(wx+dx),sz=static_cast<std::int32_t>(wz+dz);
+    if(TerrainGenerator::biomeAt(sx,sz,seed)!=BiomeKind::Desert){desertFootprint=false;continue;}
+    const int ground=TerrainGenerator::surfaceHeight(sx,sz,seed);
+    low=std::min(low,ground);high=std::max(high,ground);
+   }
+   if(!desertFootprint||high-low>1||high+6>=64)continue;
+   const int baseY=high;
+   const auto chunkX=floorDivTest(wx,16),chunkZ=floorDivTest(wz,16);
+   Chunk wellChunk({static_cast<std::int32_t>(chunkX),static_cast<std::int32_t>(chunkZ)},4);
+   TerrainGenerator::populate(wellChunk,seed);
+   const int lx=static_cast<int>(wx-chunkX*16),lz=static_cast<int>(wz-chunkZ*16);
+   CHECK(wellChunk.getLocal(lx,baseY+1,lz)==kSand);
+   CHECK(wellChunk.getLocal(lx,baseY+2,lz)==kWater);
+   CHECK(wellChunk.getLocal(lx,baseY+5,lz)==kSand);
+   for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx){
+    const auto sx=wx+dx,sz=wz+dz;
+    const auto cx=floorDivTest(sx,16),cz=floorDivTest(sz,16);
+    Chunk part({static_cast<std::int32_t>(cx),static_cast<std::int32_t>(cz)},4);
+    TerrainGenerator::populate(part,seed);
+    const int px=static_cast<int>(sx-cx*16),pz=static_cast<int>(sz-cz*16);
+    CHECK(part.getLocal(px,baseY+5,pz)==kSand);
+    if(std::abs(dx)==2||std::abs(dz)==2)CHECK(part.getLocal(px,baseY+2,pz)==kSand);
+    else CHECK(part.getLocal(px,baseY+2,pz)==kWater);
+   }
+   foundDesertWell=true;
+  }
+ }
+ CHECK(foundDesertWell);
 }
 void testCraftingRecipes(){
  using namespace voxelcraft;
