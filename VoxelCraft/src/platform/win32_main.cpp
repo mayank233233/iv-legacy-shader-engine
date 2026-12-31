@@ -238,7 +238,7 @@ void initializeWorld() {
     gEntitySaveFailed=static_cast<bool>(entityPathError);
     if(hasEntitySave&&!entityPathError)
         gEntitySaveFailed=!EntityStore::load(gEntities,gEntitySavePath,&loadError);
-    gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1);
+    if(!gWorldMetadataFailed)gStreamer.update(gWorld,gPlayer.x,gPlayer.z,gWorldSeed,1);
     rebuildDirtyMeshes();
     gEntities.update(gWorld,0.0f);
     gPlayerSaveClock=0.0f;
@@ -846,7 +846,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         const bool measuredOpenGL14=gUseOpenGL14Batch;
         const float dt=static_cast<float>(static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart));
         last=now;updatePlayer(dt);
-        gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1,1);
+        gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,gWorldSeed,1,1);
         gLighting.step(gWorld,8192);
         if(gLighting.takeCompleted())gWorld.markAllDirty();
         rebuildDirtyMeshes();
