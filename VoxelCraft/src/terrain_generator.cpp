@@ -169,5 +169,49 @@ void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
    put(tx,crown+1,tz,kSpruceLeaves);
   }
  }
+ // Desert wells are anchored to a world-space 96-block grid. Every chunk
+ // considers neighbouring anchors, so a well crossing a chunk edge is
+ // generated identically regardless of chunk load order.
+ const auto minWellGX=floorDiv(ox-2,96),maxWellGX=floorDiv(ox+17,96);
+ const auto minWellGZ=floorDiv(oz-2,96),maxWellGZ=floorDiv(oz+17,96);
+ for(std::int64_t gz=minWellGZ;gz<=maxWellGZ;++gz){
+  for(std::int64_t gx=minWellGX;gx<=maxWellGX;++gx){
+   const std::uint32_t h=hash2(gx,gz,seed^0xD35E2711U);
+   const std::int64_t wx=gx*96+static_cast<int>((h>>8U)%96U);
+   const std::int64_t wz=gz*96+static_cast<int>((h>>16U)%96U);
+   if(wx<std::numeric_limits<std::int32_t>::min()||wx>std::numeric_limits<std::int32_t>::max()||
+      wz<std::numeric_limits<std::int32_t>::min()||wz>std::numeric_limits<std::int32_t>::max())continue;
+   const auto centerX=static_cast<std::int32_t>(wx),centerZ=static_cast<std::int32_t>(wz);
+   if(biomeAt(centerX,centerZ,seed)!=BiomeKind::Desert)continue;
+   int minGround=maxY,maxGround=0;
+   bool allDesert=true;
+   for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx){
+    const auto sx=static_cast<std::int32_t>(wx+dx),sz=static_cast<std::int32_t>(wz+dz);
+    if(biomeAt(sx,sz,seed)!=BiomeKind::Desert){allDesert=false;continue;}
+    const int ground=surfaceHeight(sx,sz,seed);
+    minGround=std::min(minGround,ground);maxGround=std::max(maxGround,ground);
+   }
+   if(!allDesert||maxGround-minGround>1||maxGround+6>maxY)continue;
+   const int baseY=maxGround;
+   // Fill small one-block terrain steps under the foundation. The complete
+   // 5x5 footprint is therefore solid and level without changing the terrain
+   // outside the structure.
+   for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx){
+    const int ground=surfaceHeight(static_cast<std::int32_t>(wx+dx),static_cast<std::int32_t>(wz+dz),seed);
+    for(int y=ground+1;y<=baseY+1;++y)put(wx+dx,y,wz+dz,kSand);
+   }
+   // A shallow 3x3 water basin, sandstone-coloured perimeter and four
+   // supports make the generated desert well recognizable from a distance.
+   for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx){
+    if(std::abs(dx)==2||std::abs(dz)==2)put(wx+dx,baseY+2,wz+dz,kSand);
+    else put(wx+dx,baseY+2,wz+dz,kWater);
+   }
+   for(int dz:{-2,2})for(int dx:{-2,2})
+    for(int y=baseY+2;y<=baseY+4;++y)put(wx+dx,y,wz+dz,kSand);
+   for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx)
+    put(wx+dx,baseY+5,wz+dz,kSand);
+  }
+ }
+
 }
 } // namespace voxelcraft
