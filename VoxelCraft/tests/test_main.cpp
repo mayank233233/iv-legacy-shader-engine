@@ -542,6 +542,14 @@ void testInventoryCursorInteractions(){
  InventoryCursor blocked;CHECK(blocked.leftClick(full,0));
  CHECK(!blocked.returnToInventory(full));CHECK(blocked.held().count==64);
  CHECK(!blocked.leftClick(full,kInventorySlots));
+ const ItemId helmet=itemId("minecraft:iron_helmet");
+ Inventory armor;InventoryCursor armorCursor;
+ CHECK(armor.restoreSlot(0,helmet,1,17));CHECK(armorCursor.leftClick(armor,0));
+ CHECK(armorCursor.clickEquipment(armor,EquipmentSlot::Head));
+ CHECK(armorCursor.empty()&&armor.equipment(EquipmentSlot::Head).item==helmet);
+ CHECK(armorCursor.clickEquipment(armor,EquipmentSlot::Head));
+ CHECK(armorCursor.held().item==helmet&&armor.equipment(EquipmentSlot::Head).empty());
+ CHECK(armorCursor.returnToInventory(armor)&&armor.countOf(helmet)==1);
 }
 void testEquipmentSlotsAndArmor(){
  using namespace voxelcraft;
