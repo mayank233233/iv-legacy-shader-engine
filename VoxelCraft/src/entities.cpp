@@ -467,12 +467,23 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   const bool hoglin=mob.kind==HostileKind::Hoglin||mob.kind==HostileKind::Zoglin;
   const bool smallBug=mob.kind==HostileKind::Silverfish||mob.kind==HostileKind::Endermite;
   if(ravager&&distance>2.2f&&distance<10.0f&&mob.attackCooldown<=0.0f)mob.primed=true;
-  const float range=ravager?2.2f:(hoglin?2.0f:(guardian?1.6f:(mob.kind==HostileKind::Enderman?2.0f:
-      (mob.kind==HostileKind::Slime?0.8f+0.2f*static_cast<float>(mob.size):
-      (vindicator||spiderMob||piglinBrute||piglin?1.5f:(smallBug?0.8f:1.25f)))));
+  float range=1.25f;
+  if(ravager)range=2.2f;
+  else if(hoglin)range=2.0f;
+  else if(guardian)range=1.6f;
+  else if(mob.kind==HostileKind::Enderman)range=2.0f;
+  else if(mob.kind==HostileKind::Slime||mob.kind==HostileKind::MagmaCube)range=0.8f+0.2f*static_cast<float>(mob.size);
+  else if(vindicator||spiderMob||piglinBrute||piglin)range=1.5f;
+  else if(smallBug)range=0.8f;
   if(distance<=range){
    if(mob.attackCooldown<=0.0f){
-    const int damage=ravager?8:(hoglin?6:(piglinBrute?7:(elderGuardian?8:(guardian?4:(vindicator?7:(mob.kind==HostileKind::Enderman?4:((mob.kind==HostileKind::Slime||mob.kind==HostileKind::MagmaCube)?static_cast<int>(mob.size):(smallBug?2:(spiderMob?2:3)))))))));
+    int damage=3;
+    if(ravager||elderGuardian)damage=8;
+    else if(hoglin)damage=6;
+    else if(piglinBrute||vindicator)damage=7;
+    else if(guardian||mob.kind==HostileKind::Enderman)damage=4;
+    else if(mob.kind==HostileKind::Slime||mob.kind==HostileKind::MagmaCube)damage=static_cast<int>(mob.size);
+    else if(smallBug||spiderMob)damage=2;
     SurvivalSystem::damage(survival,damage,&inventory,false,true);
     if(mob.kind==HostileKind::CaveSpider)SurvivalSystem::applyEffect(survival,StatusEffectKind::Poison,5.0f,0);
     if(mob.kind==HostileKind::WitherSkeleton)SurvivalSystem::applyEffect(survival,StatusEffectKind::Wither,8.0f,0);
