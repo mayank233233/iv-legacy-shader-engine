@@ -247,8 +247,10 @@ void EntityManager::spawnHostilesNear(const ChunkManager& world,float px,float p
   if(dx*dx+dz*dz<64.0f)continue;
   const std::uint32_t rare=(r>>20U)&0xffU;
   const HostileKind kind=underwater?(rare<16U?HostileKind::ElderGuardian:(rare<96U?HostileKind::Guardian:HostileKind::Drowned)):
-                         rare<3U?HostileKind::Phantom:
-                         rare<7U?HostileKind::Enderman:
+                         rare<2U?HostileKind::ZombieVillager:
+                         rare<4U?HostileKind::Bogged:
+                         rare<7U?HostileKind::Phantom:
+                         rare<11U?HostileKind::Enderman:
                          rare<15U?HostileKind::Slime:
                          rare==15U?HostileKind::Witch:
                          rare<27U?HostileKind::Stray:
