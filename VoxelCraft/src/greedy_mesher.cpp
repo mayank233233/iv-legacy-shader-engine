@@ -26,7 +26,11 @@ void GreedyMesher::append(Mesh& mesh,const BlockSampler& sample,const BlockRegis
     std::fill(mask.begin(),mask.end(),FaceKey{});
     for(int j=0;j<16;++j)for(int i=0;i<16;++i){
      std::array<int,3> own{{0,0,0}};own[axis]=direction>0?plane-1:plane;own[u]=i;own[v]=j;
-     auto other=own;other[axis]+=direction;const BlockId id=sample(own[0],own[1],own[2]),neighbor=sample(other[0],other[1],other[2]);
+     auto other=own;other[axis]+=direction;const BlockId id=sample(own[0],own[1],own[2]);
+     // Air owns no renderable face. Avoid sampling its neighbour (and the
+     // registry lookup) across the large empty regions typical of terrain.
+     if(id==kAir)continue;
+     const BlockId neighbor=sample(other[0],other[1],other[2]);
      if(registry.shouldRenderFace(id,neighbor)){
       const auto fi=static_cast<std::size_t>(faceIndex(axis,direction));
       mask[static_cast<std::size_t>(j*16+i)]={id,registry.get(id).faceTextures[fi],light?light(other[0],other[1],other[2]):static_cast<std::uint8_t>(15),true};
