@@ -503,6 +503,10 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   if(distance>0.001f){
    float speed=2.2f;
    if(mob.kind==HostileKind::Ravager)speed=mob.primed?6.0f:2.6f;
+   else if(smallBug)speed=3.1f;
+   else if(piglin)speed=2.5f;
+   else if(piglinBrute)speed=2.4f;
+   else if(hoglin)speed=2.6f;
    else if(mob.kind==HostileKind::Vindicator)speed=2.9f;
    else if(pillager||mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Stray)speed=1.8f;
    else if(evoker||witch)speed=1.6f;
