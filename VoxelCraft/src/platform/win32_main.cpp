@@ -13,6 +13,7 @@
 #include "voxelcraft/player.hpp"
 #include "voxelcraft/mining.hpp"
 #include "voxelcraft/world.hpp"
+#include "voxelcraft/world_store.hpp"
 #include "voxelcraft/lighting.hpp"
 #include "voxelcraft/inventory.hpp"
 #include "voxelcraft/crafting.hpp"
@@ -74,7 +75,11 @@ float gPlayerSaveClock=0.0f;
 bool gPlayerSaveFailed=false,gEntitySaveFailed=false;
 EntityManager gEntities;
 ChunkStreamer gStreamer(2, std::filesystem::path("worlds") / "default" / "chunks");
-constexpr std::uint32_t kWorldSeed = 0xC0FFEEU;
+constexpr std::uint32_t kDefaultWorldSeed = 0x00C0FFEEU;
+constexpr std::uint32_t kWorldGeneratorVersion = 1;
+std::uint32_t gWorldSeed = kDefaultWorldSeed;
+const std::filesystem::path gWorldMetadataPath=std::filesystem::path("worlds")/"default"/"world.vxmeta";
+bool gWorldMetadataFailed=false;
 ChunkStreamUpdate gStreamStatus{};
 TextureAtlas gTextureAtlas;
 GLuint gAtlasTexture = 0;
@@ -199,10 +204,32 @@ void savePlayerState() {
     gEntitySaveFailed=!EntityStore::save(gEntities,gEntitySavePath,&error);
 }
 void initializeWorld() {
+    gWorldMetadataFailed=false;
+    gWorldSeed=kDefaultWorldSeed;
+    std::error_code metadataPathError;
+    const bool hasMetadata=std::filesystem::exists(gWorldMetadataPath,metadataPathError);
+    if(metadataPathError){
+        gWorldMetadataFailed=true;
+    }else if(hasMetadata){
+        WorldMetadata metadata;
+        std::string metadataError;
+        if(!WorldStore::loadMetadata(metadata,gWorldMetadataPath,&metadataError)||
+           metadata.generatorVersion!=kWorldGeneratorVersion){
+            gWorldMetadataFailed=true;
+        }else{
+            gWorldSeed=metadata.seed;
+        }
+    }else{
+        WorldMetadata metadata;
+        metadata.seed=kDefaultWorldSeed;
+        metadata.generatorVersion=kWorldGeneratorVersion;
+        std::string metadataError;
+        gWorldMetadataFailed=!WorldStore::saveMetadata(metadata,gWorldMetadataPath,&metadataError);
+    }
     gInventory.seedSandboxKit();
     gPlayer.x=8.5f;
     gPlayer.z=8.5f;
-    gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(8,8,kWorldSeed))+1.05f;
+    gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(8,8,gWorldSeed))+1.05f;
     std::string loadError;
     PlayerStore::load(gPlayerSavePath,gPlayer,gInventory,gSurvival,&loadError);
     gEntities.clear();
