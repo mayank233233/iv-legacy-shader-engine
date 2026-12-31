@@ -3,8 +3,7 @@ name: VoxelCraft Win32 x86
 on:
   push:
     branches:
-      - voxelcraft/legacy-gl-fallback
-      - voxelcraft/legacy-renderer-optimization
+      - 'voxelcraft/**'
     paths:
       - "VoxelCraft/**"
       - "tools/analyze_renderer_benchmark.py"
