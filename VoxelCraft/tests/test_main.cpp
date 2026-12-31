@@ -2025,6 +2025,27 @@ void testEntityStoreLegacyVersionCompatibility(){
 }
 void testTextureAtlasPackingAndUvMapping(){
     using namespace voxelcraft;
+    std::map<std::uint16_t,RgbaImage> builtInTiles;
+    for(std::uint16_t id=7;id<=21;++id){
+        const RgbaImage tile=makeBuiltinBlockTexture(id);
+        const RgbaImage repeated=makeBuiltinBlockTexture(id);
+        CHECK(tile.valid()&&tile.width==16&&tile.height==16);
+        CHECK(tile.pixels==repeated.pixels);
+        bool varied=false;
+        for(std::size_t i=4;i<tile.pixels.size();i+=4)
+            if(tile.pixels[i]!=tile.pixels[0]||tile.pixels[i+1]!=tile.pixels[1]||tile.pixels[i+2]!=tile.pixels[2]){varied=true;break;}
+        CHECK(varied);
+        builtInTiles.emplace(id,tile);
+    }
+    TextureAtlas materialAtlas;
+    std::string materialError;
+    CHECK(materialAtlas.build(builtInTiles,2048,1,&materialError));
+    CHECK(materialError.empty()&&materialAtlas.valid());
+    CHECK(materialAtlas.width()==2048);
+    for(std::uint16_t id=7;id<=21;++id){
+        const TextureUv uv=materialAtlas.uvRect(id);
+        CHECK(uv.u0<uv.u1&&uv.v0<uv.v1);
+    }
     RgbaImage red;red.width=red.height=16;red.pixels.resize(16U*16U*4U);
     RgbaImage blue=red;
     for(std::size_t i=0;i<red.pixels.size();i+=4){
