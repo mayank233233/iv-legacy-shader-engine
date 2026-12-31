@@ -174,7 +174,7 @@ void loadTextureAtlas() {
             images.emplace(entry.first, makeWhiteFallbackTile());
         }
     }
-    for(std::uint16_t id=7;id<=13;++id)images.emplace(id,makeWhiteFallbackTile());
+    for(std::uint16_t id=7;id<=21;++id)images.emplace(id,makeBuiltinBlockTexture(id));
     gPackTexturesLoaded = loadedCount > 0;
     std::string error;
     if (!gTextureAtlas.build(images, 1024, 1, &error)) return;
