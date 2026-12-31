@@ -107,14 +107,16 @@ void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
   const bool spruce=treeBiome==Biome::Snowy;
   if(treeBiome==Biome::Plains&&(h&7U)!=0U)continue;
   if(treeBiome==Biome::Forest&&(h&3U)!=0U)continue;
-  if(spruce&&(h&1U)!=0U)continue;
-  const int trunk=spruce?5+static_cast<int>((h>>24U)%3U):4+static_cast<int>((h>>24U)%2U);
+  if(spruce&&(h%3U)!=0U)continue;
+  const int trunk=spruce?5+static_cast<int>((h>>24U)%2U):4+static_cast<int>((h>>24U)%2U);
   const BlockId log=spruce?kSpruceLog:kOakLog;
   const BlockId leaves=spruce?kSpruceLeaves:kOakLeaves;
   for(int y=1;y<=trunk;++y)put(tx,ground+y,tz,log);
   if(spruce){
-   for(int dy=2;dy<=trunk+2;++dy){
-    const int radius=std::max(0,(trunk+2-dy+1)/2);
+   // Four compact conifer tiers keep the silhouette while limiting cutout faces.
+   for(int layer=0;layer<4;++layer){
+    const int dy=trunk-2+layer;
+    const int radius=2-layer/2;
     for(int dz=-radius;dz<=radius;++dz)for(int dx=-radius;dx<=radius;++dx){
      if(std::abs(dx)+std::abs(dz)>radius*2)continue;
      if(dx==0&&dz==0)continue;
