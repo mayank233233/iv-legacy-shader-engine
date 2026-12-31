@@ -21,7 +21,7 @@ constexpr std::array<std::uint8_t,8> kMagic{{'V','X','E','N','T','I','T','Y'}};
 constexpr std::uint32_t kVersion=6;
 constexpr std::uint32_t kMaxDrops=4096;
 constexpr std::uint32_t kMaxAnimals=24;
-constexpr std::uint32_t kMaxHostiles=32;
+constexpr std::uint32_t kMaxHostiles=64;
 constexpr std::uint32_t kMaxProjectiles=128;
 constexpr std::uint64_t kMaxBytes=1024ULL*1024ULL;
 
@@ -103,7 +103,7 @@ bool validHostile(const HostileMob& mob) noexcept {
         std::isfinite(mob.knockbackX)&&std::isfinite(mob.knockbackZ)&&
         std::fabs(mob.x)<=10000000.0f&&std::fabs(mob.y)<=10000000.0f&&std::fabs(mob.z)<=10000000.0f&&
         mob.yaw>=0.0f&&mob.yaw<360.0f&&mob.health>=1&&mob.health<=maxHostileHealth(mob.kind,mob.size)&&
-        mob.attackCooldown>=0.0f&&mob.attackCooldown<=30.0f&&mob.fuseTimer>=0.0f&&((mob.kind==HostileKind::Phantom||mob.kind==HostileKind::Vex||mob.kind==HostileKind::Blaze||mob.kind==HostileKind::Ghast)?mob.fuseTimer<=6.2833f:mob.fuseTimer<=2.0f)&&mob.burningTimer>=0.0f&&mob.burningTimer<1.0f&&
+        mob.attackCooldown>=0.0f&&mob.attackCooldown<=30.0f&&mob.fuseTimer>=0.0f&&((mob.kind==HostileKind::Phantom||mob.kind==HostileKind::Vex||mob.kind==HostileKind::Blaze||mob.kind==HostileKind::Ghast||mob.kind==HostileKind::Wither)?mob.fuseTimer<=6.2833f:mob.fuseTimer<=2.0f)&&mob.burningTimer>=0.0f&&mob.burningTimer<1.0f&&
         std::fabs(mob.knockbackX)<=8.0f&&std::fabs(mob.knockbackZ)<=8.0f&&mob.randomState!=0U&&
         static_cast<std::uint8_t>(mob.kind)<=static_cast<std::uint8_t>(HostileKind::Wither)&&
         (mob.size==1U||mob.size==2U||mob.size==4U)&&
