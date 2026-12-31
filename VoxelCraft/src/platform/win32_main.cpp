@@ -205,6 +205,24 @@ void initializeWorld() {
     gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(8,8,kWorldSeed))+1.05f;
     std::string loadError;
     PlayerStore::load(gPlayerSavePath,gPlayer,gInventory,gSurvival,&loadError);
+    // CI can request a deterministic inspection location without changing
+    // normal spawn behaviour or persisted player positions.
+    char playtestX[32]{},playtestZ[32]{};
+    const DWORD playtestXLength=GetEnvironmentVariableA("VOXELCRAFT_PLAYTEST_X",playtestX,static_cast<DWORD>(sizeof(playtestX)));
+    const DWORD playtestZLength=GetEnvironmentVariableA("VOXELCRAFT_PLAYTEST_Z",playtestZ,static_cast<DWORD>(sizeof(playtestZ)));
+    if(playtestXLength>0&&playtestXLength<sizeof(playtestX)&&
+       playtestZLength>0&&playtestZLength<sizeof(playtestZ)){
+        char* endX=nullptr;char* endZ=nullptr;
+        const long x=std::strtol(playtestX,&endX,10),z=std::strtol(playtestZ,&endZ,10);
+        if(endX&&*endX=='\\0'&&endZ&&*endZ=='\\0'&&
+           x>=std::numeric_limits<std::int32_t>::min()+16L&&x<=std::numeric_limits<std::int32_t>::max()-16L&&
+           z>=std::numeric_limits<std::int32_t>::min()+16L&&z<=std::numeric_limits<std::int32_t>::max()-16L){
+            gPlayer.x=static_cast<float>(x)+0.5f;
+            gPlayer.z=static_cast<float>(z)+0.5f;
+            gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(static_cast<std::int32_t>(x),static_cast<std::int32_t>(z),kWorldSeed))+1.05f;
+            gYaw=0.0f;gPitch=0.0f;
+        }
+    }
     gEntities.clear();
     std::error_code entityPathError;
     const bool hasEntitySave=std::filesystem::exists(gEntitySavePath,entityPathError);
