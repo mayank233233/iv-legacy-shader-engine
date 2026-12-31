@@ -100,6 +100,13 @@ BlockId blockForItem(ItemId id) noexcept {
     if(id==items.find("minecraft:oak_planks"))return kOakPlanks;
     if(id==items.find("minecraft:sand"))return kSand;
     if(id==items.find("minecraft:coal_ore"))return kCoalOre;
+    if(id==items.find("minecraft:gravel"))return kGravel;
+    if(id==items.find("minecraft:snow_block"))return kSnowBlock;
+    if(id==items.find("minecraft:ice"))return kIce;
+    if(id==items.find("minecraft:spruce_log"))return kSpruceLog;
+    if(id==items.find("minecraft:spruce_leaves"))return kSpruceLeaves;
+    if(id==items.find("minecraft:iron_ore"))return kIronOre;
+    if(id==items.find("minecraft:copper_ore"))return kCopperOre;
     return kAir;
 }
 ItemId itemForBlock(BlockId id) noexcept {
@@ -115,6 +122,13 @@ ItemId itemForBlock(BlockId id) noexcept {
     case kOakPlanks:return items.find("minecraft:oak_planks");
     case kSand:return items.find("minecraft:sand");
     case kCoalOre:return items.find("minecraft:coal_ore");
+    case kGravel:return items.find("minecraft:gravel");
+    case kSnowBlock:return items.find("minecraft:snow_block");
+    case kIce:return items.find("minecraft:ice");
+    case kSpruceLog:return items.find("minecraft:spruce_log");
+    case kSpruceLeaves:return items.find("minecraft:spruce_leaves");
+    case kIronOre:return items.find("minecraft:iron_ore");
+    case kCopperOre:return items.find("minecraft:copper_ore");
     default:return kInvalidItem;
     }
 }
@@ -129,7 +143,12 @@ ItemId dropForBlock(BlockId id) noexcept {
     case kOakPlanks:return items.find("minecraft:oak_planks");
     case kSand:return items.find("minecraft:sand");
     case kCoalOre:return items.find("minecraft:coal");
-    case kGlass:case kOakLeaves:case kWater:case kAir:default:return kInvalidItem;
+    case kGravel:return items.find("minecraft:gravel");
+    case kSnowBlock:return items.find("minecraft:snow_block");
+    case kSpruceLog:return items.find("minecraft:spruce_log");
+    case kIronOre:return items.find("minecraft:raw_iron");
+    case kCopperOre:return items.find("minecraft:raw_copper");
+    case kGlass:case kOakLeaves:case kSpruceLeaves:case kIce:case kWater:case kAir:default:return kInvalidItem;
     }
 }
 } // namespace voxelcraft
