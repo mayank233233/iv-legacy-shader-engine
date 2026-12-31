@@ -420,6 +420,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | TX "<<(gPackTexturesLoaded?"PACK":"FALLBACK")
      <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
      <<" | Mobs "<<gEntities.size()<<" | Pending "<<gStreamStatus.pending
+     <<" | World "<<(gWorldMetadataFailed?"META ERROR":"seed "+std::to_string(gWorldSeed))
      <<" | Save "<<(gPlayerSaveFailed||gEntitySaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
      <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
