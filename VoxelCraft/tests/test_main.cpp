@@ -358,10 +358,16 @@ void testTerrainGenerationAndStreaming(){
     CHECK(update.pending==0);
     CHECK(!update.capacityBlocked);
     const int height=TerrainGenerator::surfaceHeight(0,0,seed);
-    CHECK(height>=4&&height<=40);
+    CHECK(height>=5&&height<=56);
     CHECK(TerrainGenerator::surfaceHeight(0,0,seed)==height);
-    CHECK(world.getBlock(0,height,0)==kGrass);
-    CHECK(world.getBlock(0,height-1,0)==kDirt);
+    const BiomeKind biome=TerrainGenerator::biomeAt(0,0,seed);
+    const BlockId expectedSurface=biome==BiomeKind::Desert?kSand:
+        (biome==BiomeKind::Snowy?kSnowBlock:
+        (biome==BiomeKind::Mountains&&height>34?kStone:kGrass));
+    const BlockId expectedSubsurface=(biome==BiomeKind::Desert)?kSand:
+        ((biome==BiomeKind::Mountains&&height>34)?kStone:kDirt);
+    CHECK(world.getBlock(0,height,0)==expectedSurface);
+    CHECK(world.getBlock(0,height-1,0)==expectedSubsurface);
     CHECK(!world.findChunk({0,0})->hasPlayerEdits());
 
     ChunkManager repeatA(2,4),repeatB(2,4);
