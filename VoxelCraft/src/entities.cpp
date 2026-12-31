@@ -164,7 +164,7 @@ bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,fl
  return true;
 }
 bool EntityManager::spawnHostile(HostileKind kind,float x,float y,float z,std::uint32_t seed)noexcept{
- if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(HostileKind::Ghast)||
+ if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(HostileKind::Wither)||
     !std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||
     std::fabs(x)>10000000.0f||std::fabs(y)>10000000.0f||std::fabs(z)>10000000.0f||
     hostiles_.size()>=kMaxHostiles)return false;
@@ -186,7 +186,7 @@ bool EntityManager::restoreHostiles(const std::vector<HostileMob>& hostiles)noex
      mob.yaw<0.0f||mob.yaw>=360.0f||mob.health<1||mob.health>maxHostileHealth(mob.kind,mob.size)||
      mob.attackCooldown<0.0f||mob.attackCooldown>30.0f||mob.fuseTimer<0.0f||((mob.kind==HostileKind::Phantom||mob.kind==HostileKind::Vex)?mob.fuseTimer>6.2833f:mob.fuseTimer>2.0f)||mob.burningTimer<0.0f||mob.burningTimer>=1.0f||
      std::fabs(mob.knockbackX)>8.0f||std::fabs(mob.knockbackZ)>8.0f||mob.randomState==0U||
-     static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Vex)||
+     static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Wither)||
      (mob.size!=1U&&mob.size!=2U&&mob.size!=4U)||
      (mob.kind!=HostileKind::Slime&&mob.size!=1U)||
      (mob.kind==HostileKind::Slime&&mob.health>static_cast<int>(mob.size*mob.size)))return false;
