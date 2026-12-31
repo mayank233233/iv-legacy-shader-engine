@@ -1,5 +1,6 @@
 #include "voxelcraft/texture_atlas.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
