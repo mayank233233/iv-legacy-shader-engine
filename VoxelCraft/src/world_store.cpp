@@ -17,6 +17,8 @@
 namespace voxelcraft {
 namespace {
 constexpr std::array<std::uint8_t,8> kMagic{{'V','X','C','R','A','F','T',0}};
+constexpr std::array<std::uint8_t,8> kMetadataMagic{{'V','X','W','M','E','T','A',0}};
+constexpr std::uint32_t kMetadataFormatVersion=1;
 constexpr std::uint32_t kFormatVersion=1;
 constexpr std::uint64_t kMaxSaveBytes=64ULL*1024ULL*1024ULL;
 constexpr std::size_t kSectionBytes=8192U+2048U+2048U;
@@ -157,6 +159,79 @@ bool WorldStore::load(ChunkManager& world,const std::filesystem::path& path,std:
         return true;
     }catch(const std::exception&){
         fail(error,"Unexpected error while loading world.");return false;
+    }
+}
+
+bool WorldStore::saveMetadata(const WorldMetadata& metadata,const std::filesystem::path& path,std::string* error){
+    try{
+        if(path.empty()||metadata.generatorVersion==0){fail(error,"World metadata path or generator version is invalid.");return false;}
+        std::vector<std::uint8_t> bytes;
+        bytes.reserve(24);
+        bytes.insert(bytes.end(),kMetadataMagic.begin(),kMetadataMagic.end());
+        appendU32(bytes,kMetadataFormatVersion);
+        appendU32(bytes,metadata.seed);
+        appendU32(bytes,metadata.generatorVersion);
+        appendU32(bytes,crc32(bytes.data(),bytes.size()));
+        const auto parent=path.parent_path();
+        if(!parent.empty()){
+            std::error_code dirError;
+            std::filesystem::create_directories(parent,dirError);
+            if(dirError){fail(error,"Could not create world metadata directory.");return false;}
+        }
+        std::filesystem::path temp=path;temp+=std::filesystem::path(".tmp");
+        {
+            std::ofstream output(temp,std::ios::binary|std::ios::trunc);
+            if(!output){fail(error,"Could not open temporary world metadata file.");return false;}
+            output.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
+            output.flush();
+            if(!output){output.close();std::error_code ignored;std::filesystem::remove(temp,ignored);fail(error,"Writing world metadata failed.");return false;}
+        }
+#ifdef _WIN32
+        if(!MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
+            std::error_code ignored;std::filesystem::remove(temp,ignored);fail(error,"Atomic world metadata replacement failed.");return false;
+        }
+#else
+        std::error_code renameError;
+        std::filesystem::rename(temp,path,renameError);
+        if(renameError){std::error_code ignored;std::filesystem::remove(temp,ignored);fail(error,"Atomic world metadata replacement failed.");return false;}
+#endif
+        if(error)error->clear();
+        return true;
+    }catch(const std::exception&){
+        fail(error,"Unexpected error while saving world metadata.");return false;
+    }
+}
+
+bool WorldStore::loadMetadata(WorldMetadata& metadata,const std::filesystem::path& path,std::string* error){
+    try{
+        if(path.empty()){fail(error,"World metadata path is empty.");return false;}
+        std::error_code sizeError;
+        const std::uint64_t size=std::filesystem::file_size(path,sizeError);
+        if(sizeError||size!=24){fail(error,"World metadata is missing or has an invalid length.");return false;}
+        std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+        std::ifstream input(path,std::ios::binary);
+        if(!input){fail(error,"Could not open world metadata.");return false;}
+        input.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
+        if(!input||static_cast<std::size_t>(input.gcount())!=bytes.size()){
+            fail(error,"Could not read complete world metadata.");return false;
+        }
+        if(!std::equal(kMetadataMagic.begin(),kMetadataMagic.end(),bytes.begin())){
+            fail(error,"World metadata magic does not match.");return false;
+        }
+        if(readU32(bytes,8)!=kMetadataFormatVersion||readU32(bytes,16)==0){
+            fail(error,"Unsupported world metadata or generator version.");return false;
+        }
+        if(readU32(bytes,20)!=crc32(bytes.data(),20)){
+            fail(error,"World metadata checksum failed.");return false;
+        }
+        WorldMetadata candidate;
+        candidate.seed=readU32(bytes,12);
+        candidate.generatorVersion=readU32(bytes,16);
+        metadata=candidate;
+        if(error)error->clear();
+        return true;
+    }catch(const std::exception&){
+        fail(error,"Unexpected error while loading world metadata.");return false;
     }
 }
 } // namespace voxelcraft
