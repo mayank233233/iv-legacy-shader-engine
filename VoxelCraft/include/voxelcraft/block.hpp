@@ -4,7 +4,7 @@
 namespace voxelcraft {
 using BlockId=std::uint16_t;
 constexpr BlockId kAir=0,kStone=1,kDirt=2,kGrass=3,kGlass=4,kGlowstone=5;
-constexpr BlockId kOakLog=6,kOakLeaves=7,kOakPlanks=8,kSand=9,kWater=10,kCoalOre=11,kSnow=12;
+constexpr BlockId kOakLog=6,kOakLeaves=7,kOakPlanks=8,kSand=9,kWater=10,kCoalOre=11,kSnow=12,kCactus=13,kSpruceLog=14,kSpruceLeaves=15;
 enum class RenderLayer:std::uint8_t{Opaque,Cutout,Translucent};
 enum class ToolType:std::uint8_t{None,Pickaxe,Axe,Shovel,Hoe,Shears};
 struct BlockShape {
