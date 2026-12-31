@@ -149,8 +149,7 @@ bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,fl
    target->knockbackZ=std::max(-5.0f,std::min(5.0f,target->knockbackZ+dz/fallbackLength*impulse));
   }
  }
- if(target->kind==HostileKind::Piglin)target->primed=true;
- target->health=std::max(0,target->health-damage);
+  target->health=std::max(0,target->health-damage);
  if(target->health==0){
   const auto& registry=ItemRegistry::defaults();
   const char* meat=target->kind==AnimalKind::Sheep?"minecraft:mutton":
