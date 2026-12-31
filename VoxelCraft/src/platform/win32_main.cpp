@@ -46,6 +46,7 @@ bool gJumpPending=false,gMouseKnown=false,gInventoryOpen=false,gCraftingOpen=fal
 std::size_t gCraftingSelection=0;
 float gAttackCooldown=0.0f;
 int gInventorySwapSource=-1;
+InventoryCursor gInventoryCursor;
 int gMouseX=0,gMouseY=0;
 PlayerState gPlayer;
 struct MeshRange { GLint first=0; GLsizei count=0; std::size_t quadCount=0; };
@@ -459,6 +460,15 @@ void renderInventory(int width,int height) {
             glVertex2f(x+cell-8,equipmentY+cell-8);glVertex2f(x+8,equipmentY+cell-8);glEnd();
         }
     }
+    if(!gInventoryCursor.empty()){
+        const float x=static_cast<float>(gMouseX)-13.0f,y=static_cast<float>(gMouseY)-13.0f;
+        const BlockId heldBlock=blockForItem(gInventoryCursor.held().item);
+        if(heldBlock!=kAir){const auto& c=BlockRegistry::defaults().get(heldBlock).color;glColor4ub(c[0],c[1],c[2],255);}
+        else glColor4ub(190,200,215,255);
+        glBegin(GL_QUADS);glVertex2f(x,y);glVertex2f(x+26,y);glVertex2f(x+26,y+26);glVertex2f(x,y+26);glEnd();
+        glColor4ub(255,235,140,255);glBegin(GL_LINE_LOOP);
+        glVertex2f(x,y);glVertex2f(x+26,y);glVertex2f(x+26,y+26);glVertex2f(x,y+26);glEnd();
+    }
     glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
@@ -485,8 +495,10 @@ void clickInventory(int x,int y,int width,int height){
     const float inCellY=ry-static_cast<float>(row)*(cell+gap);
     if(inCellX>cell||inCellY>cell)return;
     const int slot=row*9+column;
-    if(gInventorySwapSource<0)gInventorySwapSource=slot;
-    else{gInventory.moveOrMergeSlots(static_cast<std::size_t>(gInventorySwapSource),static_cast<std::size_t>(slot));gInventorySwapSource=-1;}
+    if(gInventorySwapSource>=0){
+        gInventory.moveOrMergeSlots(static_cast<std::size_t>(gInventorySwapSource),static_cast<std::size_t>(slot));
+        gInventorySwapSource=-1;
+    }else gInventoryCursor.leftClick(gInventory,static_cast<std::size_t>(slot));
 }
 void splitInventoryAt(int x,int y,int width,int height){
     constexpr float cell=38.0f,gap=5.0f;
@@ -498,9 +510,7 @@ void splitInventoryAt(int x,int y,int width,int height){
     if(column<0||column>=9||row<0||row>=4)return;
     if(rx-static_cast<float>(column)*(cell+gap)>cell||ry-static_cast<float>(row)*(cell+gap)>cell)return;
     const std::size_t source=static_cast<std::size_t>(row*9+column);
-    for(std::size_t destination=0;destination<kInventorySlots;++destination){
-        if(gInventory.slot(destination).empty()&&gInventory.splitStack(source,destination))return;
-    }
+    gInventoryCursor.rightClick(gInventory,source);
 }
 void drawItemSwatch(ItemId item,float x,float y,float size,bool available){
     const BlockId block=blockForItem(item);
@@ -732,8 +742,8 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
         if(wParam<256)gKeys[wParam]=true;
         if(wParam==VK_SPACE&&!gInventoryOpen)gJumpPending=true;
         if(!(lParam&(1L<<30))) {
-            if(wParam=='E'&&!gCraftingOpen){gInventoryOpen=!gInventoryOpen;gInventorySwapSource=-1;gMouseKnown=false;}
-            if(wParam=='C'){gCraftingOpen=!gCraftingOpen;gInventoryOpen=false;gMiningHeld=false;gMouseKnown=false;}
+            if(wParam=='E'&&!gCraftingOpen){if(!gInventoryOpen||gInventoryCursor.returnToInventory(gInventory)){gInventoryOpen=!gInventoryOpen;gInventorySwapSource=-1;gMouseKnown=false;}}
+            if(wParam=='C'&&gInventoryCursor.returnToInventory(gInventory)){gCraftingOpen=!gCraftingOpen;gInventoryOpen=false;gInventorySwapSource=-1;gMiningHeld=false;gMouseKnown=false;}
             if(gCraftingOpen&&wParam==VK_UP)gCraftingSelection=(gCraftingSelection+CraftingSystem::recipeCount()-1)%CraftingSystem::recipeCount();
             if(gCraftingOpen&&wParam==VK_DOWN)gCraftingSelection=(gCraftingSelection+1)%CraftingSystem::recipeCount();
             if(gCraftingOpen&&wParam==VK_RETURN&&gCraftingSelection<CraftingSystem::recipeCount())CraftingSystem::craft(gInventory,CraftingSystem::recipeAt(gCraftingSelection).id);
@@ -749,7 +759,7 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
         if(!gInventoryOpen&&wParam>='1'&&wParam<='9')gInventory.selectHotbar(static_cast<std::size_t>(wParam-'1'));
         if(wParam==VK_OEM_4)gStreamer.setRenderDistance(gStreamer.renderDistance()-1); // [
         if(wParam==VK_OEM_6)gStreamer.setRenderDistance(gStreamer.renderDistance()+1); // ]
-        if(wParam==VK_ESCAPE){if(gCraftingOpen){gCraftingOpen=false;gMouseKnown=false;}else if(gInventoryOpen){gInventoryOpen=false;gInventorySwapSource=-1;gMouseKnown=false;}else DestroyWindow(window);}
+        if(wParam==VK_ESCAPE){if(gCraftingOpen){gCraftingOpen=false;gMouseKnown=false;}else if(gInventoryOpen&&gInventoryCursor.returnToInventory(gInventory)){gInventoryOpen=false;gInventorySwapSource=-1;gMouseKnown=false;}else DestroyWindow(window);}
         return 0;
     case WM_KEYUP:
         if(wParam<256)gKeys[wParam]=false;
