@@ -35,19 +35,6 @@ jobs:
           $proc = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 12
           $proc.Refresh()
-          # Record the same default scene for a fixed interval using the
-          # renderer's existing F10 CSV recorder; this is measurement, not a
-          # new runtime dependency or rendering path.
-          [WindowCapture]::SetForegroundWindow($proc.MainWindowHandle) | Out-Null
-          [WindowCapture]::keybd_event(0x79, 0, 0, [UIntPtr]::Zero) # F10 start
-          [WindowCapture]::keybd_event(0x79, 0, 2, [UIntPtr]::Zero)
-          Start-Sleep -Seconds 8
-          [WindowCapture]::keybd_event(0x79, 0, 0, [UIntPtr]::Zero) # F10 stop
-          [WindowCapture]::keybd_event(0x79, 0, 2, [UIntPtr]::Zero)
-          $benchmarkCsv = "build-voxelcraft/Release/renderer_benchmark.csv"
-          if (-not (Test-Path $benchmarkCsv)) { throw "F10 renderer benchmark CSV was not produced." }
-          Copy-Item $benchmarkCsv "captures/plains-renderer-benchmark.csv"
-          "BenchmarkBytes=$((Get-Item 'captures/plains-renderer-benchmark.csv').Length)" | Add-Content captures/run-status.txt
           "Commit=$env:GITHUB_SHA" | Tee-Object -FilePath captures/run-status.txt
           "Ref=$env:GITHUB_REF" | Add-Content captures/run-status.txt
           "PID=$($proc.Id) HasExited=$($proc.HasExited) ExitCode=$($proc.ExitCode) MainHWND=$($proc.MainWindowHandle) Title=$($proc.MainWindowTitle)" | Add-Content captures/run-status.txt
@@ -79,6 +66,19 @@ jobs:
           $windows = [WindowCapture]::Find([uint32]$proc.Id)
           "MatchingWindows=$($windows.Count)" | Add-Content captures/run-status.txt
           if ($windows.Count -eq 0) { throw "No visible Win32 window belongs to VoxelCraft process." }
+          # Record the same default scene for a fixed interval using the
+          # renderer's existing F10 CSV recorder; this is measurement, not a
+          # new runtime dependency or rendering path.
+          [WindowCapture]::SetForegroundWindow($windows[0]) | Out-Null
+          [WindowCapture]::keybd_event(0x79, 0, 0, [UIntPtr]::Zero) # F10 start
+          [WindowCapture]::keybd_event(0x79, 0, 2, [UIntPtr]::Zero)
+          Start-Sleep -Seconds 8
+          [WindowCapture]::keybd_event(0x79, 0, 0, [UIntPtr]::Zero) # F10 stop
+          [WindowCapture]::keybd_event(0x79, 0, 2, [UIntPtr]::Zero)
+          $benchmarkCsv = "build-voxelcraft/Release/renderer_benchmark.csv"
+          if (-not (Test-Path $benchmarkCsv)) { throw "F10 renderer benchmark CSV was not produced." }
+          Copy-Item $benchmarkCsv "captures/plains-renderer-benchmark.csv"
+          "BenchmarkBytes=$((Get-Item 'captures/plains-renderer-benchmark.csv').Length)" | Add-Content captures/run-status.txt
           $index = 0
           foreach ($hwnd in $windows) {
             $rect = New-Object WindowCapture+RECT
