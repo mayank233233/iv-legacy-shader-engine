@@ -1,7 +1,7 @@
 #include "voxelcraft/block.hpp"
 namespace voxelcraft {
 namespace {
-const std::array<BlockDefinition,12> kBlocks{{
+const std::array<BlockDefinition,13> kBlocks{{
  {kAir,"air",false,false,RenderLayer::Translucent,0,0,{{0,0,0,0}},{{0,0,0,0,0,0}},0.0f,0.0f,0.6f,ToolType::None,false,{}, {},false,false},
  {kStone,"stone",true,true,RenderLayer::Opaque,0,15,{{118,118,122,255}},{{1,1,1,1,1,1}},1.5f,6.0f,0.6f,ToolType::Pickaxe,true},
  {kDirt,"dirt",true,true,RenderLayer::Opaque,0,15,{{121,83,54,255}},{{2,2,2,2,2,2}},0.5f,0.5f,0.6f,ToolType::Shovel,false},
@@ -14,6 +14,7 @@ const std::array<BlockDefinition,12> kBlocks{{
  {kSand,"sand",true,true,RenderLayer::Opaque,0,15,{{215,202,142,255}},{{11,11,11,11,11,11}},0.5f,0.5f,0.6f,ToolType::Shovel,false},
  {kWater,"water",false,false,RenderLayer::Translucent,0,2,{{65,123,194,150}},{{12,12,12,12,12,12}},100.0f,100.0f,0.6f,ToolType::None,false,{}, {},false,true},
  {kCoalOre,"coal_ore",true,true,RenderLayer::Opaque,0,15,{{74,74,76,255}},{{13,13,13,13,13,13}},3.0f,3.0f,0.6f,ToolType::Pickaxe,true},
+ {kSnow,"snow",true,true,RenderLayer::Opaque,0,15,{{238,244,250,255}},{{14,14,14,14,14,14}},0.2f,0.2f,0.6f,ToolType::Shovel,false},
 }};
 const BlockDefinition kFallback{kAir,"unknown",false,false,RenderLayer::Translucent,0,0,{{255,0,255,255}},{{0,0,0,0,0,0}},0.0f,0.0f,0.6f,ToolType::None,false,{}, {},false,false};
 }
