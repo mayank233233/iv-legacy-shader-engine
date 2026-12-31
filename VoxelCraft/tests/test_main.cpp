@@ -1389,6 +1389,35 @@ void testBreezeWindChargeCombat(){
  for(const auto& drop:defeated.drops())rod=rod||drop.item==itemId("minecraft:breeze_rod");
  CHECK(rod);
 }
+void testWitherBossAndShulkerCombat(){
+ using namespace voxelcraft;
+ ChunkManager world(4,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
+ if(floor)for(int z=0;z<16;++z)for(int x=0;x<16;++x)floor->setLocal(x,0,z,kStone);
+ PlayerState player;player.x=8.5f;player.y=1.0f;player.z=8.5f;
+ SurvivalState survival;Inventory inventory;EntityManager wither;
+ CHECK(wither.spawnHostile(HostileKind::Wither,14.5f,1.0f,8.5f,0xA117E2U));
+ CHECK(wither.hostiles()[0].health==300);
+ HostileMob readyWither=wither.hostiles()[0];readyWither.attackCooldown=0.0f;
+ CHECK(wither.restoreHostiles({readyWither}));
+ wither.updateHostiles(world,0.1f,player,survival,inventory);
+ CHECK(!wither.projectiles().empty());
+ if(!wither.projectiles().empty())CHECK(wither.projectiles()[0].kind==ProjectileKind::WitherSkull);
+ for(int i=0;i<15;++i)wither.updateHostiles(world,0.1f,player,survival,inventory);
+ CHECK(SurvivalSystem::hasEffect(survival,StatusEffectKind::Wither));
+ CHECK(wither.hostiles().size()==1);
+ CHECK(wither.hostiles()[0].health==300);
+
+ PlayerState shulkerPlayer;shulkerPlayer.x=8.5f;shulkerPlayer.y=1.0f;shulkerPlayer.z=8.5f;
+ SurvivalState shulkerSurvival;Inventory shulkerInventory;EntityManager shulker;
+ CHECK(shulker.spawnHostile(HostileKind::Shulker,14.5f,1.0f,8.5f,0x5A017U));
+ CHECK(shulker.hostiles()[0].health==30);
+ HostileMob readyShulker=shulker.hostiles()[0];readyShulker.attackCooldown=0.0f;
+ CHECK(shulker.restoreHostiles({readyShulker}));
+ for(int i=0;i<25;++i)shulker.updateHostiles(world,0.1f,shulkerPlayer,shulkerSurvival,shulkerInventory);
+ CHECK(SurvivalSystem::hasEffect(shulkerSurvival,StatusEffectKind::Levitation));
+ CHECK(shulkerPlayer.velocityY>0.0f);
+ CHECK(shulker.hostiles().size()==1);
+}
 void testWardenSonicBoomAndKnockbackResistance(){
  using namespace voxelcraft;
  ChunkManager world(4,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
