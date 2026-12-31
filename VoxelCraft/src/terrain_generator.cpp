@@ -181,6 +181,13 @@ void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
    const std::int64_t wz=gz*96+static_cast<int>((h>>16U)%96U);
    if(wx<std::numeric_limits<std::int32_t>::min()||wx>std::numeric_limits<std::int32_t>::max()||
       wz<std::numeric_limits<std::int32_t>::min()||wz>std::numeric_limits<std::int32_t>::max())continue;
+   // The well footprint samples a two-block margin around its center.
+   // Reject edge anchors before narrowing those neighbour coordinates to
+   // int32_t; otherwise a well near the world limit can wrap its biome/height
+   // probes to the opposite side of the coordinate range.
+   constexpr std::int64_t worldMin=std::numeric_limits<std::int32_t>::min();
+   constexpr std::int64_t worldMax=std::numeric_limits<std::int32_t>::max();
+   if(wx<worldMin+2||wx>worldMax-2||wz<worldMin+2||wz>worldMax-2)continue;
    const auto centerX=static_cast<std::int32_t>(wx),centerZ=static_cast<std::int32_t>(wz);
    if(biomeAt(centerX,centerZ,seed)!=BiomeKind::Desert)continue;
    int minGround=maxY,maxGround=0;
