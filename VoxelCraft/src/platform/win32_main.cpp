@@ -166,6 +166,11 @@ void loadTextureAtlas() {
     const char* rendererName=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
     const bool isGdiSoftware=rendererName&&std::string(rendererName).find("GDI Generic")!=std::string::npos;
     const bool usePackTextures=!isGdiSoftware||forceSoftwareTextures;
+    if(isGdiSoftware&&!forceSoftwareTextures){
+        gPackTexturesLoaded=false;
+        gTextureAtlasReady=false;
+        return;
+    }
     const std::filesystem::path textureRoot =
         std::filesystem::current_path() / "resourcepacks" / "default-26.4.1" /
         "assets" / "minecraft" / "textures" / "block";
@@ -189,7 +194,7 @@ void loadTextureAtlas() {
     gPackTexturesLoaded = loadedCount == textureFiles.size();
     std::string error;
     // 21 material tiles, repeated eight times, fit a 1024 texture for GL 1.1.
-    if (!gTextureAtlas.build(images, 1024, 1, &error)) return;
+    if (!gTextureAtlas.build(images, 512, 1, &error)) return;
 
     glGenTextures(1, &gAtlasTexture);
     if (gAtlasTexture == 0) return;
