@@ -51,6 +51,8 @@ jobs:
             [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
             [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
             [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
             [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
             public static List<IntPtr> Find(uint pid) {
@@ -101,6 +103,31 @@ jobs:
           "InventoryToggleKey=E PrintWindow=$inventoryCaptured" | Add-Content captures/run-status.txt
           $inventoryGraphics.Dispose()
           $inventoryBitmap.Dispose()
+          # Exercise cursor pickup, placement and right-click half-stack pickup.
+          $client = New-Object WindowCapture+RECT
+          [WindowCapture]::GetClientRect($windows[0], [ref]$client) | Out-Null
+          $cell = 38; $gap = 5; $gridW = 9*$cell + 8*$gap; $gridH = 4*$cell + 3*$gap
+          $left = [int](($client.Right-$gridW)/2); $top = [int](($client.Bottom-$gridH)/2)
+          $slot0x = $left + 19; $slot5x = $left + 5*($cell+$gap) + 19; $slotY = $top + 19
+          $packPoint = { param($px,$py) [IntPtr]::new([long](($px -band 0xffff) -bor (($py -band 0xffff) -shl 16))) }
+          [WindowCapture]::SendMessage($windows[0],0x0200,[IntPtr]::Zero,(& $packPoint $slot0x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0201,[IntPtr]::new(1),(& $packPoint $slot0x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0202,[IntPtr]::Zero,(& $packPoint $slot0x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0200,[IntPtr]::Zero,(& $packPoint $slot5x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0201,[IntPtr]::new(1),(& $packPoint $slot5x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0202,[IntPtr]::Zero,(& $packPoint $slot5x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0204,[IntPtr]::new(2),(& $packPoint $slot5x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0205,[IntPtr]::Zero,(& $packPoint $slot5x $slotY)) | Out-Null
+          Start-Sleep -Milliseconds 500
+          $cursorBitmap = New-Object System.Drawing.Bitmap($inventoryWidth, $inventoryHeight)
+          $cursorGraphics = [System.Drawing.Graphics]::FromImage($cursorBitmap)
+          $cursorHdc = $cursorGraphics.GetHdc()
+          $cursorCaptured = [WindowCapture]::PrintWindow($windows[0], $cursorHdc, 2)
+          $cursorGraphics.ReleaseHdc($cursorHdc)
+          $cursorBitmap.Save((Join-Path $PWD "captures/inventory-cursor.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+          "CursorPickupPlaceRightClick=$cursorCaptured Slot0ToSlot5ThenHalfPickup" | Add-Content captures/run-status.txt
+          $cursorGraphics.Dispose()
+          $cursorBitmap.Dispose()
 
       - name: Upload real Windows screenshot and run status
         if: always()
