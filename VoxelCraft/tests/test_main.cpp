@@ -540,6 +540,7 @@ void testInventoryCursorInteractions(){
  CHECK(cursor.held().item==apple&&cursor.held().count==5&&inv.slot(4).count==4);
  Inventory full;for(std::size_t i=0;i<kInventorySlots;++i)CHECK(full.restoreSlot(i,stone,64));
  InventoryCursor blocked;CHECK(blocked.leftClick(full,0));
+ CHECK(full.restoreSlot(0,apple,64)); // another stack occupies the freed slot
  CHECK(!blocked.returnToInventory(full));CHECK(blocked.held().count==64);
  CHECK(!blocked.leftClick(full,kInventorySlots));
  const ItemId helmet=itemId("minecraft:iron_helmet");
