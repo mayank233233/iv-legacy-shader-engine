@@ -8,7 +8,7 @@ if(MSVC)
 endif()
 add_library(voxelcraft_core STATIC
  src/block.cpp src/item_catalog.cpp src/chunk.cpp src/world.cpp src/greedy_mesher.cpp src/chunk_mesher.cpp
- src/player.cpp src/mining.cpp src/world_store.cpp src/terrain_generator.cpp src/chunk_streamer.cpp
+ src/player.cpp src/mining.cpp src/world_store.cpp src/world_catalog.cpp src/terrain_generator.cpp src/chunk_streamer.cpp
  src/chunk_store.cpp src/texture_atlas.cpp src/lighting.cpp src/inventory.cpp
  src/crafting.cpp src/survival.cpp src/player_store.cpp src/entities.cpp src/entity_store.cpp)
 target_include_directories(voxelcraft_core PUBLIC include)
@@ -41,4 +41,7 @@ if(BUILD_TESTING)
  add_executable(voxelcraft_tests tests/test_main.cpp)
  target_link_libraries(voxelcraft_tests PRIVATE voxelcraft_core)
  add_test(NAME voxelcraft_core_tests COMMAND voxelcraft_tests)
+ add_executable(voxelcraft_world_catalog_tests tests/world_catalog_test.cpp)
+ target_link_libraries(voxelcraft_world_catalog_tests PRIVATE voxelcraft_core)
+ add_test(NAME voxelcraft_world_catalog_tests COMMAND voxelcraft_world_catalog_tests)
 endif()
