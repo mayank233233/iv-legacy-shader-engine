@@ -7,7 +7,7 @@
 #include <utility>
 namespace voxelcraft {
 namespace {
-constexpr std::size_t kMaxAnimals=24,kMaxHostiles=32,kMaxProjectiles=128;
+constexpr std::size_t kMaxAnimals=24,kMaxHostiles=64,kMaxProjectiles=128;
 int maxHostileHealth(HostileKind kind,std::uint8_t size)noexcept{
  switch(kind){
  case HostileKind::Spider:case HostileKind::CaveSpider:return 16;
@@ -880,9 +880,9 @@ void EntityManager::update(const ChunkManager& world,float dt){
    const float nz=animal.z+animal.knockbackZ*dt;
    const int bx=static_cast<int>(std::floor(nx)),bz=static_cast<int>(std::floor(nz));
    float ny=0.0f;
-   if(world.findChunk({ChunkManager::chunkCoordinate(bx),ChunkManager::chunkCoordinate(bz)})&&
-      findSolidSurface(world,bx,bz,ny)&&std::fabs(ny-animal.y)<=1.05f){
-    animal.x=nx;animal.z=nz;animal.y=ny;
+   if(world.findChunk({ChunkManager::chunkCoordinate(bx),ChunkManager::chunkCoordinate(bz)})){
+    if(findSolidSurface(world,bx,bz,ny)&&std::fabs(ny-animal.y)<=1.05f)animal.y=ny;
+    animal.x=nx;animal.z=nz;
    }else{
     animal.knockbackX=0.0f;animal.knockbackZ=0.0f;
    }
