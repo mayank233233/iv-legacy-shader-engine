@@ -3,12 +3,7 @@ name: VoxelCraft Win32 x86
 on:
   push:
     branches:
-      - voxelcraft/legacy-gl-fallback
-      - voxelcraft/item-behaviors
-      - voxelcraft/world-management
-      - voxelcraft/world-management-verified
-      - voxelcraft/desert-well-worldgen
-      - voxelcraft/combined-worldgen-inventory
+      - 'voxelcraft/**'
     paths:
       - "VoxelCraft/**"
       - ".github/workflows/voxelcraft.yml"
