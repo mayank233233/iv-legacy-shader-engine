@@ -1,6 +1,6 @@
 # Roadmap and implementation status
 
-This roadmap describes the current `voxelcraft/item-behaviors` branch. A checked box means the feature exists in this prototype; it does not automatically mean vanilla-compatible or hardware-verified.
+This roadmap describes the `voxelcraft/worldgen-biomes` development branch. A checked box means the feature exists in this prototype; it does not automatically mean vanilla-compatible or hardware-verified.
 
 ## 0.2 — chunk core and playable prototype
 - [x] 16×16 horizontal chunks and 16³ sections.
@@ -16,7 +16,8 @@ This roadmap describes the current `voxelcraft/item-behaviors` branch. A checked
 - [ ] In-game world save/load menu.
 
 ## 0.3 — terrain, streaming, lighting and textures
-- [x] Deterministic prototype terrain, caves, coal ore, beaches/water and oak trees.
+- [x] Deterministic multi-biome terrain: plains, forests, deserts and snowy regions, with biome-aware surface materials and tree placement.
+- [x] Caves, coal ore, beaches and water generation.
 - [x] Incremental nearest-first chunk streaming and render-distance controls.
 - [x] Safe eviction and persistence of edited chunks.
 - [x] CPU texture atlas, UV mapping and Windows PNG decode.
