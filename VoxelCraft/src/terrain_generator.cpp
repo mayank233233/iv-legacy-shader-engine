@@ -135,7 +135,7 @@ void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
  const auto minCX=floorDiv(ox-2,11),maxCX=floorDiv(ox+17,11);
  const auto minCZ=floorDiv(oz-2,11),maxCZ=floorDiv(oz+17,11);
  for(std::int64_t gz=minCZ;gz<=maxCZ;++gz)for(std::int64_t gx=minCX;gx<=maxCX;++gx){
-  const auto h=hash2(gx,gz,seed^0xCA_C7_0511U);
+  const auto h=hash2(gx,gz,seed^0xCAC70511U);
   if((h%3U)!=0U)continue;
   const std::int64_t x=gx*11+static_cast<int>((h>>8U)%11U);
   const std::int64_t z=gz*11+static_cast<int>((h>>16U)%11U);
