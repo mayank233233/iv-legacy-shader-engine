@@ -295,7 +295,7 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   const int lightX=static_cast<int>(std::floor(mob.x));
   const int lightY=static_cast<int>(std::floor(mob.y+1.0f));
   const int lightZ=static_cast<int>(std::floor(mob.z));
-  const bool sunExposed=(mob.kind==HostileKind::Zombie||mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Stray||mob.kind==HostileKind::Phantom)&&
+  const bool sunExposed=(mob.kind==HostileKind::Zombie||mob.kind==HostileKind::ZombieVillager||mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Stray||mob.kind==HostileKind::Bogged||mob.kind==HostileKind::WitherSkeleton||mob.kind==HostileKind::Phantom)&&
       world.getSkyLight(lightX,lightY,lightZ)>=12U&&world.getBlock(lightX,lightY,lightZ)!=kWater;
   if(sunExposed){
    mob.burningTimer+=dt;
@@ -462,20 +462,26 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   const bool spiderMob=mob.kind==HostileKind::Spider||mob.kind==HostileKind::CaveSpider;
   const bool vindicator=mob.kind==HostileKind::Vindicator;
   const bool ravager=mob.kind==HostileKind::Ravager;
+  const bool piglin=mob.kind==HostileKind::Piglin;
+  const bool piglinBrute=mob.kind==HostileKind::PiglinBrute;
+  const bool hoglin=mob.kind==HostileKind::Hoglin||mob.kind==HostileKind::Zoglin;
+  const bool smallBug=mob.kind==HostileKind::Silverfish||mob.kind==HostileKind::Endermite;
   if(ravager&&distance>2.2f&&distance<10.0f&&mob.attackCooldown<=0.0f)mob.primed=true;
-  const float range=ravager?2.2f:(guardian?1.6f:(mob.kind==HostileKind::Enderman?2.0f:
+  const float range=ravager?2.2f:(hoglin?2.0f:(guardian?1.6f:(mob.kind==HostileKind::Enderman?2.0f:
       (mob.kind==HostileKind::Slime?0.8f+0.2f*static_cast<float>(mob.size):
-      (vindicator||spiderMob?1.5f:1.25f))));
+      (vindicator||spiderMob||piglinBrute||piglin?1.5f:(smallBug?0.8f:1.25f)))));
   if(distance<=range){
    if(mob.attackCooldown<=0.0f){
-    const int damage=ravager?8:(elderGuardian?8:(guardian?4:(vindicator?7:(mob.kind==HostileKind::Enderman?4:(mob.kind==HostileKind::Slime?static_cast<int>(mob.size):(spiderMob?2:3))))));
+    const int damage=ravager?8:(hoglin?6:(piglinBrute?7:(elderGuardian?8:(guardian?4:(vindicator?7:(mob.kind==HostileKind::Enderman?4:((mob.kind==HostileKind::Slime||mob.kind==HostileKind::MagmaCube)?static_cast<int>(mob.size):(smallBug?2:(spiderMob?2:3)))))))));
     SurvivalSystem::damage(survival,damage,&inventory,false,true);
     if(mob.kind==HostileKind::CaveSpider)SurvivalSystem::applyEffect(survival,StatusEffectKind::Poison,5.0f,0);
+    if(mob.kind==HostileKind::WitherSkeleton)SurvivalSystem::applyEffect(survival,StatusEffectKind::Wither,8.0f,0);
     if(mob.kind==HostileKind::Husk)SurvivalSystem::drainHunger(survival,2);
     const float inv=distance>0.001f?1.0f/distance:0.0f;
-    const float hitKnockback=ravager?5.0f:(vindicator?3.0f:2.0f);
+    const float hitKnockback=ravager?5.0f:((hoglin||piglinBrute)?4.0f:(vindicator?3.0f:2.0f));
     player.velocityX+=(distance>0.001f?dx*inv:0.0f)*hitKnockback;
     player.velocityZ+=(distance>0.001f?dz*inv:1.0f)*hitKnockback;
+    if(hoglin)player.velocityY=std::max(player.velocityY,0.25f);
     mob.attackCooldown=ravager?1.8f:((mob.kind==HostileKind::Enderman||vindicator||spiderMob)?1.0f:1.25f);
     if(ravager)mob.primed=false;
    }
