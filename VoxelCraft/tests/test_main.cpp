@@ -1961,7 +1961,6 @@ void testWorldMetadataRoundTripAndCorruption(){
     std::filesystem::remove(path,ignored);
 }
 }
-}
 int main(){
     testVanillaItemRegistry();testBlockItemMappingsAndDrops();
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
