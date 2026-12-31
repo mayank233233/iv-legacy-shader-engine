@@ -270,6 +270,25 @@ bool InventoryCursor::rightClick(Inventory& inventory,std::size_t index) noexcep
     if(--held_.count==0)held_={};
     return true;
 }
+bool InventoryCursor::clickEquipment(Inventory& inventory,EquipmentSlot slot) noexcept {
+    std::size_t temporary=kInventorySlots;
+    for(std::size_t i=0;i<kInventorySlots;++i)
+        if(inventory.slot(i).empty()){temporary=i;break;}
+    if(temporary==kInventorySlots)return false;
+    if(held_.empty()){
+        if(!inventory.unequipToSlot(slot,temporary))return false;
+        held_=inventory.slot(temporary);
+        return inventory.restoreSlot(temporary,kInvalidItem,0);
+    }
+    if(held_.count!=1||ItemRegistry::defaults().equipmentSlotFor(held_.item)!=slot)return false;
+    if(!inventory.restoreSlot(temporary,held_.item,held_.count,held_.damage))return false;
+    if(!inventory.equipFromSlot(temporary,slot)){
+        inventory.restoreSlot(temporary,kInvalidItem,0);
+        return false;
+    }
+    held_=inventory.slot(temporary);
+    return inventory.restoreSlot(temporary,kInvalidItem,0);
+}
 bool InventoryCursor::returnToInventory(Inventory& inventory) noexcept {
     if(held_.empty())return true;
     const auto moved=inventory.addUpTo(held_.item,held_.count);
