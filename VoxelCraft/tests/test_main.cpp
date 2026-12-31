@@ -1429,6 +1429,24 @@ void testBreezeWindChargeCombat(){
  for(const auto& drop:defeated.drops())rod=rod||drop.item==itemId("minecraft:breeze_rod");
  CHECK(rod);
 }
+void testMagmaCubeSplittingAndLoot(){
+ using namespace voxelcraft;
+ EntityManager large;
+ CHECK(large.spawnHostile(HostileKind::MagmaCube,10.5f,1.0f,8.5f,0xA6A6U));
+ CHECK(large.hostiles()[0].size==2&&large.hostiles()[0].health==4);
+ CHECK(large.attackHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f,4));
+ CHECK(large.hostiles().size()>=2&&large.hostiles().size()<=3);
+ for(const auto& child:large.hostiles())CHECK(child.kind==HostileKind::MagmaCube&&child.size==1&&child.health==1);
+ EntityManager small;
+ CHECK(small.spawnHostile(HostileKind::MagmaCube,10.5f,1.0f,8.5f,0xA6A7U));
+ HostileMob child=small.hostiles()[0];child.size=1;child.health=1;
+ CHECK(small.restoreHostiles({child}));
+ CHECK(small.attackHostileTarget(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,3.0f,1));
+ CHECK(small.hostiles().empty());
+ bool cream=false;
+ for(const auto& drop:small.drops())cream=cream||drop.item==itemId("minecraft:magma_cream");
+ CHECK(cream);
+}
 void testWitherBossAndShulkerCombat(){
  using namespace voxelcraft;
  ChunkManager world(4,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
