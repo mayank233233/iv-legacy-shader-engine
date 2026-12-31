@@ -6,6 +6,7 @@ on:
       - voxelcraft/legacy-gl-fallback
       - voxelcraft/item-behaviors
       - voxelcraft/world-management
+      - voxelcraft/world-management-verified
     paths:
       - "VoxelCraft/**"
       - ".github/workflows/voxelcraft.yml"
