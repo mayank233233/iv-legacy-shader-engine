@@ -108,5 +108,41 @@ void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
    put(tx+dx,crown+dy,tz+dz,kOakLeaves);
   }
  }
+ // Desert wells use a global 96-block grid. Neighbouring chunks evaluate
+ // the same anchors so a well remains identical across chunk load order.
+ const auto minWellGX=floorDiv(ox-2,96),maxWellGX=floorDiv(ox+17,96);
+ const auto minWellGZ=floorDiv(oz-2,96),maxWellGZ=floorDiv(oz+17,96);
+ for(std::int64_t gz=minWellGZ;gz<=maxWellGZ;++gz){
+  for(std::int64_t gx=minWellGX;gx<=maxWellGX;++gx){
+   const std::uint32_t h=hash2(gx,gz,seed^0xD35E2711U);
+   const std::int64_t wx=gx*96+static_cast<int>((h>>8U)%96U);
+   const std::int64_t wz=gz*96+static_cast<int>((h>>16U)%96U);
+   if(wx<minWorld+2||wx>maxWorld-2||wz<minWorld+2||wz>maxWorld-2)continue;
+   const auto centerX=static_cast<std::int32_t>(wx),centerZ=static_cast<std::int32_t>(wz);
+   if(biomeAt(centerX,centerZ,seed)!=Biome::Desert)continue;
+   int minGround=maxY,maxGround=0;
+   bool allDesert=true;
+   for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx){
+    const auto sx=static_cast<std::int32_t>(wx+dx),sz=static_cast<std::int32_t>(wz+dz);
+    if(biomeAt(sx,sz,seed)!=Biome::Desert){allDesert=false;continue;}
+    const int ground=surfaceHeight(sx,sz,seed);
+    minGround=std::min(minGround,ground);maxGround=std::max(maxGround,ground);
+   }
+   if(!allDesert||maxGround-minGround>1||maxGround+6>maxY)continue;
+   const int baseY=maxGround;
+   for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx){
+    const int ground=surfaceHeight(static_cast<std::int32_t>(wx+dx),static_cast<std::int32_t>(wz+dz),seed);
+    for(int y=ground+1;y<=baseY+1;++y)put(wx+dx,y,wz+dz,kSand);
+   }
+   for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx){
+    if(std::abs(dx)==2||std::abs(dz)==2)put(wx+dx,baseY+2,wz+dz,kSand);
+    else put(wx+dx,baseY+2,wz+dz,kWater);
+   }
+   for(int dz:{-2,2})for(int dx:{-2,2})
+    for(int y=baseY+2;y<=baseY+4;++y)put(wx+dx,y,wz+dz,kSand);
+   for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx)
+    if(std::abs(dx)==2||std::abs(dz)==2)put(wx+dx,baseY+5,wz+dz,kSand);
+  }
+ }
 }
 } // namespace voxelcraft
