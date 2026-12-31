@@ -6,6 +6,7 @@ namespace voxelcraft { namespace {
 struct FaceKey{BlockId block=kAir;std::uint16_t texture=0;std::uint8_t light=15;bool valid=false;
  bool operator==(const FaceKey& r)const noexcept{return valid==r.valid&&(!valid||(block==r.block&&texture==r.texture&&light==r.light));}};
 int faceIndex(int a,int d)noexcept{return a*2+(d>0?1:0);}
+std::size_t voxelIndex(int x,int y,int z)noexcept{return static_cast<std::size_t>((y*16+z)*16+x);}
 void emitVertex(Mesh& m,const std::array<float,3>& p,const std::array<float,3>& n,const BlockDefinition& def,
                 std::uint16_t tex,float u,float v,std::uint8_t light){
  const float side=n[1]>0.5f?1.0f:(n[1]<-0.5f?0.55f:0.78f);
@@ -17,7 +18,13 @@ Mesh GreedyMesher::build(const BlockSampler& sample,const BlockRegistry& registr
  Mesh mesh;append(mesh,sample,registry,uv,light);return mesh;
 }
 void GreedyMesher::append(Mesh& mesh,const BlockSampler& sample,const BlockRegistry& registry,const TextureUvSampler& uv,const LightSampler& light,float yOffset){
- if(!sample)return;std::array<FaceKey,256> mask{};
+ if(!sample)return;
+ // Snapshot the section once. The six directional sweeps revisit every local
+ // voxel repeatedly; caching avoids tens of thousands of std::function calls.
+ std::array<BlockId,4096> blocks{};
+ for(int y=0;y<16;++y)for(int z=0;z<16;++z)for(int x=0;x<16;++x)
+  blocks[voxelIndex(x,y,z)]=sample(x,y,z);
+ std::array<FaceKey,256> mask{};
  for(int axis=0;axis<3;++axis){const int u=(axis+1)%3,v=(axis+2)%3;
   for(int direction:{-1,1}){
    const std::array<float,3> normal=axis==0?std::array<float,3>{{float(direction),0,0}}:
@@ -26,11 +33,11 @@ void GreedyMesher::append(Mesh& mesh,const BlockSampler& sample,const BlockRegis
     std::fill(mask.begin(),mask.end(),FaceKey{});
     for(int j=0;j<16;++j)for(int i=0;i<16;++i){
      std::array<int,3> own{{0,0,0}};own[axis]=direction>0?plane-1:plane;own[u]=i;own[v]=j;
-     auto other=own;other[axis]+=direction;const BlockId id=sample(own[0],own[1],own[2]);
-     // Air owns no renderable face. Avoid sampling its neighbour (and the
-     // registry lookup) across the large empty regions typical of terrain.
+     const BlockId id=blocks[voxelIndex(own[0],own[1],own[2])];
      if(id==kAir)continue;
-     const BlockId neighbor=sample(other[0],other[1],other[2]);
+     auto other=own;other[axis]+=direction;
+     const bool inside=other[0]>=0&&other[0]<16&&other[1]>=0&&other[1]<16&&other[2]>=0&&other[2]<16;
+     const BlockId neighbor=inside?blocks[voxelIndex(other[0],other[1],other[2])]:sample(other[0],other[1],other[2]);
      if(registry.shouldRenderFace(id,neighbor)){
       const auto fi=static_cast<std::size_t>(faceIndex(axis,direction));
       mask[static_cast<std::size_t>(j*16+i)]={id,registry.get(id).faceTextures[fi],light?light(other[0],other[1],other[2]):static_cast<std::uint8_t>(15),true};
@@ -58,13 +65,19 @@ void GreedyMesher::append(Mesh& mesh,const BlockSampler& sample,const BlockRegis
 }
 std::size_t GreedyMesher::countVisibleUnitFaces(const BlockSampler& sample,const BlockRegistry& registry){
  if(!sample)return 0;
+ std::array<BlockId,4096> blocks{};
+ for(int y=0;y<16;++y)for(int z=0;z<16;++z)for(int x=0;x<16;++x)
+  blocks[voxelIndex(x,y,z)]=sample(x,y,z);
  std::size_t count=0;
  for(int axis=0;axis<3;++axis){const int u=(axis+1)%3,v=(axis+2)%3;
   for(int d:{-1,1})for(int p=0;p<=16;++p)for(int j=0;j<16;++j)for(int i=0;i<16;++i){
-   std::array<int,3> a{{0,0,0}};a[axis]=d>0?p-1:p;a[u]=i;a[v]=j;auto b=a;b[axis]+=d;
-   const BlockId id=sample(a[0],a[1],a[2]);
+   std::array<int,3> a{{0,0,0}};a[axis]=d>0?p-1:p;a[u]=i;a[v]=j;
+   const BlockId id=blocks[voxelIndex(a[0],a[1],a[2])];
    if(id==kAir)continue;
-   if(registry.shouldRenderFace(id,sample(b[0],b[1],b[2])))++count;
+   auto b=a;b[axis]+=d;
+   const bool inside=b[0]>=0&&b[0]<16&&b[1]>=0&&b[1]<16&&b[2]>=0&&b[2]<16;
+   const BlockId neighbor=inside?blocks[voxelIndex(b[0],b[1],b[2])]:sample(b[0],b[1],b[2]);
+   if(registry.shouldRenderFace(id,neighbor))++count;
   }
  }return count;
 }
