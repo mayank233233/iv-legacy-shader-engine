@@ -45,6 +45,10 @@ BlockId blockForItem(ItemId id) noexcept {
     case 976: return kOakPlanks;
     case 1294: return kSand;
     case 292: return kCoalOre;
+    case 1355: return kSnow;
+    case 210: return kCactus;
+    case 1384: return kSpruceLog;
+    case 1383: return kSpruceLeaves;
     default: return kAir;
     }
 }
@@ -60,6 +64,10 @@ ItemId itemForBlock(BlockId id) noexcept {
     case kOakPlanks: return 976;
     case kSand: return 1294;
     case kCoalOre: return 292;
+    case kSnow: return 1355;
+    case kCactus: return 210;
+    case kSpruceLog: return 1384;
+    case kSpruceLeaves: return 1383;
     default: return kInvalidItem;
     }
 }
