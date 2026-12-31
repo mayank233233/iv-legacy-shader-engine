@@ -5,6 +5,7 @@ on:
     branches:
       - voxelcraft/legacy-gl-fallback
       - voxelcraft/item-behaviors
+      - voxelcraft/world-management
     paths:
       - "VoxelCraft/**"
       - ".github/workflows/voxelcraft.yml"
