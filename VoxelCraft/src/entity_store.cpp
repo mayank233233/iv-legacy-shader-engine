@@ -21,7 +21,7 @@ constexpr std::array<std::uint8_t,8> kMagic{{'V','X','E','N','T','I','T','Y'}};
 constexpr std::uint32_t kVersion=6;
 constexpr std::uint32_t kMaxDrops=4096;
 constexpr std::uint32_t kMaxAnimals=24;
-constexpr std::uint32_t kMaxHostiles=32;
+constexpr std::uint32_t kMaxHostiles=64;
 constexpr std::uint32_t kMaxProjectiles=128;
 constexpr std::uint64_t kMaxBytes=1024ULL*1024ULL;
 
@@ -86,6 +86,8 @@ int maxHostileHealth(HostileKind kind,std::uint8_t size) noexcept {
     case HostileKind::Breeze:return 30;
     case HostileKind::Bogged:return 16;
     case HostileKind::WitherSkeleton:return 20;
+    case HostileKind::Shulker:return 30;
+    case HostileKind::Wither:return 300;
     case HostileKind::Piglin:return 16;
     case HostileKind::PiglinBrute:return 50;
     case HostileKind::Hoglin:case HostileKind::Zoglin:return 40;
@@ -101,9 +103,9 @@ bool validHostile(const HostileMob& mob) noexcept {
         std::isfinite(mob.knockbackX)&&std::isfinite(mob.knockbackZ)&&
         std::fabs(mob.x)<=10000000.0f&&std::fabs(mob.y)<=10000000.0f&&std::fabs(mob.z)<=10000000.0f&&
         mob.yaw>=0.0f&&mob.yaw<360.0f&&mob.health>=1&&mob.health<=maxHostileHealth(mob.kind,mob.size)&&
-        mob.attackCooldown>=0.0f&&mob.attackCooldown<=30.0f&&mob.fuseTimer>=0.0f&&((mob.kind==HostileKind::Phantom||mob.kind==HostileKind::Vex||mob.kind==HostileKind::Blaze||mob.kind==HostileKind::Ghast)?mob.fuseTimer<=6.2833f:mob.fuseTimer<=2.0f)&&mob.burningTimer>=0.0f&&mob.burningTimer<1.0f&&
+        mob.attackCooldown>=0.0f&&mob.attackCooldown<=30.0f&&mob.fuseTimer>=0.0f&&((mob.kind==HostileKind::Phantom||mob.kind==HostileKind::Vex||mob.kind==HostileKind::Blaze||mob.kind==HostileKind::Ghast||mob.kind==HostileKind::Wither)?mob.fuseTimer<=6.2833f:mob.fuseTimer<=2.0f)&&mob.burningTimer>=0.0f&&mob.burningTimer<1.0f&&
         std::fabs(mob.knockbackX)<=8.0f&&std::fabs(mob.knockbackZ)<=8.0f&&mob.randomState!=0U&&
-        static_cast<std::uint8_t>(mob.kind)<=static_cast<std::uint8_t>(HostileKind::Endermite)&&
+        static_cast<std::uint8_t>(mob.kind)<=static_cast<std::uint8_t>(HostileKind::Wither)&&
         (mob.size==1U||mob.size==2U||mob.size==4U)&&
         ((mob.kind==HostileKind::Slime||mob.kind==HostileKind::MagmaCube)||mob.size==1U)&&
         (((mob.kind==HostileKind::Slime||mob.kind==HostileKind::MagmaCube)&&mob.health<=static_cast<int>(mob.size*mob.size))||((mob.kind!=HostileKind::Slime&&mob.kind!=HostileKind::MagmaCube)&&mob.size==1U));
@@ -114,7 +116,7 @@ bool validProjectile(const MobProjectile& p) noexcept {
         std::isfinite(p.lifetime)&&std::fabs(p.x)<=10000000.0f&&std::fabs(p.y)<=10000000.0f&&
         std::fabs(p.z)<=10000000.0f&&std::fabs(p.velocityX)<=30.0f&&std::fabs(p.velocityY)<=30.0f&&
         std::fabs(p.velocityZ)<=30.0f&&p.lifetime>=0.0f&&p.lifetime<=10.0f&&
-        static_cast<std::uint8_t>(p.kind)<=static_cast<std::uint8_t>(ProjectileKind::PoisonArrow);
+        static_cast<std::uint8_t>(p.kind)<=static_cast<std::uint8_t>(ProjectileKind::WitherSkull);
 }
 bool validDrop(const ItemDrop& drop) noexcept {
     if(!std::isfinite(drop.x)||!std::isfinite(drop.y)||!std::isfinite(drop.z)||
