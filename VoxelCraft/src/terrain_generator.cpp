@@ -1,8 +1,10 @@
 #include "voxelcraft/terrain_generator.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <utility>
 namespace voxelcraft { namespace {
 std::int64_t floorDiv(std::int64_t v,std::int64_t d)noexcept{const auto q=v/d;return q-((v%d)<0?1:0);}
 std::uint32_t hash2(std::int64_t x,std::int64_t z,std::uint32_t seed)noexcept{
