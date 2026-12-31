@@ -722,6 +722,7 @@ bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,floa
   if(px*px+py*py+pz*pz<=targetRadius*targetRadius){nearest=along;target=it;}
  }
  if(target==hostiles_.end())return false;
+ if(target->kind==HostileKind::Piglin)target->primed=true;
  if(target->kind==HostileKind::Enderman){
   target->primed=true;
   target->knockbackX=0.0f;target->knockbackZ=0.0f;
@@ -819,6 +820,7 @@ void EntityManager::update(const ChunkManager& world,float dt){
    }
    const float damping=std::max(0.0f,1.0f-6.0f*dt);
    animal.knockbackX*=damping;animal.knockbackZ*=damping;
+   continue;
   }
   animal.thinkTimer-=dt;
   if(animal.thinkTimer<=0.0f){
