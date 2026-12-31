@@ -91,6 +91,9 @@ jobs:
           } else {
             "renderer_capabilities.txt was not produced" | Add-Content captures/run-status.txt
           }
+          $plainsWorldgenLog = "build-voxelcraft/Release/worldgen_runtime.txt"
+          if (-not (Test-Path $plainsWorldgenLog)) { throw "Plains world-generation runtime log missing." }
+          Copy-Item $plainsWorldgenLog "captures/plains-worldgen-runtime.txt"
           # Exercise the inventory toggle and capture the actual overlay.
           [WindowCapture]::SetForegroundWindow($windows[0]) | Out-Null
           [WindowCapture]::keybd_event(0x45, 0, 0, [UIntPtr]::Zero) # E down
@@ -117,6 +120,36 @@ jobs:
           }
           "WindowCaptureBytes=$((Get-Item 'captures/window-0.png').Length)" | Add-Content captures/run-status.txt
           "InventoryCaptureBytes=$((Get-Item 'captures/inventory-open.png').Length)" | Add-Content captures/run-status.txt
+          # Relaunch the same executable at a deterministic desert location.
+          Stop-Process -Id $proc.Id -Force
+          Start-Sleep -Seconds 1
+          $desertProc = Start-Process -FilePath $exe -ArgumentList "--biome=desert" -PassThru
+          Start-Sleep -Seconds 12
+          $desertProc.Refresh()
+          if ($desertProc.HasExited) { throw "Desert-biome game process exited before capture." }
+          $desertWindows = [WindowCapture]::Find([uint32]$desertProc.Id)
+          if ($desertWindows.Count -eq 0) { throw "No visible VoxelCraft window at the desert location." }
+          [WindowCapture]::SetForegroundWindow($desertWindows[0]) | Out-Null
+          $desertRect = New-Object WindowCapture+RECT
+          [WindowCapture]::GetWindowRect($desertWindows[0], [ref]$desertRect) | Out-Null
+          $desertWidth = [Math]::Max(1, $desertRect.Right - $desertRect.Left)
+          $desertHeight = [Math]::Max(1, $desertRect.Bottom - $desertRect.Top)
+          $desertBitmap = New-Object System.Drawing.Bitmap($desertWidth, $desertHeight)
+          $desertGraphics = [System.Drawing.Graphics]::FromImage($desertBitmap)
+          $desertHdc = $desertGraphics.GetHdc()
+          $desertCaptured = [WindowCapture]::PrintWindow($desertWindows[0], $desertHdc, 2)
+          $desertGraphics.ReleaseHdc($desertHdc)
+          $desertBitmap.Save((Join-Path $PWD "captures/desert-biome.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+          $desertGraphics.Dispose()
+          $desertBitmap.Dispose()
+          "DesertPID=$($desertProc.Id) PrintWindow=$desertCaptured Title=$([WindowCapture]::Title($desertWindows[0]))" | Add-Content captures/run-status.txt
+          $desertWorldgenLog = "build-voxelcraft/Release/worldgen_runtime.txt"
+          if (-not (Test-Path $desertWorldgenLog)) { throw "Desert world-generation runtime log missing." }
+          Copy-Item $desertWorldgenLog "captures/desert-worldgen-runtime.txt"
+          if (-not (Test-Path "captures/desert-biome.png") -or (Get-Item "captures/desert-biome.png").Length -le 0) {
+            throw "Desert biome screenshot was not produced."
+          }
+          "DesertCaptureBytes=$((Get-Item 'captures/desert-biome.png').Length)" | Add-Content captures/run-status.txt
 
       - name: Upload real Windows screenshot and run status
         if: always()
