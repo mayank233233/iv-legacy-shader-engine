@@ -1240,6 +1240,24 @@ void testBoggedAndWitherSkeletonCombat(){
  CHECK(witherSurvival.health==15);
  CHECK(SurvivalSystem::hasEffect(witherSurvival,StatusEffectKind::Wither));
 }
+void testItemSpecificCombatProfiles(){
+ using namespace voxelcraft;
+ const auto& items=ItemRegistry::defaults();
+ const auto sword=items.combatProfile(itemId("minecraft:wooden_sword"));
+ const auto axe=items.combatProfile(itemId("minecraft:diamond_axe"));
+ const auto trident=items.combatProfile(itemId("minecraft:trident"));
+ const auto mace=items.combatProfile(itemId("minecraft:mace"));
+ CHECK(sword.damage==4&&std::fabs(sword.attackInterval-0.625f)<0.0001f&&sword.reach==3.0f);
+ CHECK(axe.damage==9&&std::fabs(axe.attackInterval-1.0f)<0.0001f&&axe.knockback>3.0f);
+ CHECK(trident.damage==9&&trident.reach==3.5f);
+ CHECK(mace.damage==6&&mace.knockback==4.0f);
+ ChunkManager world(4,4);Chunk* floor=world.createChunk({0,0});CHECK(floor!=nullptr);
+ if(floor)for(int z=0;z<16;++z)for(int x=0;x<16;++x)floor->setLocal(x,0,z,kStone);
+ EntityManager mobs;CHECK(mobs.spawnHostile(HostileKind::Zombie,10.5f,1.0f,8.5f,0xC0B47U));
+ CHECK(mobs.attackHostileTargetWithItem(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,itemId("minecraft:wooden_sword")));
+ CHECK(mobs.hostiles()[0].health==16);
+ CHECK(!mobs.attackHostileTargetWithItem(8.5f,1.9f,8.5f,1.0f,0.0f,0.0f,itemId("minecraft:apple")));
+}
 void testHostileMobCombatAndAI(){
  using namespace voxelcraft;
  ChunkManager world(4,4);
