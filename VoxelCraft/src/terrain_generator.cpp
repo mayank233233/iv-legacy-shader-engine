@@ -103,9 +103,19 @@ void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
     else if(mountain&&top>34&&y>=top-1)id=kStone;
     else id=kDirt;
    }else if(y<top-5&&y>4){
+    const std::int64_t veinX=floorDiv(wx,8),veinZ=floorDiv(wz,8);
+    const int localX=static_cast<int>((wx%8+8)%8),localZ=static_cast<int>((wz%8+8)%8);
+    const std::uint32_t ironVein=hash3(veinX,y/6,veinZ,seed^0x1A0F1E55U);
+    const std::uint32_t copperVein=hash3(veinX,y/7,veinZ,seed^0xC022E2U);
+    const int ironX=static_cast<int>((ironVein>>5U)&7U),ironY=static_cast<int>((ironVein>>9U)%6U),ironZ=static_cast<int>((ironVein>>13U)&7U);
+    const int copperX=static_cast<int>((copperVein>>4U)&7U),copperY=static_cast<int>((copperVein>>8U)%7U),copperZ=static_cast<int>((copperVein>>12U)&7U);
+    const int ironDX=localX-ironX,ironDY=(y%6)-ironY,ironDZ=localZ-ironZ;
+    const int copperDX=localX-copperX,copperDY=(y%7)-copperY,copperDZ=localZ-copperZ;
+    const bool ironPocket=(ironVein%11U)==0U&&ironDX*ironDX+ironDY*ironDY+ironDZ*ironDZ<=5;
+    const bool copperPocket=(copperVein%9U)==0U&&copperDX*copperDX+copperDY*copperDY+copperDZ*copperDZ<=7;
     const std::uint32_t ore=hash3(wx,y,wz,seed^0x0A11CE55U);
-    if(y<24&&(ore%211U)==0U)id=kIronOre;
-    else if(y>=8&&y<40&&(ore%173U)==0U)id=kCopperOre;
+    if(y<24&&ironPocket)id=kIronOre;
+    else if(y>=8&&y<40&&copperPocket)id=kCopperOre;
     else if((ore%127U)==0U)id=kCoalOre;
    }
    chunk.setLocal(x,y,z,id);
