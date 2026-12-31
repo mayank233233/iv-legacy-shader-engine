@@ -650,7 +650,32 @@ void EntityManager::dropHostileLoot(HostileMob& mob)noexcept{
   if(mob.kind==HostileKind::ElderGuardian)spawnDrop(items.find("minecraft:prismarine_crystals"),1,mob.x,mob.y+0.25f,mob.z);
  }else if(mob.kind==HostileKind::Ravager){
   if((nextRandom(mob.randomState)&1U)!=0U)spawnDrop(items.find("minecraft:saddle"),1,mob.x,mob.y+0.2f,mob.z);
- }else if(mob.kind==HostileKind::Vex){
+ }else if(mob.kind==HostileKind::WitherSkeleton){
+  spawnDrop(items.find("minecraft:bone"),count,mob.x,mob.y+0.2f,mob.z);
+  spawnDrop(items.find("minecraft:coal"),count,mob.x,mob.y+0.25f,mob.z);
+  if((nextRandom(mob.randomState)&31U)==0U)spawnDrop(items.find("minecraft:wither_skeleton_skull"),1,mob.x,mob.y+0.3f,mob.z);
+ }else if(mob.kind==HostileKind::Bogged){
+  spawnDrop(items.find("minecraft:bone"),count,mob.x,mob.y+0.2f,mob.z);
+  spawnDrop(items.find("minecraft:arrow"),count,mob.x,mob.y+0.25f,mob.z);
+ }else if(mob.kind==HostileKind::Piglin){
+  spawnDrop(items.find("minecraft:gold_nugget"),static_cast<std::uint16_t>(1U+(nextRandom(mob.randomState)&3U)),mob.x,mob.y+0.2f,mob.z);
+ }else if(mob.kind==HostileKind::PiglinBrute){
+  spawnDrop(items.find("minecraft:gold_ingot"),1,mob.x,mob.y+0.2f,mob.z);
+ }else if(mob.kind==HostileKind::Hoglin){
+  spawnDrop(items.find("minecraft:porkchop"),static_cast<std::uint16_t>(2U+(nextRandom(mob.randomState)&3U)),mob.x,mob.y+0.2f,mob.z);
+ }else if(mob.kind==HostileKind::Zoglin||mob.kind==HostileKind::ZombieVillager){
+  spawnDrop(items.find("minecraft:rotten_flesh"),count,mob.x,mob.y+0.2f,mob.z);
+ }else if(mob.kind==HostileKind::Shulker){
+  if((nextRandom(mob.randomState)&1U)==0U)spawnDrop(items.find("minecraft:shulker_shell"),1,mob.x,mob.y+0.2f,mob.z);
+ }else if(mob.kind==HostileKind::Wither){
+  spawnDrop(items.find("minecraft:nether_star"),1,mob.x,mob.y+0.2f,mob.z);
+ }else if(mob.kind==HostileKind::Blaze){
+  spawnDrop(items.find("minecraft:blaze_rod"),static_cast<std::uint16_t>(1U+(nextRandom(mob.randomState)&1U)),mob.x,mob.y+0.2f,mob.z);
+ }else if(mob.kind==HostileKind::Ghast){
+  spawnDrop(items.find("minecraft:ghast_tear"),1,mob.x,mob.y+0.2f,mob.z);
+ }else if(mob.kind==HostileKind::Breeze){
+  spawnDrop(items.find("minecraft:breeze_rod"),1,mob.x,mob.y+0.2f,mob.z);
+ }else if(mob.kind==HostileKind::Vex||mob.kind==HostileKind::Silverfish||mob.kind==HostileKind::Endermite){
   return;
  }else{
   spawnDrop(items.find("minecraft:string"),count,mob.x,mob.y+0.2f,mob.z);
