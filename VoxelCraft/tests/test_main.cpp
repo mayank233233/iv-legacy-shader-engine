@@ -656,14 +656,14 @@ void testWorldGenerationFeaturesAndDeterminism(){
    const int lx=static_cast<int>(wx-chunkX*16),lz=static_cast<int>(wz-chunkZ*16);
    CHECK(wellChunk.getLocal(lx,baseY+1,lz)==kSand);
    CHECK(wellChunk.getLocal(lx,baseY+2,lz)==kWater);
-   CHECK(wellChunk.getLocal(lx,baseY+5,lz)==kSand);
+   CHECK(wellChunk.getLocal(lx,baseY+5,lz)==kAir);
    for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx){
     const auto sx=wx+dx,sz=wz+dz;
     const auto cx=floorDivTest(sx,16),cz=floorDivTest(sz,16);
     Chunk part({static_cast<std::int32_t>(cx),static_cast<std::int32_t>(cz)},4);
     TerrainGenerator::populate(part,seed);
     const int px=static_cast<int>(sx-cx*16),pz=static_cast<int>(sz-cz*16);
-    CHECK(part.getLocal(px,baseY+5,pz)==kSand);
+    if(std::abs(dx)==2||std::abs(dz)==2)CHECK(part.getLocal(px,baseY+5,pz)==kSand);else CHECK(part.getLocal(px,baseY+5,pz)==kAir);
     if(std::abs(dx)==2||std::abs(dz)==2)CHECK(part.getLocal(px,baseY+2,pz)==kSand);
     else CHECK(part.getLocal(px,baseY+2,pz)==kWater);
    }
