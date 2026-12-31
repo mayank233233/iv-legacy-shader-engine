@@ -3,7 +3,7 @@ name: VoxelCraft Win32 x86
 on:
   push:
     branches:
-      - voxelcraft/rebuild-0.2
+      - 'voxelcraft/**'
     paths:
       - "VoxelCraft/**"
       - ".github/workflows/voxelcraft.yml"
