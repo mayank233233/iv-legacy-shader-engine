@@ -220,4 +220,62 @@ float Inventory::armorToughness() const noexcept {
 bool Inventory::restoreSelection(std::size_t i) noexcept {if(i>=kHotbarSlots)return false;selected_=i;return true;}
 void Inventory::clear() noexcept {slots_={};equipment_={};selected_=0;}
 const InventorySlot& Inventory::slot(std::size_t i) const noexcept {static const InventorySlot empty{};return i<slots_.size()?slots_[i]:empty;}
+
+bool InventoryCursor::leftClick(Inventory& inventory,std::size_t index) noexcept {
+    if(index>=kInventorySlots)return false;
+    const InventorySlot target=inventory.slot(index);
+    if(held_.empty()){
+        if(target.empty())return false;
+        held_=target;
+        return inventory.restoreSlot(index,kInvalidItem,0);
+    }
+    if(target.empty()){
+        if(!inventory.restoreSlot(index,held_.item,held_.count,held_.damage))return false;
+        held_={};
+        return true;
+    }
+    if(target.item==held_.item&&target.damage==0&&held_.damage==0){
+        const auto limit=ItemRegistry::defaults().get(held_.item).maxStackSize;
+        if(target.count>=limit)return false;
+        const auto moved=std::min<std::uint16_t>(held_.count,static_cast<std::uint16_t>(limit-target.count));
+        if(!moved)return false;
+        if(!inventory.restoreSlot(index,target.item,static_cast<std::uint16_t>(target.count+moved),target.damage))return false;
+        held_.count=static_cast<std::uint16_t>(held_.count-moved);
+        if(!held_.count)held_={};
+        return true;
+    }
+    if(!inventory.restoreSlot(index,held_.item,held_.count,held_.damage))return false;
+    held_=target;
+    return true;
+}
+bool InventoryCursor::rightClick(Inventory& inventory,std::size_t index) noexcept {
+    if(index>=kInventorySlots)return false;
+    const InventorySlot target=inventory.slot(index);
+    if(held_.empty()){
+        if(target.empty())return false;
+        const std::uint16_t take=static_cast<std::uint16_t>((target.count+1U)/2U);
+        if(!inventory.restoreSlot(index,target.item,static_cast<std::uint16_t>(target.count-take),target.damage))return false;
+        held_={target.item,take,target.damage};
+        return true;
+    }
+    if(target.empty()){
+        if(!inventory.restoreSlot(index,held_.item,1,held_.damage))return false;
+        if(--held_.count==0)held_={};
+        return true;
+    }
+    if(target.item!=held_.item||target.damage!=0||held_.damage!=0)return false;
+    const auto limit=ItemRegistry::defaults().get(held_.item).maxStackSize;
+    if(target.count>=limit)return false;
+    if(!inventory.restoreSlot(index,target.item,static_cast<std::uint16_t>(target.count+1U),target.damage))return false;
+    if(--held_.count==0)held_={};
+    return true;
+}
+bool InventoryCursor::returnToInventory(Inventory& inventory) noexcept {
+    if(held_.empty())return true;
+    const auto moved=inventory.addUpTo(held_.item,held_.count);
+    if(moved==0)return false;
+    held_.count=static_cast<std::uint16_t>(held_.count-moved);
+    if(!held_.count)held_={};
+    return held_.empty();
+}
 } // namespace voxelcraft
