@@ -21,6 +21,12 @@ RgbaImage makeBuiltinBlockTexture(std::uint16_t textureId) {
     image.pixels.resize(16U * 16U * 4U);
     std::array<int,3> base{{128,128,128}};
     switch (textureId) {
+    case 1: base={{118,118,122}}; break;    // stone
+    case 2: base={{121,83,54}}; break;      // dirt
+    case 3: base={{92,150,65}}; break;      // grass top
+    case 4: base={{121,83,54}}; break;      // grass side
+    case 5: base={{165,211,224}}; break;    // glass
+    case 6: base={{235,187,82}}; break;     // glowstone
     case 7: base={{125,91,55}}; break;       // oak bark
     case 8: base={{166,128,79}}; break;      // oak end grain
     case 9: base={{67,125,52}}; break;       // oak leaves
@@ -48,6 +54,12 @@ RgbaImage makeBuiltinBlockTexture(std::uint16_t textureId) {
         int variation=static_cast<int>((h>>27U)&15U)-7;
         bool dark=false,bright=false;
         switch(textureId) {
+        case 1: dark=(h%5U)==0U;bright=(h%17U)==0U;break;
+        case 2: dark=(h%6U)==0U;bright=(h%19U)==0U;break;
+        case 3: dark=(h%8U)==0U;bright=(h%13U)==0U;break;
+        case 4: dark=(y<3U)||(h%8U)==0U;bright=(h%17U)==0U;break;
+        case 5: dark=((x+y)%7U)==0U;bright=((x+2U*y)%9U)==0U;break;
+        case 6: dark=(h%9U)==0U;bright=(h%3U)==0U;break;
         case 7: dark=(x%4U==0U)||((h&31U)==0U); break;
         case 8: { const int dx=static_cast<int>(x)-7,dy=static_cast<int>(y)-7;
                   const int ring=(dx*dx+dy*dy)/5; dark=(ring%2)==0; break; }
@@ -67,10 +79,11 @@ RgbaImage makeBuiltinBlockTexture(std::uint16_t textureId) {
         int shade=variation+(dark?-27:0)+(bright?18:0);
         if(textureId==8||textureId==18) shade=variation+(dark?-19:7);
         if(textureId==12) shade=variation+(dark?-12:0);
+        if(textureId==5) shade=variation+(dark?-12:10);
         const std::size_t offset=(static_cast<std::size_t>(y)*16U+x)*4U;
         for(std::size_t c=0;c<3;++c)
             image.pixels[offset+c]=static_cast<std::uint8_t>(std::max(0,std::min(255,base[c]+shade)));
-        image.pixels[offset+3]=255;
+        image.pixels[offset+3]=textureId==5?static_cast<std::uint8_t>(150U+((h>>24U)&63U)):255;
     }
     return image;
 }
