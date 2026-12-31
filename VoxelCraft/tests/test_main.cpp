@@ -532,10 +532,12 @@ void testInventoryCursorInteractions(){
  CHECK(cursor.leftClick(inv,2));CHECK(inv.slot(2).item==stone&&inv.slot(2).count==32&&cursor.empty());
  CHECK(cursor.leftClick(inv,2));CHECK(cursor.held().count==32&&inv.slot(2).empty());
  CHECK(inv.restoreSlot(3,dirt,7));CHECK(cursor.leftClick(inv,3));
- CHECK(cursor.held().item==dirt&&inv.slot(3).empty());
- CHECK(cursor.leftClick(inv,2));CHECK(inv.slot(2).item==dirt&&cursor.held().item==stone);
+ CHECK(cursor.held().item==dirt&&inv.slot(3).item==stone);
+ CHECK(cursor.leftClick(inv,2));CHECK(inv.slot(2).item==dirt&&cursor.empty());
+ CHECK(cursor.leftClick(inv,3));CHECK(cursor.held().item==stone);
+ CHECK(cursor.leftClick(inv,2));CHECK(inv.slot(2).item==stone&&cursor.held().item==dirt);
  CHECK(cursor.returnToInventory(inv));CHECK(cursor.empty());
- CHECK(inv.countOf(stone)==32&&inv.countOf(dirt)==7);
+ CHECK(inv.countOf(stone)==64&&inv.countOf(dirt)==7);
  CHECK(inv.restoreSlot(4,apple,9));CHECK(cursor.rightClick(inv,4));
  CHECK(cursor.held().item==apple&&cursor.held().count==5&&inv.slot(4).count==4);
  Inventory full;for(std::size_t i=0;i<kInventorySlots;++i)CHECK(full.restoreSlot(i,stone,64));
