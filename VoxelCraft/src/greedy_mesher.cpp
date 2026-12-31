@@ -33,7 +33,8 @@ void GreedyMesher::append(Mesh& mesh,const BlockSampler& sample,const BlockRegis
     std::fill(mask.begin(),mask.end(),FaceKey{});
     for(int j=0;j<16;++j)for(int i=0;i<16;++i){
      std::array<int,3> own{{0,0,0}};own[axis]=direction>0?plane-1:plane;own[u]=i;own[v]=j;
-     const BlockId id=blocks[voxelIndex(own[0],own[1],own[2])];
+     const bool ownInside=own[0]>=0&&own[0]<16&&own[1]>=0&&own[1]<16&&own[2]>=0&&own[2]<16;
+     const BlockId id=ownInside?blocks[voxelIndex(own[0],own[1],own[2])]:sample(own[0],own[1],own[2]);
      if(id==kAir)continue;
      auto other=own;other[axis]+=direction;
      const bool inside=other[0]>=0&&other[0]<16&&other[1]>=0&&other[1]<16&&other[2]>=0&&other[2]<16;
@@ -72,7 +73,8 @@ std::size_t GreedyMesher::countVisibleUnitFaces(const BlockSampler& sample,const
  for(int axis=0;axis<3;++axis){const int u=(axis+1)%3,v=(axis+2)%3;
   for(int d:{-1,1})for(int p=0;p<=16;++p)for(int j=0;j<16;++j)for(int i=0;i<16;++i){
    std::array<int,3> a{{0,0,0}};a[axis]=d>0?p-1:p;a[u]=i;a[v]=j;
-   const BlockId id=blocks[voxelIndex(a[0],a[1],a[2])];
+   const bool ownInside=a[0]>=0&&a[0]<16&&a[1]>=0&&a[1]<16&&a[2]>=0&&a[2]<16;
+   const BlockId id=ownInside?blocks[voxelIndex(a[0],a[1],a[2])]:sample(a[0],a[1],a[2]);
    if(id==kAir)continue;
    auto b=a;b[axis]+=d;
    const bool inside=b[0]>=0&&b[0]<16&&b[1]>=0&&b[1]<16&&b[2]>=0&&b[2]<16;
