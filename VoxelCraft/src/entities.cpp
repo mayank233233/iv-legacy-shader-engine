@@ -457,7 +457,7 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
     if(length>0.001f){
      const float speed=warden?20.0f:(guardian?24.0f:(breeze?10.0f:((blaze||ghast)?8.0f:(shulker?6.0f:(witch?7.0f:(evoker?8.0f:((mob.kind==HostileKind::Drowned||pillager)?11.0f:9.0f)))))));
      const float flightTime=std::min(1.5f,length/speed);
-     const float verticalVelocity=ty/length*speed+((guardian||warden)?0.0f:2.0f*flightTime);
+     const float verticalVelocity=ty/length*speed+((guardian||warden||breeze||ghast||shulker)?0.0f:2.0f*flightTime);
      try{
       ProjectileKind projectileKind=ProjectileKind::Arrow;
       if(witch){
