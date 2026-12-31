@@ -1120,7 +1120,14 @@ void testPassiveAnimalSpawningAndWander(){
  for(const auto& animal:entities.animals()){
   CHECK(std::isfinite(animal.x)&&std::isfinite(animal.y)&&std::isfinite(animal.z));
   CHECK(animal.y>=1.0f);
+  CHECK(animal.walkTimer>=0.0f);
  }
+ const auto autosavePath=std::filesystem::temp_directory_path()/"voxelcraft-animal-autosave-regression.vxe";
+ std::error_code autosaveIgnored;std::filesystem::remove(autosavePath,autosaveIgnored);
+ std::string autosaveError;
+ CHECK(EntityStore::save(entities,autosavePath,&autosaveError));
+ CHECK(autosaveError.empty());
+ std::filesystem::remove(autosavePath,autosaveIgnored);
  if(!entities.animals().empty()){
   const AnimalEntity target=entities.animals().front();
   const float ox=target.x-2.0f,oy=target.y+0.55f,oz=target.z;
