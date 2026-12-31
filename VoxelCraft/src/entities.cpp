@@ -262,6 +262,8 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
                                    SurvivalState& survival,Inventory& inventory)noexcept{
  if(!std::isfinite(dt)||dt<=0.0f||!survival.alive())return;
  dt=std::min(dt,0.1f);
+ if(SurvivalSystem::hasEffect(survival,StatusEffectKind::Levitation))
+  player.velocityY=std::min(5.0f,player.velocityY+6.0f*dt);
  hostileSpawnTimer_-=dt;
  if(hostileSpawnTimer_<=0.0f){
   spawnHostilesNear(world,player.x,player.y,player.z);
@@ -606,6 +608,18 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   constexpr int substeps=4;
   const float step=dt/static_cast<float>(substeps);
   for(int part=0;part<substeps&&!consumed;++part){
+   if(it->kind==ProjectileKind::ShulkerBullet){
+    const float tx=player.x-it->x,ty=(player.y+0.9f)-it->y,tz=player.z-it->z;
+    const float targetLength=std::sqrt(tx*tx+ty*ty+tz*tz);
+    const float currentLength=std::sqrt(it->velocityX*it->velocityX+it->velocityY*it->velocityY+it->velocityZ*it->velocityZ);
+    if(targetLength>0.001f&&currentLength>0.001f){
+     const float speed=std::max(4.0f,currentLength);
+     const float blend=std::min(1.0f,step*1.8f);
+     it->velocityX+=(tx/targetLength*speed-it->velocityX)*blend;
+     it->velocityY+=(ty/targetLength*speed-it->velocityY)*blend;
+     it->velocityZ+=(tz/targetLength*speed-it->velocityZ)*blend;
+    }
+   }
    if(it->kind!=ProjectileKind::GuardianBeam&&it->kind!=ProjectileKind::ElderGuardianBeam&&it->kind!=ProjectileKind::SonicBoom&&it->kind!=ProjectileKind::WindCharge&&it->kind!=ProjectileKind::LargeFireball&&it->kind!=ProjectileKind::ShulkerBullet&&it->kind!=ProjectileKind::WitherSkull)it->velocityY-=4.0f*step;
    it->x+=it->velocityX*step;it->y+=it->velocityY*step;it->z+=it->velocityZ*step;
    it->lifetime-=step;
