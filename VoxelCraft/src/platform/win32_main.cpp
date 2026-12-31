@@ -239,7 +239,7 @@ void initializeWorld() {
             const DWORD yawLength=GetEnvironmentVariableA("VOXELCRAFT_PLAYTEST_YAW",playtestYaw,static_cast<DWORD>(sizeof(playtestYaw)));
             if(yawLength>0&&yawLength<sizeof(playtestYaw)){
                 char* yawEnd=nullptr;const float yaw=std::strtof(playtestYaw,&yawEnd);
-                if(yawEnd&&*yawEnd=='\\0'&&std::isfinite(yaw)&&std::fabs(yaw)<=360.0f)gYaw=yaw;
+                if(yawEnd&&*yawEnd=='\0'&&std::isfinite(yaw)&&std::fabs(yaw)<=360.0f)gYaw=yaw;
             }
         }
     }
