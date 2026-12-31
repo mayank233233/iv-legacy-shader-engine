@@ -49,6 +49,7 @@ class InventoryCursor {
 public:
     bool leftClick(Inventory& inventory,std::size_t slot) noexcept;
     bool rightClick(Inventory& inventory,std::size_t slot) noexcept;
+    bool clickEquipment(Inventory& inventory,EquipmentSlot slot) noexcept;
     bool returnToInventory(Inventory& inventory) noexcept;
     const InventorySlot& held() const noexcept { return held_; }
     bool empty() const noexcept { return held_.empty(); }
