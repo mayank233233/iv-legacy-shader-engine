@@ -61,6 +61,8 @@ int TerrainGenerator::surfaceHeight(std::int32_t x,std::int32_t z,std::uint32_t 
  }else if(biome==BiomeKind::Snowy){
   height+=2.0;
  }
+ const double riverSignal=std::fabs(noise2(x,z,96,seed^0x6D2B79F5U));
+ if(riverSignal<0.045)height=std::min(height,8.0+riverSignal*28.0);
  return std::max(5,std::min(56,static_cast<int>(std::floor(height+0.5))));
 }
 void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
@@ -76,7 +78,8 @@ void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
   const bool desert=biome==BiomeKind::Desert;
   const bool snowy=biome==BiomeKind::Snowy;
   const bool mountain=biome==BiomeKind::Mountains;
-  const bool beach=top<=11&&!desert&&!snowy;
+  const bool river=top<=10;
+  const bool beach=top<=11&&!desert&&!snowy&&!river;
   for(int y=0;y<=top;++y){
    bool cave=false;
    if(y>=5&&y<top-4){
@@ -88,12 +91,14 @@ void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
    BlockId id=kStone;
    if(y==0)id=kStone;
    else if(y==top){
-    if(desert||beach)id=kSand;
+    if(river)id=kGravel;
+    else if(desert||beach)id=kSand;
     else if(snowy)id=kSnowBlock;
     else if(mountain&&top>34)id=kStone;
     else id=kGrass;
    }else if(y>=top-3){
-    if(desert||beach)id=kSand;
+    if(river)id=kGravel;
+    else if(desert||beach)id=kSand;
     else if(snowy)id=kDirt;
     else if(mountain&&top>34&&y>=top-1)id=kStone;
     else id=kDirt;
