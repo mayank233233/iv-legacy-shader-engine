@@ -22,7 +22,7 @@ This roadmap describes the current `voxelcraft/item-behaviors` branch. A checked
 - [x] CPU texture atlas, UV mapping and Windows PNG decode.
 - [x] Optional import path for a version-matched, appropriately licensed texture pack.
 - [x] Budgeted sky/block-light propagation and edit invalidation.
-- [ ] Persist world seed and generator version in world metadata.
+- [x] Persist world seed and generator version in checksummed world metadata; load the saved seed before chunk generation and refuse generation when metadata is corrupt or from an unsupported generator version.
 - [ ] Animated block textures, texture metadata and resource reload UI.
 - [ ] Separate opaque, cutout and translucent mesh queues.
 - [ ] Differential verification against vanilla world-generation fixtures.
