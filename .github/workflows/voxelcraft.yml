@@ -7,6 +7,7 @@ on:
       - voxelcraft/item-behaviors
       - voxelcraft/world-management
       - voxelcraft/world-management-verified
+      - voxelcraft/desert-well-worldgen
     paths:
       - "VoxelCraft/**"
       - ".github/workflows/voxelcraft.yml"
