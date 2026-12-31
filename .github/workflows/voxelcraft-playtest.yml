@@ -3,8 +3,7 @@ name: VoxelCraft Windows GUI Playtest
 on:
   push:
     branches:
-      - voxelcraft/legacy-gl-fallback
-      - voxelcraft/legacy-renderer-optimization
+      - 'voxelcraft/**'
     paths:
       - ".github/workflows/voxelcraft-playtest.yml"
       - "VoxelCraft/**"
