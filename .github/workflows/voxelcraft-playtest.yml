@@ -106,6 +106,7 @@ jobs:
           if (-not $proc.WaitForExit(5000)) { Stop-Process -Id $proc.Id -Force }
           $env:VOXELCRAFT_PLAYTEST_X = "649"
           $env:VOXELCRAFT_PLAYTEST_Z = "298"
+          $env:VOXELCRAFT_FORCE_TEXTURES = "1"
           $desertProc = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 12
           $desertProc.Refresh()
