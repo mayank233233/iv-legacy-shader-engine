@@ -62,7 +62,9 @@ std::size_t GreedyMesher::countVisibleUnitFaces(const BlockSampler& sample,const
  for(int axis=0;axis<3;++axis){const int u=(axis+1)%3,v=(axis+2)%3;
   for(int d:{-1,1})for(int p=0;p<=16;++p)for(int j=0;j<16;++j)for(int i=0;i<16;++i){
    std::array<int,3> a{{0,0,0}};a[axis]=d>0?p-1:p;a[u]=i;a[v]=j;auto b=a;b[axis]+=d;
-   if(registry.shouldRenderFace(sample(a[0],a[1],a[2]),sample(b[0],b[1],b[2])))++count;
+   const BlockId id=sample(a[0],a[1],a[2]);
+   if(id==kAir)continue;
+   if(registry.shouldRenderFace(id,sample(b[0],b[1],b[2])))++count;
   }
  }return count;
 }
