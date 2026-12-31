@@ -485,8 +485,7 @@ void clickInventory(int x,int y,int width,int height){
         if(equipmentIndex<0||equipmentIndex>=5||rx-static_cast<float>(equipmentIndex)*(cell+gap)>cell)return;
         const std::array<EquipmentSlot,5> equipmentSlots{{EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet,EquipmentSlot::Offhand}};
         const EquipmentSlot equipment=equipmentSlots[static_cast<std::size_t>(equipmentIndex)];
-        if(gInventorySwapSource>=0){gInventory.equipFromSlot(static_cast<std::size_t>(gInventorySwapSource),equipment);gInventorySwapSource=-1;}
-        else for(std::size_t i=0;i<kInventorySlots;++i)if(gInventory.slot(i).empty()&&gInventory.unequipToSlot(equipment,i))break;
+        gInventoryCursor.clickEquipment(gInventory,equipment);
         return;
     }
     const int column=static_cast<int>(rx/(cell+gap)),row=static_cast<int>(ry/(cell+gap));
