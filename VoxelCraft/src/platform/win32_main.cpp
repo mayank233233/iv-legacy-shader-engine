@@ -177,7 +177,8 @@ void loadTextureAtlas() {
     for(std::uint16_t id=7;id<=21;++id)images.emplace(id,makeBuiltinBlockTexture(id));
     gPackTexturesLoaded = loadedCount > 0;
     std::string error;
-    if (!gTextureAtlas.build(images, 1024, 1, &error)) return;
+    // 21 repeated 16x16 material tiles need a 2048-square atlas.
+    if (!gTextureAtlas.build(images, 2048, 1, &error)) return;
 
     glGenTextures(1, &gAtlasTexture);
     if (gAtlasTexture == 0) return;
