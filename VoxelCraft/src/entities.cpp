@@ -186,7 +186,7 @@ bool EntityManager::spawnHostile(HostileKind kind,float x,float y,float z,std::u
     hostiles_.size()>=kMaxHostiles)return false;
  try{
   HostileMob mob;mob.x=x;mob.y=y;mob.z=z;mob.kind=kind;mob.randomState=seed?seed:1U;
-  mob.size=kind==HostileKind::Slime?2U:1U;
+  mob.size=(kind==HostileKind::Slime||kind==HostileKind::MagmaCube)?2U:1U;
   mob.health=maxHostileHealth(kind,mob.size);
   mob.attackCooldown=0.35f+static_cast<float>(nextRandom(mob.randomState)%100U)/100.0f;
   hostiles_.push_back(mob);return true;
@@ -587,7 +587,7 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
    else if(pillager||mob.kind==HostileKind::Skeleton||mob.kind==HostileKind::Stray)speed=1.8f;
    else if(evoker||witch)speed=1.6f;
    else if(mob.kind==HostileKind::Enderman)speed=3.2f;
-   else if(mob.kind==HostileKind::Slime)speed=1.2f+0.3f*static_cast<float>(mob.size);
+   else if(mob.kind==HostileKind::Slime||mob.kind==HostileKind::MagmaCube)speed=1.2f+0.3f*static_cast<float>(mob.size);
    else if(spiderMob)speed=2.8f;
    const float forwardX=dx/distance,forwardZ=dz/distance;
    const float probeDistance=std::max(0.55f,speed*dt*3.0f);
@@ -814,6 +814,9 @@ void EntityManager::dropHostileLoot(HostileMob& mob)noexcept{
   spawnDrop(items.find("minecraft:porkchop"),static_cast<std::uint16_t>(2U+(nextRandom(mob.randomState)&3U)),mob.x,mob.y+0.2f,mob.z);
  }else if(mob.kind==HostileKind::Zoglin||mob.kind==HostileKind::ZombieVillager){
   spawnDrop(items.find("minecraft:rotten_flesh"),count,mob.x,mob.y+0.2f,mob.z);
+ }else if(mob.kind==HostileKind::MagmaCube){
+  if(mob.size==1U)spawnDrop(items.find("minecraft:magma_cream"),static_cast<std::uint16_t>(1U+(nextRandom(mob.randomState)&1U)),mob.x,mob.y+0.2f,mob.z);
+  return;
  }else if(mob.kind==HostileKind::Shulker){
   if((nextRandom(mob.randomState)&1U)==0U)spawnDrop(items.find("minecraft:shulker_shell"),1,mob.x,mob.y+0.2f,mob.z);
  }else if(mob.kind==HostileKind::Wither){
@@ -862,12 +865,12 @@ bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,floa
  if(target->health==0){
   HostileMob defeated=*target;
   hostiles_.erase(target);
-  if(defeated.kind==HostileKind::Slime&&defeated.size>1U){
+  if((defeated.kind==HostileKind::Slime||defeated.kind==HostileKind::MagmaCube)&&defeated.size>1U){
    const std::uint8_t childSize=static_cast<std::uint8_t>(defeated.size/2U);
    const std::uint32_t childCount=2U+(nextRandom(defeated.randomState)&1U);
    for(std::uint32_t child=0;child<childCount&&hostiles_.size()<kMaxHostiles;++child){
     const float offset=(child%2U==0U?0.25f:-0.25f);
-    if(spawnHostile(HostileKind::Slime,defeated.x+offset,defeated.y,defeated.z-offset,defeated.randomState+child+1U)){
+    if(spawnHostile(defeated.kind,defeated.x+offset,defeated.y,defeated.z-offset,defeated.randomState+child+1U)){
      hostiles_.back().size=childSize;
      hostiles_.back().health=static_cast<int>(childSize*childSize);
     }
