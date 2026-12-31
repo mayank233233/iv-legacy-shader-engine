@@ -208,8 +208,11 @@ void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
    }
    for(int dz:{-2,2})for(int dx:{-2,2})
     for(int y=baseY+2;y<=baseY+4;++y)put(wx+dx,y,wz+dz,kSand);
+   // A sandstone roof ring leaves the 3x3 center open, like a real
+   // desert well canopy; the water remains visible from above.
    for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx)
-    put(wx+dx,baseY+5,wz+dz,kSand);
+    if(std::abs(dx)==2||std::abs(dz)==2)
+     put(wx+dx,baseY+5,wz+dz,kSand);
   }
  }
 
