@@ -1049,6 +1049,14 @@ void testRuntimeAutosaveAfterWorldSimulation(){
  if(!PlayerStore::save(playerPath,player,inventory,survival,&error))std::cerr<<"Runtime player autosave failed: "<<error<<"\n";
  CHECK(error.empty());
  error.clear();
+ for(const auto& animal:entities.animals()){
+  if(!std::isfinite(animal.x)||!std::isfinite(animal.y)||!std::isfinite(animal.z)||!std::isfinite(animal.yaw)||
+     !std::isfinite(animal.thinkTimer)||!std::isfinite(animal.walkTimer)||!std::isfinite(animal.knockbackX)||!std::isfinite(animal.knockbackZ)||
+     std::fabs(animal.knockbackX)>5.0f||std::fabs(animal.knockbackZ)>5.0f||animal.yaw<0.0f||animal.yaw>=360.0f||
+     animal.health<1||animal.health>10||animal.thinkTimer<0.0f||animal.thinkTimer>60.0f||animal.walkTimer<0.0f||animal.walkTimer>60.0f||animal.randomState==0U||
+     static_cast<std::uint8_t>(animal.kind)>static_cast<std::uint8_t>(AnimalKind::Cow))
+   std::cerr<<"Invalid runtime animal x="<<animal.x<<" y="<<animal.y<<" z="<<animal.z<<" yaw="<<animal.yaw<<" health="<<animal.health<<" think="<<animal.thinkTimer<<" walk="<<animal.walkTimer<<" kb="<<animal.knockbackX<<","<<animal.knockbackZ<<" rng="<<animal.randomState<<" kind="<<static_cast<int>(animal.kind)<<"\n";
+ }
  if(!EntityStore::save(entities,entityPath,&error))std::cerr<<"Runtime entity autosave failed: "<<error<<"\n";
  CHECK(error.empty());
  EntityManager restored;error.clear();
