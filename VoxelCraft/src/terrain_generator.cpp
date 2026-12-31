@@ -48,7 +48,12 @@ Biome TerrainGenerator::biomeAt(std::int32_t x,std::int32_t z,std::uint32_t seed
 int TerrainGenerator::surfaceHeight(std::int32_t x,std::int32_t z,std::uint32_t seed)noexcept{
  const double broad=noise2(x,z,64,seed)*6.0,medium=noise2(x,z,24,seed^0xA511E9B3U)*3.0;
  const double detail=noise2(x,z,9,seed^0x63D83595U)*1.5;
- return std::max(4,std::min(40,13+static_cast<int>(std::floor(broad+medium+detail+0.5))));
+ double height=13.0+broad+medium+detail;
+ const Biome biome=biomeAt(x,z,seed);
+ if(biome==Biome::Desert)height=11.0+(height-13.0)*0.35;
+ else if(biome==Biome::Snowy)height+=6.0;
+ else if(biome==Biome::Forest)height+=1.0;
+ return std::max(4,std::min(40,static_cast<int>(std::floor(height+0.5))));
 }
 void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
  const std::int64_t ox=static_cast<std::int64_t>(chunk.position().x)*16,oz=static_cast<std::int64_t>(chunk.position().z)*16;
