@@ -291,6 +291,15 @@ bool InventoryCursor::clickEquipment(Inventory& inventory,EquipmentSlot slot) no
 }
 bool InventoryCursor::returnToInventory(Inventory& inventory) noexcept {
     if(held_.empty())return true;
+    if(held_.damage!=0){
+        for(std::size_t i=0;i<kInventorySlots;++i){
+            if(!inventory.slot(i).empty())continue;
+            if(!inventory.restoreSlot(i,held_.item,held_.count,held_.damage))return false;
+            held_={};
+            return true;
+        }
+        return false;
+    }
     const auto moved=inventory.addUpTo(held_.item,held_.count);
     if(moved==0)return false;
     held_.count=static_cast<std::uint16_t>(held_.count-moved);
