@@ -1,7 +1,7 @@
 #include "voxelcraft/block.hpp"
 namespace voxelcraft {
 namespace {
-const std::array<BlockDefinition,13> kBlocks{{
+const std::array<BlockDefinition,16> kBlocks{{
  {kAir,"air",false,false,RenderLayer::Translucent,0,0,{{0,0,0,0}},{{0,0,0,0,0,0}},0.0f,0.0f,0.6f,ToolType::None,false,{}, {},false,false},
  {kStone,"stone",true,true,RenderLayer::Opaque,0,15,{{118,118,122,255}},{{1,1,1,1,1,1}},1.5f,6.0f,0.6f,ToolType::Pickaxe,true},
  {kDirt,"dirt",true,true,RenderLayer::Opaque,0,15,{{121,83,54,255}},{{2,2,2,2,2,2}},0.5f,0.5f,0.6f,ToolType::Shovel,false},
@@ -15,6 +15,9 @@ const std::array<BlockDefinition,13> kBlocks{{
  {kWater,"water",false,false,RenderLayer::Translucent,0,2,{{65,123,194,150}},{{12,12,12,12,12,12}},100.0f,100.0f,0.6f,ToolType::None,false,{}, {},false,true},
  {kCoalOre,"coal_ore",true,true,RenderLayer::Opaque,0,15,{{74,74,76,255}},{{13,13,13,13,13,13}},3.0f,3.0f,0.6f,ToolType::Pickaxe,true},
  {kSnow,"snow",true,true,RenderLayer::Opaque,0,15,{{238,244,250,255}},{{14,14,14,14,14,14}},0.2f,0.2f,0.6f,ToolType::Shovel,false},
+ {kCactus,"cactus",true,true,RenderLayer::Opaque,0,15,{{72,143,64,255}},{{15,15,15,15,15,15}},0.4f,0.4f,0.6f,ToolType::None,false},
+ {kSpruceLog,"spruce_log",true,true,RenderLayer::Opaque,0,15,{{91,66,43,255}},{{16,16,16,16,16,16}},2.0f,2.0f,0.6f,ToolType::Axe,false},
+ {kSpruceLeaves,"spruce_leaves",true,false,RenderLayer::Cutout,0,1,{{43,92,66,235}},{{17,17,17,17,17,17}},0.2f,0.2f,0.6f,ToolType::Shears,false},
 }};
 const BlockDefinition kFallback{kAir,"unknown",false,false,RenderLayer::Translucent,0,0,{{255,0,255,255}},{{0,0,0,0,0,0}},0.0f,0.0f,0.6f,ToolType::None,false,{}, {},false,false};
 }
