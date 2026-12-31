@@ -214,7 +214,7 @@ void initializeWorld() {
        playtestZLength>0&&playtestZLength<sizeof(playtestZ)){
         char* endX=nullptr;char* endZ=nullptr;
         const long x=std::strtol(playtestX,&endX,10),z=std::strtol(playtestZ,&endZ,10);
-        if(endX&&*endX=='\\0'&&endZ&&*endZ=='\\0'&&
+        if(endX&&*endX=='\0'&&endZ&&*endZ=='\0'&&
            x>=std::numeric_limits<std::int32_t>::min()+16L&&x<=std::numeric_limits<std::int32_t>::max()-16L&&
            z>=std::numeric_limits<std::int32_t>::min()+16L&&z<=std::numeric_limits<std::int32_t>::max()-16L){
             gPlayer.x=static_cast<float>(x)+0.5f;
