@@ -15,7 +15,7 @@ The root repository README describes the separate GTA IV / Direct3D 9 project. T
 ## Implemented engine systems
 
 - 16×16 horizontal chunks divided into 16³ sections, compact 16-bit block IDs, and packed sky/block-light arrays.
-- Deterministic prototype terrain, caves, coal ore, beaches/water, and oak trees.
+- Deterministic multi-biome terrain with plains, forests, deserts, snowy regions and mountains; caves, beaches, water/ice, oak/spruce trees, and coal/iron/copper ore.
 - Bounded chunk streaming, CPU greedy meshing, neighbour-aware face suppression, mesh caching, and render-distance controls.
 - CPU texture atlas, UV mapping, PNG loading, optional licensed texture-pack import, and placeholder-colour fallback.
 - Player movement, mouse look, jumping, gravity, AABB collision, and voxel DDA targeting.
@@ -32,7 +32,7 @@ The root repository README describes the separate GTA IV / Direct3D 9 project. T
 
 The generated Java Edition 26.4.1 catalogue contains **1,686 item identifiers** (IDs 0–1685), English display names, translation keys, stack limits, durability where supplied, rarity, category, and feature flags. See [docs/ITEM_CATALOG.md](docs/ITEM_CATALOG.md).
 
-That is complete registry coverage for the source dataset, **not complete gameplay support for all 1,686 items**. Most entries are catalogue metadata only. The current world has a small block implementation and only a small subset of items can be placed, mined, consumed, equipped, or crafted. The current block-item mapping covers ten block types; the recipe list has seven entries. Item-specific icons, use actions, effects, attributes, enchantments, and many item behaviours remain unfinished. Do not describe this build as full Minecraft item parity.
+That is complete registry coverage for the source dataset, **not complete gameplay support for all 1,686 items**. Most entries are catalogue metadata only. The current world has a small block implementation and only a small subset of items can be placed, mined, consumed, equipped, or crafted. The current block-item mapping covers eighteen terrain/building block types; the recipe list has seven entries. Item-specific icons, use actions, effects, attributes, enchantments, and many item behaviours remain unfinished. Do not describe this build as full Minecraft item parity.
 
 ## Known gameplay and compatibility gaps
 
@@ -41,7 +41,7 @@ That is complete registry coverage for the source dataset, **not complete gamepl
 - Seven recipes are not the full crafting recipe catalogue; there is no complete recipe-book/3×3 crafting-grid implementation.
 - Many items still use generic placeholder inventory swatches rather than authentic per-item icons.
 - Creature AI is limited to three passive animal kinds and basic wandering; it is not full vanilla entity AI.
-- World generation is original prototype terrain, not seed-compatible vanilla terrain.
+- World generation is original multi-biome prototype terrain, not seed-compatible vanilla terrain.
 - Full vanilla food effects, status effects, enchantments, potion behaviour, item animations, sound, weather, redstone, fluids, hostile creature simulation, multiplayer, and reference-version differential verification are not complete.
 - Dropped items persist separately from player and chunk saves. A save/load unit test is not a substitute for a manual restart test on the target PC.
 - No physical Windows 8.1 / GMA 3100 playtest or target-PC FPS measurement has been established by hosted CI.
