@@ -439,12 +439,14 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   const bool ghast=mob.kind==HostileKind::Ghast;
   const bool bogged=mob.kind==HostileKind::Bogged;
   const bool shulker=mob.kind==HostileKind::Shulker;
+  const bool witherBoss=mob.kind==HostileKind::Wither;
   const bool rangedMob=mob.kind==HostileKind::Skeleton||witch||
       mob.kind==HostileKind::Stray||mob.kind==HostileKind::Drowned||pillager||evoker||guardian||
-      warden||breeze||blaze||ghast||bogged||shulker;
+      warden||breeze||blaze||ghast||bogged||shulker||witherBoss;
   float minimumRange=4.0f,maximumRange=13.0f;
   if(guardian){minimumRange=6.0f;maximumRange=elderGuardian?18.0f:14.0f;}
   else if(warden){minimumRange=5.0f;maximumRange=16.0f;}
+  else if(witherBoss){minimumRange=5.0f;maximumRange=18.0f;}
   else if(breeze){minimumRange=4.0f;maximumRange=14.0f;}
   else if(ghast){minimumRange=5.0f;maximumRange=18.0f;}
   else if(blaze){minimumRange=4.0f;maximumRange=14.0f;}
@@ -457,9 +459,9 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
     const float tx=player.x-mob.x,ty=(player.y+1.0f)-(mob.y+1.15f),tz=player.z-mob.z;
     const float length=std::sqrt(tx*tx+ty*ty+tz*tz);
     if(length>0.001f){
-     const float speed=warden?20.0f:(guardian?24.0f:(breeze?10.0f:((blaze||ghast)?8.0f:(shulker?6.0f:(witch?7.0f:(evoker?8.0f:((mob.kind==HostileKind::Drowned||pillager)?11.0f:9.0f)))))));
+     const float speed=(warden||witherBoss)?20.0f:(guardian?24.0f:(breeze?10.0f:((blaze||ghast)?8.0f:(shulker?6.0f:(witch?7.0f:(evoker?8.0f:((mob.kind==HostileKind::Drowned||pillager)?11.0f:9.0f)))))));
      const float flightTime=std::min(1.5f,length/speed);
-     const float verticalVelocity=ty/length*speed+((guardian||warden||breeze||ghast||shulker)?0.0f:2.0f*flightTime);
+     const float verticalVelocity=ty/length*speed+((guardian||warden||witherBoss||breeze||ghast||shulker)?0.0f:2.0f*flightTime);
      try{
       ProjectileKind projectileKind=ProjectileKind::Arrow;
       if(witch){
@@ -473,14 +475,37 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
       else if(evoker)projectileKind=ProjectileKind::EvokerBolt;
       else if(guardian)projectileKind=elderGuardian?ProjectileKind::ElderGuardianBeam:ProjectileKind::GuardianBeam;
       else if(warden)projectileKind=ProjectileKind::SonicBoom;
+      else if(witherBoss)projectileKind=ProjectileKind::WitherSkull;
       else if(breeze)projectileKind=ProjectileKind::WindCharge;
       else if(blaze)projectileKind=ProjectileKind::Fireball;
       else if(ghast)projectileKind=ProjectileKind::LargeFireball;
       else if(shulker)projectileKind=ProjectileKind::ShulkerBullet;
       const float lifetime=(warden?1.0f:3.0f);
       projectiles_.push_back({mob.x,mob.y+1.15f,mob.z,tx/length*speed,verticalVelocity,tz/length*speed,lifetime,projectileKind});
-      mob.attackCooldown=warden?2.4f:(shulker?4.0f:(guardian?(elderGuardian?3.0f:2.2f):(witch?2.8f:(evoker?2.5f:((mob.kind==HostileKind::Drowned||ghast)?2.5f:(pillager?2.2f:(breeze?2.2f:2.0f)))))));
+      mob.attackCooldown=(warden||witherBoss)?2.4f:(shulker?4.0f:(guardian?(elderGuardian?3.0f:2.2f):(witch?2.8f:(evoker?2.5f:((mob.kind==HostileKind::Drowned||ghast)?2.5f:(pillager?2.2f:(breeze?2.2f:2.0f)))))));
      }catch(...){mob.attackCooldown=0.25f;}
+    }
+   }
+   continue;
+  }
+  if(shulker)continue;
+  if(witherBoss){
+   mob.fuseTimer=std::fmod(mob.fuseTimer+dt*(mob.health<=150?1.8f:1.0f),6.28318530718f);
+   if(distance<=2.5f&&mob.attackCooldown<=0.0f){
+    SurvivalSystem::damage(survival,12,&inventory,false,true);
+    SurvivalSystem::applyEffect(survival,StatusEffectKind::Wither,8.0f,0);
+    const float horizontal=std::sqrt(dx*dx+dz*dz);
+    if(horizontal>0.001f){player.velocityX+=dx/horizontal*3.0f;player.velocityZ+=dz/horizontal*3.0f;}
+    mob.attackCooldown=1.5f;
+   }else{
+    const float targetX=player.x+std::cos(mob.fuseTimer)*2.0f;
+    const float targetZ=player.z+std::sin(mob.fuseTimer)*2.0f;
+    const float targetY=player.y+2.5f+std::sin(mob.fuseTimer*2.0f)*0.6f;
+    const float vx=targetX-mob.x,vy=targetY-mob.y,vz=targetZ-mob.z;
+    const float length=std::sqrt(vx*vx+vy*vy+vz*vz);
+    if(length>0.001f){
+     const float step=std::min(length,(mob.health<=150?3.2f:2.0f)*dt);
+     mob.x+=vx/length*step;mob.y+=vy/length*step;mob.z+=vz/length*step;
     }
    }
    continue;
