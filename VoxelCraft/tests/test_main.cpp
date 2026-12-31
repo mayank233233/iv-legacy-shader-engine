@@ -773,6 +773,7 @@ void testStatusEffects(){
  CHECK(SurvivalSystem::modifyAttackDamage(state,7)==0);
  CHECK(SurvivalSystem::modifyAttackDamage(state,0)==0);
  CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Regeneration,2.0f,0));
+ CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Burning,2.5f,0));
  CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Burning,3.0f,0));
  const int healthBefore=state.health;SurvivalSystem::update(state,0.5f,false);
  CHECK(state.health==healthBefore+1);
