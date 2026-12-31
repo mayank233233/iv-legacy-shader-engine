@@ -1030,7 +1030,7 @@ void testPlayerStoreStatusEffectsRoundTrip(){
 }
 void testRuntimeAutosaveAfterWorldSimulation(){
  using namespace voxelcraft;
- ChunkManager world(4,4);
+ ChunkManager world(64,4);
  for(int z=0;z<4;++z)for(int x=0;x<4;++x){
   Chunk* chunk=world.createChunk({x,z});CHECK(chunk!=nullptr);
   if(chunk)TerrainGenerator::populate(*chunk,0xC0FFEEU);
