@@ -25,6 +25,9 @@ struct TextureUv {
     float v1 = 1.0f;
 };
 
+// Deterministic 16x16 pixel-art fallback for block materials without pack art.
+RgbaImage makeBuiltinBlockTexture(std::uint16_t textureId);
+
 class TextureAtlas {
 public:
     bool build(const std::map<std::uint16_t, RgbaImage>& images,
