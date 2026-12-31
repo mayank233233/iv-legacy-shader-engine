@@ -431,19 +431,33 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   const bool evoker=mob.kind==HostileKind::Evoker;
   const bool guardian=mob.kind==HostileKind::Guardian||mob.kind==HostileKind::ElderGuardian;
   const bool elderGuardian=mob.kind==HostileKind::ElderGuardian;
+  const bool warden=mob.kind==HostileKind::Warden;
+  const bool breeze=mob.kind==HostileKind::Breeze;
+  const bool blaze=mob.kind==HostileKind::Blaze;
+  const bool ghast=mob.kind==HostileKind::Ghast;
+  const bool bogged=mob.kind==HostileKind::Bogged;
+  const bool shulker=mob.kind==HostileKind::Shulker;
   const bool rangedMob=mob.kind==HostileKind::Skeleton||witch||
-      mob.kind==HostileKind::Stray||mob.kind==HostileKind::Drowned||pillager||evoker||guardian;
-  const float minimumRange=guardian?6.0f:(witch?3.0f:((mob.kind==HostileKind::Drowned||pillager)?5.0f:4.0f));
-  const float maximumRange=guardian?(elderGuardian?18.0f:14.0f):
-      ((mob.kind==HostileKind::Drowned||pillager)?15.0f:(evoker?12.0f:13.0f));
+      mob.kind==HostileKind::Stray||mob.kind==HostileKind::Drowned||pillager||evoker||guardian||
+      warden||breeze||blaze||ghast||bogged||shulker;
+  float minimumRange=4.0f,maximumRange=13.0f;
+  if(guardian){minimumRange=6.0f;maximumRange=elderGuardian?18.0f:14.0f;}
+  else if(warden){minimumRange=5.0f;maximumRange=16.0f;}
+  else if(breeze){minimumRange=4.0f;maximumRange=14.0f;}
+  else if(ghast){minimumRange=5.0f;maximumRange=18.0f;}
+  else if(blaze){minimumRange=4.0f;maximumRange=14.0f;}
+  else if(shulker){minimumRange=4.0f;maximumRange=16.0f;}
+  else if(witch){minimumRange=3.0f;maximumRange=13.0f;}
+  else if(mob.kind==HostileKind::Drowned||pillager){minimumRange=5.0f;maximumRange=15.0f;}
+  else if(evoker){minimumRange=4.0f;maximumRange=12.0f;}
   if(rangedMob&&distance>=minimumRange&&distance<=maximumRange){
    if(mob.attackCooldown<=0.0f&&projectiles_.size()<kMaxProjectiles){
     const float tx=player.x-mob.x,ty=(player.y+1.0f)-(mob.y+1.15f),tz=player.z-mob.z;
     const float length=std::sqrt(tx*tx+ty*ty+tz*tz);
     if(length>0.001f){
-     const float speed=guardian?24.0f:(witch?7.0f:(evoker?8.0f:((mob.kind==HostileKind::Drowned||pillager)?11.0f:9.0f)));
+     const float speed=warden?20.0f:(guardian?24.0f:(breeze?10.0f:((blaze||ghast)?8.0f:(shulker?6.0f:(witch?7.0f:(evoker?8.0f:((mob.kind==HostileKind::Drowned||pillager)?11.0f:9.0f)))))));
      const float flightTime=std::min(1.5f,length/speed);
-     const float verticalVelocity=ty/length*speed+(guardian?0.0f:2.0f*flightTime);
+     const float verticalVelocity=ty/length*speed+((guardian||warden)?0.0f:2.0f*flightTime);
      try{
       ProjectileKind projectileKind=ProjectileKind::Arrow;
       if(witch){
@@ -451,12 +465,19 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
        projectileKind=potionRoll==0U?ProjectileKind::SlownessPotion:
                       potionRoll==1U?ProjectileKind::WeaknessPotion:ProjectileKind::PoisonPotion;
       }else if(mob.kind==HostileKind::Stray)projectileKind=ProjectileKind::SlownessArrow;
+      else if(bogged)projectileKind=ProjectileKind::PoisonArrow;
       else if(mob.kind==HostileKind::Drowned)projectileKind=ProjectileKind::Trident;
       else if(pillager)projectileKind=ProjectileKind::CrossbowBolt;
       else if(evoker)projectileKind=ProjectileKind::EvokerBolt;
       else if(guardian)projectileKind=elderGuardian?ProjectileKind::ElderGuardianBeam:ProjectileKind::GuardianBeam;
-      projectiles_.push_back({mob.x,mob.y+1.15f,mob.z,tx/length*speed,verticalVelocity,tz/length*speed,guardian?1.6f:3.0f,projectileKind});
-      mob.attackCooldown=guardian?(elderGuardian?3.0f:2.2f):(witch?2.8f:(evoker?2.5f:(mob.kind==HostileKind::Drowned?2.5f:(pillager?2.2f:2.0f))));
+      else if(warden)projectileKind=ProjectileKind::SonicBoom;
+      else if(breeze)projectileKind=ProjectileKind::WindCharge;
+      else if(blaze)projectileKind=ProjectileKind::Fireball;
+      else if(ghast)projectileKind=ProjectileKind::LargeFireball;
+      else if(shulker)projectileKind=ProjectileKind::ShulkerBullet;
+      const float lifetime=(warden?1.0f:3.0f);
+      projectiles_.push_back({mob.x,mob.y+1.15f,mob.z,tx/length*speed,verticalVelocity,tz/length*speed,lifetime,projectileKind});
+      mob.attackCooldown=warden?2.4f:(shulker?4.0f:(guardian?(elderGuardian?3.0f:2.2f):(witch?2.8f:(evoker?2.5f:((mob.kind==HostileKind::Drowned||ghast)?2.5f:(pillager?2.2f:(breeze?2.2f:2.0f)))))));
      }catch(...){mob.attackCooldown=0.25f;}
     }
    }
