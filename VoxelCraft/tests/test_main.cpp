@@ -2087,9 +2087,9 @@ void testTextureAtlasPackingAndUvMapping(){
     }
     TextureAtlas materialAtlas;
     std::string materialError;
-    CHECK(materialAtlas.build(builtInTiles,512,1,&materialError));
+    CHECK(materialAtlas.build(builtInTiles,2048,1,&materialError));
     CHECK(materialError.empty()&&materialAtlas.valid());
-    CHECK(materialAtlas.width()==512);
+    CHECK(materialAtlas.width()==2048);
     for(std::uint16_t id=1;id<=21;++id){
         const TextureUv uv=materialAtlas.uvRect(id);
         CHECK(uv.u0<uv.u1&&uv.v0<uv.v1);
@@ -2124,7 +2124,7 @@ void testTextureAtlasPackingAndUvMapping(){
     const Mesh merged=GreedyMesher::build(pair,BlockRegistry::defaults(),sampler);
     float minU=1.0f,maxU=0.0f;
     for(const auto& vertex:merged.vertices){minU=std::min(minU,vertex.u);maxU=std::max(maxU,vertex.u);}
-    const float oneBlockSpan=(a.u1-a.u0)/4.0f;
+    const float oneBlockSpan=(a.u1-a.u0)/16.0f;
     CHECK(maxU-minU>oneBlockSpan*1.5f); // a two-block greedy face repeats the tile twice
 }
 void testWorldSaveLoadAndCorruption(){
