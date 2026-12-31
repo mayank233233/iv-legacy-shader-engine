@@ -17,7 +17,17 @@ int maxHostileHealth(HostileKind kind,std::uint8_t size)noexcept{
  case HostileKind::ElderGuardian:return 80;
  case HostileKind::Ravager:return 60;
  case HostileKind::Vex:return 14;
- case HostileKind::Slime:return static_cast<int>(size)*static_cast<int>(size);
+ case HostileKind::Blaze:return 20;
+ case HostileKind::Ghast:return 10;
+ case HostileKind::Warden:return 500;
+ case HostileKind::Breeze:case HostileKind::Shulker:return 30;
+ case HostileKind::Bogged:case HostileKind::Piglin:return 16;
+ case HostileKind::WitherSkeleton:case HostileKind::ZombieVillager:return 20;
+ case HostileKind::PiglinBrute:return 50;
+ case HostileKind::Hoglin:case HostileKind::Zoglin:return 40;
+ case HostileKind::Silverfish:case HostileKind::Endermite:return 8;
+ case HostileKind::Wither:return 300;
+ case HostileKind::Slime:case HostileKind::MagmaCube:return static_cast<int>(size)*static_cast<int>(size);
  default:return 20;
  }
 }
@@ -164,7 +174,7 @@ bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,fl
  return true;
 }
 bool EntityManager::spawnHostile(HostileKind kind,float x,float y,float z,std::uint32_t seed)noexcept{
- if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(HostileKind::Ghast)||
+ if(static_cast<std::uint8_t>(kind)>static_cast<std::uint8_t>(HostileKind::Wither)||
     !std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||
     std::fabs(x)>10000000.0f||std::fabs(y)>10000000.0f||std::fabs(z)>10000000.0f||
     hostiles_.size()>=kMaxHostiles)return false;
@@ -186,7 +196,7 @@ bool EntityManager::restoreHostiles(const std::vector<HostileMob>& hostiles)noex
      mob.yaw<0.0f||mob.yaw>=360.0f||mob.health<1||mob.health>maxHostileHealth(mob.kind,mob.size)||
      mob.attackCooldown<0.0f||mob.attackCooldown>30.0f||mob.fuseTimer<0.0f||((mob.kind==HostileKind::Phantom||mob.kind==HostileKind::Vex)?mob.fuseTimer>6.2833f:mob.fuseTimer>2.0f)||mob.burningTimer<0.0f||mob.burningTimer>=1.0f||
      std::fabs(mob.knockbackX)>8.0f||std::fabs(mob.knockbackZ)>8.0f||mob.randomState==0U||
-     static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Vex)||
+     static_cast<std::uint8_t>(mob.kind)>static_cast<std::uint8_t>(HostileKind::Wither)||
      (mob.size!=1U&&mob.size!=2U&&mob.size!=4U)||
      (mob.kind!=HostileKind::Slime&&mob.size!=1U)||
      (mob.kind==HostileKind::Slime&&mob.health>static_cast<int>(mob.size*mob.size)))return false;
@@ -208,7 +218,7 @@ bool EntityManager::restoreProjectiles(const std::vector<MobProjectile>& project
      !std::isfinite(p.lifetime)||std::fabs(p.x)>10000000.0f||std::fabs(p.y)>10000000.0f||
      std::fabs(p.z)>10000000.0f||std::fabs(p.velocityX)>30.0f||std::fabs(p.velocityY)>30.0f||
      std::fabs(p.velocityZ)>30.0f||p.lifetime<0.0f||p.lifetime>10.0f||
-     static_cast<std::uint8_t>(p.kind)>static_cast<std::uint8_t>(ProjectileKind::ElderGuardianBeam))return false;
+     static_cast<std::uint8_t>(p.kind)>static_cast<std::uint8_t>(ProjectileKind::WitherSkull))return false;
  }
  try{projectiles_=projectiles;return true;}catch(...){return false;}
 }
