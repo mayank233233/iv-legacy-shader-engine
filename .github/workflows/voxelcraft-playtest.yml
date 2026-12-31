@@ -49,6 +49,7 @@ jobs:
             [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
             [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
             [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
             [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
             [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
             [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
@@ -121,7 +122,13 @@ jobs:
           "WindowCaptureBytes=$((Get-Item 'captures/window-0.png').Length)" | Add-Content captures/run-status.txt
           "InventoryCaptureBytes=$((Get-Item 'captures/inventory-open.png').Length)" | Add-Content captures/run-status.txt
           # Relaunch the same executable at a deterministic desert location.
-          Stop-Process -Id $proc.Id -Force
+          [WindowCapture]::PostMessage($windows[0], 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null # WM_CLOSE
+          Wait-Process -Id $proc.Id -Timeout 10
+          $proc.Refresh()
+          if (-not $proc.HasExited) { throw "Default-world game did not close cleanly." }
+          $playerSave = "build-voxelcraft/Release/worlds/default/player.vxp"
+          if (-not (Test-Path $playerSave)) { throw "Graceful exit did not write the player save." }
+          "DefaultSaveBytes=$((Get-Item $playerSave).Length)" | Add-Content captures/run-status.txt
           Start-Sleep -Seconds 1
           $desertProc = Start-Process -FilePath $exe -ArgumentList "--biome=desert" -PassThru
           Start-Sleep -Seconds 12
@@ -151,7 +158,12 @@ jobs:
           }
           "DesertCaptureBytes=$((Get-Item 'captures/desert-biome.png').Length)" | Add-Content captures/run-status.txt
           # Capture a third real session in snowy spruce terrain.
-          Stop-Process -Id $desertProc.Id -Force
+          [WindowCapture]::PostMessage($desertWindows[0], 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null # WM_CLOSE
+          Wait-Process -Id $desertProc.Id -Timeout 10
+          $desertProc.Refresh()
+          if (-not $desertProc.HasExited) { throw "Desert-world game did not close cleanly." }
+          if (-not (Test-Path $playerSave)) { throw "Desert-world save was not retained." }
+          "DesertSaveBytes=$((Get-Item $playerSave).Length)" | Add-Content captures/run-status.txt
           Start-Sleep -Seconds 1
           $snowProc = Start-Process -FilePath $exe -ArgumentList "--biome=snowy" -PassThru
           Start-Sleep -Seconds 12
@@ -180,6 +192,12 @@ jobs:
             throw "Snowy biome screenshot was not produced."
           }
           "SnowyCaptureBytes=$((Get-Item 'captures/snowy-biome.png').Length)" | Add-Content captures/run-status.txt
+          [WindowCapture]::PostMessage($snowWindows[0], 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null # WM_CLOSE
+          Wait-Process -Id $snowProc.Id -Timeout 10
+          $snowProc.Refresh()
+          if (-not $snowProc.HasExited) { throw "Snowy-world game did not close cleanly." }
+          if (-not (Test-Path $playerSave)) { throw "Snowy-world save was not retained." }
+          "SnowySaveBytes=$((Get-Item $playerSave).Length)" | Add-Content captures/run-status.txt
 
       - name: Upload real Windows screenshot and run status
         if: always()
