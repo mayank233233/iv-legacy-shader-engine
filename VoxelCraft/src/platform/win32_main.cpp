@@ -155,6 +155,17 @@ bool setWorkingDirectoryToExecutable() {
     return SetCurrentDirectoryW(std::filesystem::path(executablePath).parent_path().c_str()) != FALSE;
 }
 void loadTextureAtlas() {
+    // The Windows GDI Generic OpenGL 1.1 implementation is a CPU software
+    // renderer. Keep it on the fast colour path unless a visual CI capture
+    // explicitly opts into textured rendering. Real hardware GL drivers,
+    // including the target Intel GMA driver, keep the material atlas enabled.
+    char forceTextures[8]{};
+    const DWORD forceLength=GetEnvironmentVariableA("VOXELCRAFT_FORCE_TEXTURES",forceTextures,static_cast<DWORD>(sizeof(forceTextures)));
+    const bool forceSoftwareTextures=forceLength==1&&forceTextures[0]=='1';
+    if(gGlRenderer.find("GDI Generic")!=std::string::npos&&!forceSoftwareTextures){
+        gPackTexturesLoaded=false;
+        return;
+    }
     const std::filesystem::path textureRoot =
         std::filesystem::current_path() / "resourcepacks" / "default-26.4.1" /
         "assets" / "minecraft" / "textures" / "block";
