@@ -591,9 +591,14 @@ void testWorldGenerationFeaturesAndDeterminism(){
  constexpr std::uint32_t seed=0xC0FFEEU;
  std::size_t logs=0,water=0,ore=0,caveAir=0;
  std::array<std::size_t,4> biomeCounts{};
- for(int z=-4096;z<=4096;z+=32)for(int x=-4096;x<=4096;x+=32)
-  ++biomeCounts[static_cast<std::size_t>(TerrainGenerator::biomeAt(x,z,seed))];
+ std::array<std::int64_t,4> biomeHeightSums{};
+ for(int z=-4096;z<=4096;z+=128)for(int x=-4096;x<=4096;x+=128){
+  const auto index=static_cast<std::size_t>(TerrainGenerator::biomeAt(x,z,seed));
+  ++biomeCounts[index];biomeHeightSums[index]+=TerrainGenerator::surfaceHeight(x,z,seed);
+ }
  for(const auto count:biomeCounts)CHECK(count>0);
+ CHECK(biomeHeightSums[static_cast<std::size_t>(Biome::Snowy)]/biomeCounts[static_cast<std::size_t>(Biome::Snowy)]>
+       biomeHeightSums[static_cast<std::size_t>(Biome::Desert)]/biomeCounts[static_cast<std::size_t>(Biome::Desert)]+4);
  for(int cz=-2;cz<=2;++cz)for(int cx=-2;cx<=2;++cx){
   Chunk a({cx,cz},4),b({cx,cz},4);TerrainGenerator::populate(a,seed);TerrainGenerator::populate(b,seed);
   for(int z=0;z<16;++z)for(int x=0;x<16;++x)for(int y=0;y<64;++y){
