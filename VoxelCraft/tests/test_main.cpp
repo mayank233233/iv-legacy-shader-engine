@@ -586,20 +586,38 @@ void testEquipmentSlotsAndArmor(){
 void testWorldGenerationFeaturesAndDeterminism(){
  using namespace voxelcraft;
  constexpr std::uint32_t seed=0xC0FFEEU;
- std::size_t logs=0,water=0,ore=0,caveAir=0;
+ std::array<std::size_t,5> biomeCounts{};
+ for(int z=-512;z<=512;z+=16)for(int x=-512;x<=512;x+=16)
+  ++biomeCounts[static_cast<std::size_t>(TerrainGenerator::biomeAt(x,z,seed))];
+ for(const auto count:biomeCounts)CHECK(count>0);
+ CHECK(TerrainGenerator::biomeAt(120,-48,seed)==TerrainGenerator::biomeAt(120,-48,seed));
+ CHECK(BlockRegistry::defaults().get(kGravel).id==kGravel);
+ CHECK(BlockRegistry::defaults().get(kSnowBlock).id==kSnowBlock);
+ CHECK(BlockRegistry::defaults().get(kIce).layer==RenderLayer::Translucent);
+ CHECK(BlockRegistry::defaults().get(kSpruceLeaves).layer==RenderLayer::Cutout);
+ CHECK(blockForItem(itemId("minecraft:iron_ore"))==kIronOre);
+ CHECK(blockForItem(itemId("minecraft:copper_ore"))==kCopperOre);
+ CHECK(dropForBlock(kIronOre)==itemId("minecraft:raw_iron"));
+ CHECK(dropForBlock(kCopperOre)==itemId("minecraft:raw_copper"));
+ std::size_t logs=0,spruceLogs=0,water=0,ice=0,coalOre=0,ironOre=0,copperOre=0,caveAir=0;
  for(int cz=-2;cz<=2;++cz)for(int cx=-2;cx<=2;++cx){
   Chunk a({cx,cz},4),b({cx,cz},4);TerrainGenerator::populate(a,seed);TerrainGenerator::populate(b,seed);
   for(int z=0;z<16;++z)for(int x=0;x<16;++x)for(int y=0;y<64;++y){
    const BlockId id=a.getLocal(x,y,z);CHECK(id==b.getLocal(x,y,z));
    if(id==kOakLog)++logs;
+   if(id==kSpruceLog)++spruceLogs;
    if(id==kWater)++water;
-   if(id==kCoalOre)++ore;
+   if(id==kIce)++ice;
+   if(id==kCoalOre)++coalOre;
+   if(id==kIronOre)++ironOre;
+   if(id==kCopperOre)++copperOre;
    const int wx=cx*16+x,wz=cz*16+z;
    const int top=TerrainGenerator::surfaceHeight(wx,wz,seed);
    if(y>=5&&y<top-4&&id==kAir)++caveAir;
   }
  }
- CHECK(logs>0);CHECK(water>0);CHECK(ore>0);CHECK(caveAir>0);
+ CHECK(logs>0);CHECK(spruceLogs>0);CHECK(water>0||ice>0);
+ CHECK(coalOre>0);CHECK(ironOre>0);CHECK(copperOre>0);CHECK(caveAir>0);
 }
 void testCraftingRecipes(){
  using namespace voxelcraft;
