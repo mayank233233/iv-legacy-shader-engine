@@ -38,7 +38,7 @@ Mesh GreedyMesher::build(const BlockSampler& sample,const BlockRegistry& registr
      std::array<float,3> p0{{0,0,0}},p1{{0,0,0}},p2{{0,0,0}},p3{{0,0,0}};
      p0[axis]=pf;p1[axis]=pf;p2[axis]=pf;p3[axis]=pf;p0[u]=i0;p1[u]=i1;p2[u]=i1;p3[u]=i0;p0[v]=j0;p1[v]=j0;p2[v]=j1;p3[v]=j1;
      const auto& def=registry.get(key.block);const TextureUv rect=uv?uv(key.texture):TextureUv{};
-     const float du=(rect.u1-rect.u0)/4.0f,dv=(rect.v1-rect.v0)/4.0f;
+     const float du=(rect.u1-rect.u0)/16.0f,dv=(rect.v1-rect.v0)/16.0f;
      const float u1=rect.u0+du*w,v1=rect.v0+dv*h;
      if(direction>0){emitVertex(mesh,p0,normal,def,key.texture,rect.u0,rect.v0,key.light);emitVertex(mesh,p1,normal,def,key.texture,u1,rect.v0,key.light);emitVertex(mesh,p2,normal,def,key.texture,u1,v1,key.light);emitVertex(mesh,p3,normal,def,key.texture,rect.u0,v1,key.light);}
      else{emitVertex(mesh,p0,normal,def,key.texture,rect.u0,rect.v0,key.light);emitVertex(mesh,p3,normal,def,key.texture,rect.u0,v1,key.light);emitVertex(mesh,p2,normal,def,key.texture,u1,v1,key.light);emitVertex(mesh,p1,normal,def,key.texture,u1,rect.v0,key.light);}
