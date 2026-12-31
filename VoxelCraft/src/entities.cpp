@@ -611,6 +611,15 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
    it->lifetime-=step;
    const BlockId block=world.getBlock(static_cast<int>(std::floor(it->x)),static_cast<int>(std::floor(it->y)),static_cast<int>(std::floor(it->z)));
    if(BlockRegistry::defaults().get(block).solid&&it->kind!=ProjectileKind::SonicBoom){
+    if(it->kind==ProjectileKind::WindCharge){
+     const float awayX=player.x-it->x,awayY=(player.y+0.9f)-it->y,awayZ=player.z-it->z;
+     const float distance=std::sqrt(awayX*awayX+awayY*awayY+awayZ*awayZ);
+     if(distance<4.0f&&distance>0.001f){
+      player.velocityX+=awayX/distance*4.0f;
+      player.velocityY+=awayY/distance*2.0f;
+      player.velocityZ+=awayZ/distance*4.0f;
+     }
+    }
     if(it->kind==ProjectileKind::Fireball||it->kind==ProjectileKind::LargeFireball){
      const bool ghastBlast=it->kind==ProjectileKind::LargeFireball;
      const int cx=static_cast<int>(std::floor(it->x)),cy=static_cast<int>(std::floor(it->y)),cz=static_cast<int>(std::floor(it->z));
