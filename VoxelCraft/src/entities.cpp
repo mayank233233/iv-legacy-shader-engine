@@ -66,7 +66,7 @@ bool EntityManager::findSolidSurface(const ChunkManager& world,int x,int z,float
  for(int y=static_cast<int>(world.sectionCount())*16-3;y>=0;--y){
   const BlockId id=world.getBlock(x,y,z);
   const auto& definition=BlockRegistry::defaults().get(id);
-  if(id==kAir||!definition.solid||!definition.occludes)continue;
+  if(id==kAir||!definition.solid)continue;
   if(world.getBlock(x,y+1,z)!=kAir||world.getBlock(x,y+2,z)!=kAir)continue;
   feetY=static_cast<float>(y+1);
   return true;
