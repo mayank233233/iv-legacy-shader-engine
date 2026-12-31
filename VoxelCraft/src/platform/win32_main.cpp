@@ -194,8 +194,12 @@ void loadTextureAtlas() {
     for(std::uint16_t id=7;id<=21;++id)images.emplace(id,makeBuiltinBlockTexture(id));
     gPackTexturesLoaded = loadedCount == textureFiles.size();
     std::string error;
-    // 21 material tiles, repeated eight times, fit a 1024 texture for GL 1.1.
-    if (!gTextureAtlas.build(images, 512, 1, &error)) return;
+    // Each 16-block chunk face needs a full 16-repeat tile span.
+    // Query the fixed-function driver and cap the atlas at 2048 for old GPUs.
+    GLint maxTextureSize=0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE,&maxTextureSize);
+    const std::uint32_t atlasLimit=static_cast<std::uint32_t>(std::max(0,std::min(maxTextureSize,2048)));
+    if (!gTextureAtlas.build(images, atlasLimit, 1, &error)) return;
 
     glGenTextures(1, &gAtlasTexture);
     if (gAtlasTexture == 0) return;
