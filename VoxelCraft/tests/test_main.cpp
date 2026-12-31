@@ -1498,6 +1498,14 @@ void testWardenSonicBoomAndKnockbackResistance(){
  CHECK(melee.hostiles()[0].health==490);
  CHECK(melee.hostiles()[0].knockbackX==0.0f&&melee.hostiles()[0].knockbackZ==0.0f);
  CHECK(melee.drops().empty());
+ PlayerState closePlayer;closePlayer.x=8.5f;closePlayer.y=1.0f;closePlayer.z=8.5f;
+ SurvivalState closeSurvival;Inventory closeInventory;EntityManager closeWarden;
+ CHECK(closeWarden.spawnHostile(HostileKind::Warden,9.5f,1.0f,8.5f,0xA4D5U));
+ HostileMob readyClose=closeWarden.hostiles()[0];readyClose.attackCooldown=0.0f;
+ CHECK(closeWarden.restoreHostiles({readyClose}));
+ closeWarden.updateHostiles(world,0.1f,closePlayer,closeSurvival,closeInventory);
+ CHECK(closeSurvival.health==5);
+ CHECK(std::fabs(closePlayer.velocityX)+std::fabs(closePlayer.velocityZ)>0.1f);
 }
 void testBlazeAndGhastFireballs(){
  using namespace voxelcraft;
