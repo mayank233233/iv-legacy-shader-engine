@@ -99,7 +99,7 @@ bool TextureAtlas::build(const std::map<std::uint16_t, RgbaImage>& images,
         }
     }
 
-    constexpr std::uint32_t kRepeat = 16;
+    constexpr std::uint32_t kRepeat = 8;
     const std::uint64_t patch64 = static_cast<std::uint64_t>(tile) * kRepeat;
     const std::uint64_t pitch64 = patch64 + 2ULL * padding;
     const std::uint32_t patch = static_cast<std::uint32_t>(patch64);
