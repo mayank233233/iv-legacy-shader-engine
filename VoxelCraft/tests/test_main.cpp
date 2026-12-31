@@ -581,6 +581,37 @@ void testWorldGenerationFeaturesAndDeterminism(){
   }
  }
  CHECK(logs>0);CHECK(water>0);CHECK(ore>0);CHECK(caveAir>0);
+ CHECK(TerrainGenerator::biomeAt(0,0,seed)==Biome::Plains);
+ CHECK(TerrainGenerator::biomeAt(64,64,seed)==Biome::Desert);
+ CHECK(TerrainGenerator::biomeAt(-80,-80,seed)==Biome::Forest);
+ CHECK(TerrainGenerator::biomeAt(-176,0,seed)==Biome::Snowy);
+ CHECK(BlockRegistry::defaults().get(kSnow).solid);
+ CHECK(BlockRegistry::defaults().get(kCactus).solid);
+ CHECK(BlockRegistry::defaults().get(kSpruceLeaves).layer==RenderLayer::Cutout);
+ CHECK(blockForItem(itemId("minecraft:snow_block"))==kSnow);
+ CHECK(blockForItem(itemId("minecraft:cactus"))==kCactus);
+ CHECK(itemForBlock(kSpruceLog)==itemId("minecraft:spruce_log"));
+ std::size_t cactusBlocks=0,spruceTrunks=0,spruceFoliage=0;
+ auto countBiomeBlocks=[&](int centerX,int centerZ,int radius){
+  std::size_t cactus=0,logs=0,leaves=0;
+  for(int cz=centerZ-radius;cz<=centerZ+radius;++cz)for(int cx=centerX-radius;cx<=centerX+radius;++cx){
+   Chunk chunk({cx,cz},4);TerrainGenerator::populate(chunk,seed);
+   for(int z=0;z<16;++z)for(int x=0;x<16;++x)for(int y=0;y<64;++y){
+    const BlockId id=chunk.getLocal(x,y,z);
+    if(id==kCactus)++cactus;
+    if(id==kSpruceLog)++logs;
+    if(id==kSpruceLeaves)++leaves;
+   }
+  }
+  return std::array<std::size_t,3>{{cactus,logs,leaves}};
+ };
+ const auto desertBlocks=countBiomeBlocks(4,4,2);
+ cactusBlocks=desertBlocks[0];
+ const auto snowyBlocks=countBiomeBlocks(-11,0,2);
+ spruceTrunks=snowyBlocks[1];spruceFoliage=snowyBlocks[2];
+ CHECK(cactusBlocks>=6);
+ CHECK(spruceTrunks>=5);
+ CHECK(spruceFoliage>=20);
 }
 void testCraftingRecipes(){
  using namespace voxelcraft;
