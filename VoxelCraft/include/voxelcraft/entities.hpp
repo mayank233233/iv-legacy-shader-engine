@@ -55,8 +55,10 @@ public:
                      SurvivalState& survival,Inventory& inventory)noexcept;
  bool hasHostileTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach)const noexcept;
  bool attackHostileTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach,int damage,float knockback=3.2f)noexcept;
+ bool attackHostileTargetWithItem(float ox,float oy,float oz,float dx,float dy,float dz,ItemId weapon)noexcept;
  bool hasTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach)const noexcept;
  bool attackTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach,int damage,float knockback=3.0f)noexcept;
+ bool attackTargetWithItem(float ox,float oy,float oz,float dx,float dy,float dz,ItemId weapon)noexcept;
  bool collectNearbyDrops(Inventory& inventory,float x,float y,float z,float radius=1.5f)noexcept;
  const std::vector<ItemDrop>& drops()const noexcept{return drops_;}
  const std::vector<AnimalEntity>& animals()const noexcept{return animals_;}
