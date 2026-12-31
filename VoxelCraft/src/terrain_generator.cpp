@@ -48,11 +48,17 @@ Biome TerrainGenerator::biomeAt(std::int32_t x,std::int32_t z,std::uint32_t seed
 int TerrainGenerator::surfaceHeight(std::int32_t x,std::int32_t z,std::uint32_t seed)noexcept{
  const double broad=noise2(x,z,64,seed)*6.0,medium=noise2(x,z,24,seed^0xA511E9B3U)*3.0;
  const double detail=noise2(x,z,9,seed^0x63D83595U)*1.5;
- double height=13.0+broad+medium+detail;
- const Biome biome=biomeAt(x,z,seed);
- if(biome==Biome::Desert)height=11.0+(height-13.0)*0.35;
- else if(biome==Biome::Snowy)height+=6.0;
- else if(biome==Biome::Forest)height+=1.0;
+ const double temperature=noise2(x,z,256,seed^0x71A5B39DU);
+ const double moisture=noise2(x,z,160,seed^0x2C9277B5U);
+ const auto ramp=[](double value,double low,double high){
+  const double t=std::max(0.0,std::min(1.0,(value-low)/(high-low)));
+  return t*t*(3.0-2.0*t);
+ };
+ const double desertWeight=ramp(temperature,0.18,0.48)*ramp(0.12-moisture,0.0,0.28);
+ const double snowWeight=ramp(-temperature,0.28,0.58);
+ const double forestWeight=ramp(moisture,0.08,0.42)*(1.0-desertWeight)*(1.0-snowWeight);
+ // Climate influence changes continuously, avoiding abrupt biome-border cliffs.
+ const double height=13.0+broad+medium+detail-desertWeight*3.5+snowWeight*6.0+forestWeight*1.2;
  return std::max(4,std::min(40,static_cast<int>(std::floor(height+0.5))));
 }
 void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
@@ -82,31 +88,68 @@ void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
   if(beach&&biome!=Biome::Desert&&top<=10)
    for(int y=top+1;y<=std::min(10,maxY);++y)chunk.setLocal(x,y,z,kWater);
  }
- // Candidate tree sites are chosen on a global 9-block grid. Generating a
- // one-chunk margin means canopies crossing chunk borders are reproducible.
+ // Vegetation candidates use world-anchored grids and a three-block margin.
+ // A tree whose trunk or canopy crosses a chunk edge is therefore generated
+ // identically whichever neighboring chunk is populated first.
  const auto minGX=floorDiv(ox-3,9),maxGX=floorDiv(ox+18,9);
  const auto minGZ=floorDiv(oz-3,9),maxGZ=floorDiv(oz+18,9);
  for(std::int64_t gz=minGZ;gz<=maxGZ;++gz)for(std::int64_t gx=minGX;gx<=maxGX;++gx){
   const auto h=hash2(gx,gz,seed^0x7AEE5EEDU);
-  const auto candidateX=gx*9+static_cast<int>((h>>8U)%9U);
-  const auto candidateZ=gz*9+static_cast<int>((h>>16U)%9U);
-  if(candidateX<minWorld||candidateX>maxWorld||candidateZ<minWorld||candidateZ>maxWorld)continue;
-  const Biome treeBiome=biomeAt(static_cast<std::int32_t>(candidateX),static_cast<std::int32_t>(candidateZ),seed);
-  if(treeBiome==Biome::Desert||treeBiome==Biome::Snowy)continue;
-  if(treeBiome==Biome::Plains&&(h&3U)!=0U)continue;
-  if(treeBiome==Biome::Forest&&(h&1U)!=0U)continue;
-  const std::int64_t tx=candidateX,tz=candidateZ;
+  const std::int64_t tx=gx*9+static_cast<int>((h>>8U)%9U);
+  const std::int64_t tz=gz*9+static_cast<int>((h>>16U)%9U);
   if(tx<minWorld||tx>maxWorld||tz<minWorld||tz>maxWorld)continue;
+  const Biome treeBiome=biomeAt(static_cast<std::int32_t>(tx),static_cast<std::int32_t>(tz),seed);
   const int ground=surfaceHeight(static_cast<std::int32_t>(tx),static_cast<std::int32_t>(tz),seed);
-  if(ground<=11||ground+7>maxY)continue;
-  const int trunk=4+static_cast<int>((h>>24U)%2U);
-  for(int y=1;y<=trunk;++y)put(tx,ground+y,tz,kOakLog);
-  const int crown=ground+trunk;
-  for(int dy=-2;dy<=2;++dy)for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx){
-   if(std::abs(dx)+std::abs(dz)+(std::abs(dy)>1?1:0)>4)continue;
-   if(dx==0&&dz==0&&dy<=0)continue;
-   put(tx+dx,crown+dy,tz+dz,kOakLeaves);
+  if(ground<=11||ground+11>maxY)continue;
+  if(treeBiome==Biome::Desert)continue;
+  const bool spruce=treeBiome==Biome::Snowy;
+  if(treeBiome==Biome::Plains&&(h&7U)!=0U)continue;
+  if(treeBiome==Biome::Forest&&(h&3U)!=0U)continue;
+  if(spruce&&(h&1U)!=0U)continue;
+  const int trunk=spruce?5+static_cast<int>((h>>24U)%3U):4+static_cast<int>((h>>24U)%2U);
+  const BlockId log=spruce?kSpruceLog:kOakLog;
+  const BlockId leaves=spruce?kSpruceLeaves:kOakLeaves;
+  for(int y=1;y<=trunk;++y)put(tx,ground+y,tz,log);
+  if(spruce){
+   for(int dy=2;dy<=trunk+2;++dy){
+    const int radius=std::max(0,(trunk+2-dy+1)/2);
+    for(int dz=-radius;dz<=radius;++dz)for(int dx=-radius;dx<=radius;++dx){
+     if(std::abs(dx)+std::abs(dz)>radius*2)continue;
+     if(dx==0&&dz==0)continue;
+     put(tx+dx,ground+dy,tz+dz,leaves);
+    }
+   }
+  }else{
+   const int crown=ground+trunk;
+   for(int dy=-2;dy<=2;++dy)for(int dz=-2;dz<=2;++dz)for(int dx=-2;dx<=2;++dx){
+    if(std::abs(dx)+std::abs(dz)+(std::abs(dy)>1?1:0)>4)continue;
+    if(dx==0&&dz==0&&dy<=0)continue;
+    put(tx+dx,crown+dy,tz+dz,leaves);
+   }
   }
+ }
+ // Desert cactus patches use their own global grid. Sand checks are sampled
+ // in world coordinates, so candidates on chunk borders remain deterministic.
+ const auto minCX=floorDiv(ox-2,11),maxCX=floorDiv(ox+17,11);
+ const auto minCZ=floorDiv(oz-2,11),maxCZ=floorDiv(oz+17,11);
+ for(std::int64_t gz=minCZ;gz<=maxCZ;++gz)for(std::int64_t gx=minCX;gx<=maxCX;++gx){
+  const auto h=hash2(gx,gz,seed^0xCA_C7_0511U);
+  if((h%3U)!=0U)continue;
+  const std::int64_t x=gx*11+static_cast<int>((h>>8U)%11U);
+  const std::int64_t z=gz*11+static_cast<int>((h>>16U)%11U);
+  if(x<minWorld||x>maxWorld||z<minWorld||z>maxWorld)continue;
+  if(biomeAt(static_cast<std::int32_t>(x),static_cast<std::int32_t>(z),seed)!=Biome::Desert)continue;
+  const int ground=surfaceHeight(static_cast<std::int32_t>(x),static_cast<std::int32_t>(z),seed);
+  if(ground<1||ground+4>maxY)continue;
+  bool sandy=true;
+  for(const auto& offset:std::array<std::pair<int,int>,4>{{{1,0},{-1,0},{0,1},{0,-1}}}){
+   const auto nx=x+offset.first,nz=z+offset.second;
+   if(nx<minWorld||nx>maxWorld||nz<minWorld||nz>maxWorld||
+      biomeAt(static_cast<std::int32_t>(nx),static_cast<std::int32_t>(nz),seed)!=Biome::Desert){sandy=false;break;}
+  }
+  if(!sandy)continue;
+  const int height=2+static_cast<int>((h>>24U)%3U);
+  for(int y=1;y<=height;++y)put(x,ground+y,z,kCactus);
  }
 }
 } // namespace voxelcraft
