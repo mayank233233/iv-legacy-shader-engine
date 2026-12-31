@@ -530,6 +530,7 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   const bool ravager=mob.kind==HostileKind::Ravager;
   const bool piglin=mob.kind==HostileKind::Piglin;
   const bool piglinBrute=mob.kind==HostileKind::PiglinBrute;
+  const bool wardenMob=mob.kind==HostileKind::Warden;
   const bool hoglin=mob.kind==HostileKind::Hoglin||mob.kind==HostileKind::Zoglin;
   const bool smallBug=mob.kind==HostileKind::Silverfish||mob.kind==HostileKind::Endermite;
   if(ravager&&distance>2.2f&&distance<10.0f&&mob.attackCooldown<=0.0f)mob.primed=true;
@@ -537,6 +538,7 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   if(ravager)range=2.2f;
   else if(hoglin)range=2.0f;
   else if(guardian)range=1.6f;
+  else if(wardenMob)range=2.5f;
   else if(mob.kind==HostileKind::Enderman)range=2.0f;
   else if(mob.kind==HostileKind::Slime||mob.kind==HostileKind::MagmaCube)range=0.8f+0.2f*static_cast<float>(mob.size);
   else if(vindicator||spiderMob||piglinBrute||piglin)range=1.5f;
@@ -544,7 +546,8 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   if(distance<=range){
    if(mob.attackCooldown<=0.0f){
     int damage=3;
-    if(ravager||elderGuardian)damage=8;
+    if(wardenMob)damage=15;
+    else if(ravager||elderGuardian)damage=8;
     else if(hoglin)damage=6;
     else if(piglinBrute||vindicator)damage=7;
     else if(mob.kind==HostileKind::WitherSkeleton)damage=5;
@@ -556,7 +559,7 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
     if(mob.kind==HostileKind::WitherSkeleton)SurvivalSystem::applyEffect(survival,StatusEffectKind::Wither,8.0f,0);
     if(mob.kind==HostileKind::Husk)SurvivalSystem::drainHunger(survival,2);
     const float inv=distance>0.001f?1.0f/distance:0.0f;
-    const float hitKnockback=ravager?5.0f:((hoglin||piglinBrute)?4.0f:(vindicator?3.0f:2.0f));
+    const float hitKnockback=wardenMob?6.0f:(ravager?5.0f:((hoglin||piglinBrute)?4.0f:(vindicator?3.0f:2.0f)));
     player.velocityX+=(distance>0.001f?dx*inv:0.0f)*hitKnockback;
     player.velocityZ+=(distance>0.001f?dz*inv:1.0f)*hitKnockback;
     if(hoglin)player.velocityY=std::max(player.velocityY,0.25f);
