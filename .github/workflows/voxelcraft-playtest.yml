@@ -3,7 +3,7 @@ name: VoxelCraft Windows GUI Playtest
 on:
   push:
     branches:
-      - voxelcraft/rebuild-0.2
+      - 'voxelcraft/**'
     paths:
       - ".github/workflows/voxelcraft-playtest.yml"
       - "VoxelCraft/docs/GUI_PLAYTEST.md"
