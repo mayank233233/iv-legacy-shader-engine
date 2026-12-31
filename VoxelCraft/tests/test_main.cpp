@@ -612,6 +612,14 @@ void testWorldGenerationFeaturesAndDeterminism(){
  CHECK(cactusBlocks>=6);
  CHECK(spruceTrunks>=5);
  CHECK(spruceFoliage>=20);
+ // The oak at world X=-161 has leaves crossing the -160 chunk seam.
+ CHECK(TerrainGenerator::biomeAt(-161,-21,seed)==Biome::Forest);
+ CHECK(TerrainGenerator::surfaceHeight(-161,-21,seed)==17);
+ Chunk west({-11,-2},4),east({-10,-2},4);
+ TerrainGenerator::populate(west,seed);TerrainGenerator::populate(east,seed);
+ CHECK(west.getLocal(15,18,11)==kOakLog);
+ CHECK(west.getLocal(15,21,11)==kOakLog);
+ CHECK(east.getLocal(0,21,11)==kOakLeaves);
 }
 void testCraftingRecipes(){
  using namespace voxelcraft;
