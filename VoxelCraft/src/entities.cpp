@@ -132,6 +132,12 @@ bool EntityManager::hasTarget(float ox,float oy,float oz,float dx,float dy,float
  }
  return nearest<=reach;
 }
+bool EntityManager::attackTargetWithItem(float ox,float oy,float oz,float dx,float dy,float dz,ItemId weapon)noexcept{
+ const auto& definition=ItemRegistry::defaults().get(weapon);
+ if(!definition.hasFlag(ItemWeapon)&&!definition.hasFlag(ItemTool))return false;
+ const ItemCombatProfile profile=ItemRegistry::defaults().combatProfile(weapon);
+ return attackTarget(ox,oy,oz,dx,dy,dz,profile.reach,profile.damage,profile.knockback);
+}
 bool EntityManager::attackTarget(float ox,float oy,float oz,float dx,float dy,float dz,float reach,int damage,float knockback)noexcept{
  if(damage<=0||!std::isfinite(knockback)||knockback<0.0f||knockback>8.0f)return false;
  if(!std::isfinite(ox)||!std::isfinite(oy)||!std::isfinite(oz)||!std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(dz)||!std::isfinite(reach)||reach<=0.0f)return false;
@@ -869,6 +875,12 @@ bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,floa
   }else dropHostileLoot(defeated);
  }
  return true;
+}
+bool EntityManager::attackHostileTargetWithItem(float ox,float oy,float oz,float dx,float dy,float dz,ItemId weapon)noexcept{
+ const auto& definition=ItemRegistry::defaults().get(weapon);
+ if(!definition.hasFlag(ItemWeapon)&&!definition.hasFlag(ItemTool))return false;
+ const ItemCombatProfile profile=ItemRegistry::defaults().combatProfile(weapon);
+ return attackHostileTarget(ox,oy,oz,dx,dy,dz,profile.reach,profile.damage,profile.knockback);
 }
 bool EntityManager::collectNearbyDrops(Inventory& inventory,float x,float y,float z,float radius)noexcept{
  if(!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||!std::isfinite(radius)||radius<=0.0f)return false;
