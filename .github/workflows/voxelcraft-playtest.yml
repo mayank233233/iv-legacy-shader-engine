@@ -5,6 +5,7 @@ on:
     branches:
       - voxelcraft/legacy-gl-fallback
       - voxelcraft/legacy-renderer-optimization
+      - voxelcraft/worldgen-biomes-visible
     paths:
       - ".github/workflows/voxelcraft-playtest.yml"
       - "VoxelCraft/**"
