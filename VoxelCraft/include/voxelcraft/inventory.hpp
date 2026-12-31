@@ -44,4 +44,15 @@ private:
     std::array<InventorySlot,5> equipment_{};
     std::size_t selected_=0;
 };
+
+class InventoryCursor {
+public:
+    bool leftClick(Inventory& inventory,std::size_t slot) noexcept;
+    bool rightClick(Inventory& inventory,std::size_t slot) noexcept;
+    bool returnToInventory(Inventory& inventory) noexcept;
+    const InventorySlot& held() const noexcept { return held_; }
+    bool empty() const noexcept { return held_.empty(); }
+private:
+    InventorySlot held_{};
+};
 } // namespace voxelcraft
