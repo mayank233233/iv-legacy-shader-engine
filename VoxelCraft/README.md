@@ -1,4 +1,4 @@
-# VoxelCraft 0.5.2 — native voxel sandbox prototype
+# VoxelCraft 0.5.3-dev — native voxel sandbox prototype
 
 VoxelCraft is an independently authored C++17 voxel sandbox engine. Minecraft Java Edition 26.4.1 is the behavioural and registry reference; VoxelCraft does not contain copied Minecraft source code or bundled proprietary assets.
 
@@ -15,7 +15,7 @@ The root repository README describes the separate GTA IV / Direct3D 9 project. T
 ## Implemented engine systems
 
 - 16×16 horizontal chunks divided into 16³ sections, compact 16-bit block IDs, and packed sky/block-light arrays.
-- Deterministic prototype terrain, caves, coal ore, beaches/water, and oak trees.
+- Deterministic multi-biome terrain with plains, forests, deserts and snowy regions, plus caves, coal ore, beaches/water and biome-aware oak tree placement.
 - Bounded chunk streaming, CPU greedy meshing, neighbour-aware face suppression, mesh caching, and render-distance controls.
 - CPU texture atlas, UV mapping, PNG loading, optional licensed texture-pack import, and placeholder-colour fallback.
 - Player movement, mouse look, jumping, gravity, AABB collision, and voxel DDA targeting.
@@ -36,7 +36,7 @@ That is complete registry coverage for the source dataset, **not complete gamepl
 
 ## Known gameplay and compatibility gaps
 
-- The current block registry and world simulation are a small prototype subset, not the complete Java 26.4.1 block/state catalogue.
+- The current block registry and world simulation are a small prototype subset, not the complete Java 26.4.1 block/state catalogue. Snow is currently a full-cube terrain block; layered snow and biome-specific vegetation are not implemented.
 - Item metadata fields do not yet model every vanilla component or attribute; a registry entry does not imply its behaviour is implemented.
 - Seven recipes are not the full crafting recipe catalogue; there is no complete recipe-book/3×3 crafting-grid implementation.
 - Many items still use generic placeholder inventory swatches rather than authentic per-item icons.
