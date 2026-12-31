@@ -39,7 +39,7 @@ bool EntityManager::findGrassSurface(const ChunkManager& world,int x,int z,float
  for(int y=static_cast<int>(world.sectionCount())*16-2;y>=0;--y){
   const BlockId id=world.getBlock(x,y,z);
   if(id==kAir)continue;
-  if(id!=kGrass&&id!=kSnowBlock)return false;
+  if(id!=kGrass&&id!=kSnow)return false;
   if(world.getBlock(x,y+1,z)!=kAir)return false;
   feetY=static_cast<float>(y+1);
   return true;
