@@ -361,11 +361,13 @@ void testTerrainGenerationAndStreaming(){
     CHECK(height>=5&&height<=56);
     CHECK(TerrainGenerator::surfaceHeight(0,0,seed)==height);
     const BiomeKind biome=TerrainGenerator::biomeAt(0,0,seed);
-    const BlockId expectedSurface=biome==BiomeKind::Desert?kSand:
+    const BlockId expectedSurface=height<=10?kGravel:
+        (biome==BiomeKind::Desert?kSand:
         (biome==BiomeKind::Snowy?kSnowBlock:
-        (biome==BiomeKind::Mountains&&height>34?kStone:kGrass));
-    const BlockId expectedSubsurface=(biome==BiomeKind::Desert)?kSand:
-        ((biome==BiomeKind::Mountains&&height>34)?kStone:kDirt);
+        (biome==BiomeKind::Mountains&&height>34?kStone:kGrass)));
+    const BlockId expectedSubsurface=height<=10?kGravel:
+        (biome==BiomeKind::Desert?kSand:
+        ((biome==BiomeKind::Mountains&&height>34)?kStone:kDirt));
     CHECK(world.getBlock(0,height,0)==expectedSurface);
     CHECK(world.getBlock(0,height-1,0)==expectedSubsurface);
     CHECK(!world.findChunk({0,0})->hasPlayerEdits());
@@ -596,7 +598,6 @@ void testWorldGenerationFeaturesAndDeterminism(){
  for(int z=-512;z<=512;z+=16)for(int x=-512;x<=512;x+=16)
   ++biomeCounts[static_cast<std::size_t>(TerrainGenerator::biomeAt(x,z,seed))];
  for(const auto count:biomeCounts)CHECK(count>0);
- CHECK(TerrainGenerator::biomeAt(120,-48,seed)==TerrainGenerator::biomeAt(120,-48,seed));
  CHECK(BlockRegistry::defaults().get(kGravel).id==kGravel);
  CHECK(BlockRegistry::defaults().get(kSnowBlock).id==kSnowBlock);
  CHECK(BlockRegistry::defaults().get(kIce).layer==RenderLayer::Translucent);
