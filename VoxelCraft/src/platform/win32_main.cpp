@@ -79,6 +79,7 @@ ChunkStreamUpdate gStreamStatus{};
 TextureAtlas gTextureAtlas;
 GLuint gAtlasTexture = 0;
 bool gPackTexturesLoaded = false;
+bool gTextureAtlasReady = false;
 
 void rebuildDirtyMeshes() {
     const std::vector<ChunkPos> dirty = gWorld.takeDirtyChunks();
@@ -164,10 +165,7 @@ void loadTextureAtlas() {
     const bool forceSoftwareTextures=forceLength==1&&forceTextures[0]=='1';
     const char* rendererName=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
     const bool isGdiSoftware=rendererName&&std::string(rendererName).find("GDI Generic")!=std::string::npos;
-    if(isGdiSoftware&&!forceSoftwareTextures){
-        gPackTexturesLoaded=false;
-        return;
-    }
+    const bool usePackTextures=!isGdiSoftware||forceSoftwareTextures;
     const std::filesystem::path textureRoot =
         std::filesystem::current_path() / "resourcepacks" / "default-26.4.1" /
         "assets" / "minecraft" / "textures" / "block";
@@ -180,17 +178,17 @@ void loadTextureAtlas() {
     std::size_t loadedCount = 0;
     for (const auto& entry : textureFiles) {
         RgbaImage image;
-        if (loadPngRgba(textureRoot / entry.second, image)) {
+        if (usePackTextures && loadPngRgba(textureRoot / entry.second, image)) {
             images.emplace(entry.first, normalizeTile(image));
             ++loadedCount;
         } else {
-            images.emplace(entry.first, makeWhiteFallbackTile());
+            images.emplace(entry.first, makeBuiltinBlockTexture(entry.first));
         }
     }
     for(std::uint16_t id=7;id<=21;++id)images.emplace(id,makeBuiltinBlockTexture(id));
-    gPackTexturesLoaded = loadedCount > 0;
+    gPackTexturesLoaded = loadedCount == textureFiles.size();
     std::string error;
-    // Keep the 21-tile fixed-function atlas within OpenGL 1.1's 1024 limit.
+    // 21 material tiles, repeated eight times, fit a 1024 texture for GL 1.1.
     if (!gTextureAtlas.build(images, 1024, 1, &error)) return;
 
     glGenTextures(1, &gAtlasTexture);
@@ -206,6 +204,7 @@ void loadTextureAtlas() {
         static_cast<GLsizei>(gTextureAtlas.height()), 0,
         GL_RGBA, GL_UNSIGNED_BYTE, gTextureAtlas.pixels().data());
     glBindTexture(GL_TEXTURE_2D, 0);
+    gTextureAtlasReady = true;
 }
 void savePlayerState() {
     std::string error;
@@ -428,7 +427,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" HP "<<gSurvival.health<<" Armor "<<static_cast<int>(gInventory.armorPoints())
      <<(gShieldBlocking?" SHIELD-UP":"")<<" Hunger "<<gSurvival.hunger
      <<" | Light "<<(gLighting.busy()?"BUILD":"READY")
-     <<" | TX "<<(gPackTexturesLoaded?"PACK":"FALLBACK")
+     <<" | TX "<<(gPackTexturesLoaded?"PACK":(gTextureAtlasReady?"BUILTIN":"FALLBACK"))
      <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
      <<" | Mobs "<<gEntities.size()<<" | Pending "<<gStreamStatus.pending
      <<" | Save "<<(gPlayerSaveFailed||gEntitySaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
