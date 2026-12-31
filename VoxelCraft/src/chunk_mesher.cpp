@@ -11,9 +11,6 @@ Mesh ChunkMesher::build(const ChunkManager& world, ChunkPos position,
     const Chunk* chunk = world.findChunk(position);
     if (!chunk) return result;
 
-    const std::int64_t originX = static_cast<std::int64_t>(position.x) * 16;
-    const std::int64_t originZ = static_cast<std::int64_t>(position.z) * 16;
-
     for (std::size_t sectionIndex = 0; sectionIndex < chunk->sectionCount(); ++sectionIndex) {
         const int baseY = static_cast<int>(sectionIndex) * 16;
         const ChunkSection* section = chunk->section(sectionIndex);
