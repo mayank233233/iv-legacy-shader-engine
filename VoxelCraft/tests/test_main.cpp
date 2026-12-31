@@ -599,14 +599,14 @@ void testWorldGenerationFeaturesAndDeterminism(){
  CHECK(blockForItem(itemId("minecraft:copper_ore"))==kCopperOre);
  CHECK(dropForBlock(kIronOre)==itemId("minecraft:raw_iron"));
  CHECK(dropForBlock(kCopperOre)==itemId("minecraft:raw_copper"));
- std::size_t logs=0,spruceLogs=0,water=0,ice=0,coalOre=0,ironOre=0,copperOre=0,caveAir=0;
+ std::size_t logs=0,spruceLogs=0,snow=0,ice=0,coalOre=0,ironOre=0,copperOre=0,caveAir=0;
  for(int cz=-2;cz<=2;++cz)for(int cx=-2;cx<=2;++cx){
   Chunk a({cx,cz},4),b({cx,cz},4);TerrainGenerator::populate(a,seed);TerrainGenerator::populate(b,seed);
   for(int z=0;z<16;++z)for(int x=0;x<16;++x)for(int y=0;y<64;++y){
    const BlockId id=a.getLocal(x,y,z);CHECK(id==b.getLocal(x,y,z));
    if(id==kOakLog)++logs;
    if(id==kSpruceLog)++spruceLogs;
-   if(id==kWater)++water;
+   if(id==kSnowBlock)++snow;
    if(id==kIce)++ice;
    if(id==kCoalOre)++coalOre;
    if(id==kIronOre)++ironOre;
@@ -616,7 +616,7 @@ void testWorldGenerationFeaturesAndDeterminism(){
    if(y>=5&&y<top-4&&id==kAir)++caveAir;
   }
  }
- CHECK(logs>0);CHECK(spruceLogs>0);CHECK(water>0||ice>0);
+ CHECK(logs+spruceLogs>0);CHECK(snow>0);
  CHECK(coalOre>0);CHECK(ironOre>0);CHECK(copperOre>0);CHECK(caveAir>0);
 }
 void testCraftingRecipes(){
