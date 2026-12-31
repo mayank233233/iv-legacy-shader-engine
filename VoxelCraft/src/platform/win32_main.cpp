@@ -583,10 +583,12 @@ void loadTextureAtlas() {
     const std::filesystem::path textureRoot =
         std::filesystem::current_path() / "resourcepacks" / "default-26.4.1" /
         "assets" / "minecraft" / "textures" / "block";
-    const std::array<std::pair<std::uint16_t, const char*>, 6> textureFiles{{
+    const std::array<std::pair<std::uint16_t, const char*>, 10> textureFiles{{
         {std::uint16_t{1}, "stone.png"}, {std::uint16_t{2}, "dirt.png"},
         {std::uint16_t{3}, "grass_block_top.png"}, {std::uint16_t{4}, "grass_block_side.png"},
-        {std::uint16_t{5}, "glass.png"}, {std::uint16_t{6}, "glowstone.png"}
+        {std::uint16_t{5}, "glass.png"}, {std::uint16_t{6}, "glowstone.png"},
+        {std::uint16_t{14}, "snow.png"}, {std::uint16_t{15}, "cactus_side.png"},
+        {std::uint16_t{16}, "spruce_log.png"}, {std::uint16_t{17}, "spruce_leaves.png"}
     }};
     std::map<std::uint16_t, RgbaImage> images;
     std::size_t loadedCount = 0;
@@ -599,7 +601,7 @@ void loadTextureAtlas() {
             images.emplace(entry.first, makeWhiteFallbackTile());
         }
     }
-    for(std::uint16_t id=7;id<=13;++id)images.emplace(id,makeWhiteFallbackTile());
+    for(std::uint16_t id=7;id<=17;++id)images.emplace(id,makeWhiteFallbackTile());
     gPackTexturesLoaded = loadedCount > 0;
     std::string error;
     if (!gTextureAtlas.build(images, 1024, 1, &error)) return;
