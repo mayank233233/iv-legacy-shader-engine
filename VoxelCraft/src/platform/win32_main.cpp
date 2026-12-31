@@ -162,7 +162,9 @@ void loadTextureAtlas() {
     char forceTextures[8]{};
     const DWORD forceLength=GetEnvironmentVariableA("VOXELCRAFT_FORCE_TEXTURES",forceTextures,static_cast<DWORD>(sizeof(forceTextures)));
     const bool forceSoftwareTextures=forceLength==1&&forceTextures[0]=='1';
-    if(gGlRenderer.find("GDI Generic")!=std::string::npos&&!forceSoftwareTextures){
+    const char* rendererName=reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+    const bool isGdiSoftware=rendererName&&std::string(rendererName).find("GDI Generic")!=std::string::npos;
+    if(isGdiSoftware&&!forceSoftwareTextures){
         gPackTexturesLoaded=false;
         return;
     }
