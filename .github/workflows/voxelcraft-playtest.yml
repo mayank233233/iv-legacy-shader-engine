@@ -6,6 +6,7 @@ on:
       - voxelcraft/legacy-gl-fallback
       - voxelcraft/item-behaviors
       - voxelcraft/world-management
+      - voxelcraft/world-management-verified
     paths:
       - ".github/workflows/voxelcraft-playtest.yml"
       - "VoxelCraft/**"
@@ -20,13 +21,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
-
       - name: Build actual Win32 game
         shell: pwsh
         run: |
           cmake -S VoxelCraft -B build-voxelcraft -A Win32 -DCMAKE_BUILD_TYPE=Release
           cmake --build build-voxelcraft --config Release --parallel 2
-
       - name: Launch game and capture its process window
         shell: pwsh
         run: |
@@ -83,10 +82,9 @@ jobs:
             $index++
           }
           if ($proc.HasExited) { throw "VoxelCraft exited before screenshot capture." }
-          # Exercise the inventory toggle and capture the actual overlay.
           [WindowCapture]::SetForegroundWindow($windows[0]) | Out-Null
-          [WindowCapture]::keybd_event(0x45, 0, 0, [UIntPtr]::Zero) # E down
-          [WindowCapture]::keybd_event(0x45, 0, 2, [UIntPtr]::Zero) # E up
+          [WindowCapture]::keybd_event(0x45, 0, 0, [UIntPtr]::Zero)
+          [WindowCapture]::keybd_event(0x45, 0, 2, [UIntPtr]::Zero)
           Start-Sleep -Seconds 1
           $inventoryRect = New-Object WindowCapture+RECT
           [WindowCapture]::GetWindowRect($windows[0], [ref]$inventoryRect) | Out-Null
@@ -101,7 +99,6 @@ jobs:
           "InventoryToggleKey=E PrintWindow=$inventoryCaptured" | Add-Content captures/run-status.txt
           $inventoryGraphics.Dispose()
           $inventoryBitmap.Dispose()
-
       - name: Upload real Windows screenshot and run status
         if: always()
         uses: actions/upload-artifact@v4
