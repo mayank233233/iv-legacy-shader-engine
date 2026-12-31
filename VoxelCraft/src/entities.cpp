@@ -17,7 +17,17 @@ int maxHostileHealth(HostileKind kind,std::uint8_t size)noexcept{
  case HostileKind::ElderGuardian:return 80;
  case HostileKind::Ravager:return 60;
  case HostileKind::Vex:return 14;
- case HostileKind::Slime:return static_cast<int>(size)*static_cast<int>(size);
+ case HostileKind::Blaze:return 20;
+ case HostileKind::Ghast:return 10;
+ case HostileKind::Warden:return 500;
+ case HostileKind::Breeze:case HostileKind::Shulker:return 30;
+ case HostileKind::Bogged:case HostileKind::Piglin:return 16;
+ case HostileKind::WitherSkeleton:case HostileKind::ZombieVillager:return 20;
+ case HostileKind::PiglinBrute:return 50;
+ case HostileKind::Hoglin:case HostileKind::Zoglin:return 40;
+ case HostileKind::Silverfish:case HostileKind::Endermite:return 8;
+ case HostileKind::Wither:return 300;
+ case HostileKind::Slime:case HostileKind::MagmaCube:return static_cast<int>(size)*static_cast<int>(size);
  default:return 20;
  }
 }
