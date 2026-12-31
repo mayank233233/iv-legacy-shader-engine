@@ -987,6 +987,7 @@ void testPlayerStoreStatusEffectsRoundTrip(){
  CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Slowness,3.5f,2));
  CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Regeneration,2.0f,0));
  CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Burning,2.5f,0));
+ CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Levitation,5.0f,0));
  SurvivalSystem::update(state,0.4f,false);
  std::string error;CHECK(PlayerStore::save(path,player,inventory,state,&error));CHECK(error.empty());
  PlayerState loadedPlayer;Inventory loadedInventory;SurvivalState loadedState;
@@ -996,6 +997,7 @@ void testPlayerStoreStatusEffectsRoundTrip(){
  CHECK(SurvivalSystem::hasEffect(loadedState,StatusEffectKind::Slowness));
  CHECK(SurvivalSystem::hasEffect(loadedState,StatusEffectKind::Regeneration));
  CHECK(SurvivalSystem::hasEffect(loadedState,StatusEffectKind::Burning));
+ CHECK(SurvivalSystem::hasEffect(loadedState,StatusEffectKind::Levitation));
  CHECK(SurvivalSystem::movementMultiplier(loadedState)==0.45f);
  bool poisonTimer=false,regenTimer=false,burningTimer=false;
  for(const auto& effect:loadedState.effects){
@@ -1797,6 +1799,8 @@ void testHostileEntityPersistence(){
  persistedProjectiles.push_back({8.2f,3.3f,8.5f,24.0f,0.0f,0.0f,1.5f,ProjectileKind::SonicBoom});
  persistedProjectiles.push_back({8.4f,3.4f,8.5f,10.0f,0.0f,0.0f,2.0f,ProjectileKind::WindCharge});
  persistedProjectiles.push_back({8.6f,3.5f,8.5f,9.0f,0.0f,0.0f,1.5f,ProjectileKind::PoisonArrow});
+ persistedProjectiles.push_back({8.8f,3.6f,8.5f,6.0f,0.0f,0.0f,1.5f,ProjectileKind::ShulkerBullet});
+ persistedProjectiles.push_back({9.0f,3.7f,8.5f,20.0f,0.0f,0.0f,1.5f,ProjectileKind::WitherSkull});
  CHECK(ranged.restoreProjectiles(persistedProjectiles));
  for(const auto& mob:ranged.hostiles())CHECK(source.spawnHostile(mob.kind,mob.x,mob.y,mob.z,mob.randomState));
  if(!ranged.projectiles().empty())CHECK(source.restoreProjectiles(ranged.projectiles()));
@@ -1828,7 +1832,9 @@ void testHostileEntityPersistence(){
  HostileMob savedZombieVillager;savedZombieVillager.kind=HostileKind::ZombieVillager;savedZombieVillager.health=20;savedZombieVillager.x=1.0f;savedZombieVillager.y=1.0f;savedZombieVillager.z=10.5f;
  HostileMob savedSilverfish;savedSilverfish.kind=HostileKind::Silverfish;savedSilverfish.health=8;savedSilverfish.x=5.0f;savedSilverfish.y=1.0f;savedSilverfish.z=11.5f;
  HostileMob savedEndermite;savedEndermite.kind=HostileKind::Endermite;savedEndermite.health=8;savedEndermite.x=4.0f;savedEndermite.y=1.0f;savedEndermite.z=11.5f;
- mobsWithBurningState.push_back(savedBogged);mobsWithBurningState.push_back(savedWitherSkeleton);mobsWithBurningState.push_back(savedPiglin);mobsWithBurningState.push_back(savedBrute);mobsWithBurningState.push_back(savedHoglin);mobsWithBurningState.push_back(savedZoglin);mobsWithBurningState.push_back(savedZombieVillager);mobsWithBurningState.push_back(savedSilverfish);mobsWithBurningState.push_back(savedEndermite);mobsWithBurningState.push_back(savedVex);mobsWithBurningState.push_back(savedBlaze);mobsWithBurningState.push_back(savedGhast);mobsWithBurningState.push_back(savedWarden);mobsWithBurningState.push_back(savedBreeze);mobsWithBurningState.push_back(drownedMob);mobsWithBurningState.push_back(strayMob);mobsWithBurningState.push_back(largeSlime);mobsWithBurningState.push_back(largeMagma);mobsWithBurningState.push_back(savedEnderman);mobsWithBurningState.push_back(savedPhantom);mobsWithBurningState.push_back(savedPillager);mobsWithBurningState.push_back(savedVindicator);mobsWithBurningState.push_back(savedEvoker);mobsWithBurningState.push_back(savedGuardian);mobsWithBurningState.push_back(savedElderGuardian);mobsWithBurningState.push_back(savedRavager);
+ HostileMob savedShulker;savedShulker.kind=HostileKind::Shulker;savedShulker.health=30;savedShulker.x=3.0f;savedShulker.y=1.0f;savedShulker.z=11.5f;
+ HostileMob savedWither;savedWither.kind=HostileKind::Wither;savedWither.health=300;savedWither.x=2.0f;savedWither.y=5.0f;savedWither.z=11.5f;
+ mobsWithBurningState.push_back(savedShulker);mobsWithBurningState.push_back(savedWither);mobsWithBurningState.push_back(savedBogged);mobsWithBurningState.push_back(savedWitherSkeleton);mobsWithBurningState.push_back(savedPiglin);mobsWithBurningState.push_back(savedBrute);mobsWithBurningState.push_back(savedHoglin);mobsWithBurningState.push_back(savedZoglin);mobsWithBurningState.push_back(savedZombieVillager);mobsWithBurningState.push_back(savedSilverfish);mobsWithBurningState.push_back(savedEndermite);mobsWithBurningState.push_back(savedVex);mobsWithBurningState.push_back(savedBlaze);mobsWithBurningState.push_back(savedGhast);mobsWithBurningState.push_back(savedWarden);mobsWithBurningState.push_back(savedBreeze);mobsWithBurningState.push_back(drownedMob);mobsWithBurningState.push_back(strayMob);mobsWithBurningState.push_back(largeSlime);mobsWithBurningState.push_back(largeMagma);mobsWithBurningState.push_back(savedEnderman);mobsWithBurningState.push_back(savedPhantom);mobsWithBurningState.push_back(savedPillager);mobsWithBurningState.push_back(savedVindicator);mobsWithBurningState.push_back(savedEvoker);mobsWithBurningState.push_back(savedGuardian);mobsWithBurningState.push_back(savedElderGuardian);mobsWithBurningState.push_back(savedRavager);
  CHECK(source.restoreHostiles(mobsWithBurningState));
  const auto beforeMobs=source.hostiles();const auto beforeProjectiles=source.projectiles();
  std::string error;CHECK(EntityStore::save(source,path,&error));CHECK(error.empty());
