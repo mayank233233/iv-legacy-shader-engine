@@ -16,7 +16,7 @@ This roadmap describes the current `voxelcraft/item-behaviors` branch. A checked
 - [ ] In-game world save/load menu.
 
 ## 0.3 — terrain, streaming, lighting and textures
-- [x] Deterministic prototype terrain, caves, coal ore, beaches/water and oak trees.
+- [x] Deterministic multi-biome terrain: plains, forests, deserts, snowy regions and mountains, with caves, beaches, water/ice, oak/spruce trees, and coal/iron/copper ore.
 - [x] Incremental nearest-first chunk streaming and render-distance controls.
 - [x] Safe eviction and persistence of edited chunks.
 - [x] CPU texture atlas, UV mapping and Windows PNG decode.
@@ -37,7 +37,7 @@ This roadmap describes the current `voxelcraft/item-behaviors` branch. A checked
 - [x] Seven recipe definitions and an in-game crafting panel.
 - [x] Dropped-item physics, partial pickup and separate checksummed persistence.
 - [x] Basic sheep, pig and cow spawning and wandering.
-- [ ] Complete 26.4.1 block registry, block states, placement and drops.
+- [ ] Complete 26.4.1 block registry and block states (18 terrain/building blocks currently implemented), placement and drops.
 - [ ] Complete item-component metadata and item-specific use behaviours.
 - [ ] Functional support for the full 1,686-item catalogue; catalogue presence alone is not gameplay support.
 - [ ] Complete crafting recipe data and full crafting-grid/recipe-book behaviour.
