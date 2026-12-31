@@ -985,6 +985,7 @@ void testPlayerStoreStatusEffectsRoundTrip(){
  CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Poison,5.25f,1));
  CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Slowness,3.5f,2));
  CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Regeneration,2.0f,0));
+ CHECK(SurvivalSystem::applyEffect(state,StatusEffectKind::Burning,2.0f,0));
  SurvivalSystem::update(state,0.4f,false);
  std::string error;CHECK(PlayerStore::save(path,player,inventory,state,&error));CHECK(error.empty());
  PlayerState loadedPlayer;Inventory loadedInventory;SurvivalState loadedState;
