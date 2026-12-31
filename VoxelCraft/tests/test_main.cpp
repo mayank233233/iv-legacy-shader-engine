@@ -2033,7 +2033,7 @@ void testEntityStoreLegacyVersionCompatibility(){
 void testTextureAtlasPackingAndUvMapping(){
     using namespace voxelcraft;
     std::map<std::uint16_t,RgbaImage> builtInTiles;
-    for(std::uint16_t id=7;id<=21;++id){
+    for(std::uint16_t id=1;id<=21;++id){
         const RgbaImage tile=makeBuiltinBlockTexture(id);
         const RgbaImage repeated=makeBuiltinBlockTexture(id);
         CHECK(tile.valid()&&tile.width==16&&tile.height==16);
@@ -2049,7 +2049,7 @@ void testTextureAtlasPackingAndUvMapping(){
     CHECK(materialAtlas.build(builtInTiles,1024,1,&materialError));
     CHECK(materialError.empty()&&materialAtlas.valid());
     CHECK(materialAtlas.width()==1024);
-    for(std::uint16_t id=7;id<=21;++id){
+    for(std::uint16_t id=1;id<=21;++id){
         const TextureUv uv=materialAtlas.uvRect(id);
         CHECK(uv.u0<uv.u1&&uv.v0<uv.v1);
     }
