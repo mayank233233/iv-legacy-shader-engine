@@ -21,7 +21,7 @@ constexpr std::array<std::uint8_t,8> kMagic{{'V','X','E','N','T','I','T','Y'}};
 constexpr std::uint32_t kVersion=6;
 constexpr std::uint32_t kMaxDrops=4096;
 constexpr std::uint32_t kMaxAnimals=24;
-constexpr std::uint32_t kMaxHostiles=32;
+constexpr std::uint32_t kMaxHostiles=64;
 constexpr std::uint32_t kMaxProjectiles=128;
 constexpr std::uint64_t kMaxBytes=1024ULL*1024ULL;
 
