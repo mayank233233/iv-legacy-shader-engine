@@ -606,11 +606,37 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
   constexpr int substeps=4;
   const float step=dt/static_cast<float>(substeps);
   for(int part=0;part<substeps&&!consumed;++part){
-   if(it->kind!=ProjectileKind::GuardianBeam&&it->kind!=ProjectileKind::ElderGuardianBeam)it->velocityY-=4.0f*step;
+   if(it->kind!=ProjectileKind::GuardianBeam&&it->kind!=ProjectileKind::ElderGuardianBeam&&it->kind!=ProjectileKind::SonicBoom&&it->kind!=ProjectileKind::WindCharge&&it->kind!=ProjectileKind::LargeFireball&&it->kind!=ProjectileKind::ShulkerBullet&&it->kind!=ProjectileKind::WitherSkull)it->velocityY-=4.0f*step;
    it->x+=it->velocityX*step;it->y+=it->velocityY*step;it->z+=it->velocityZ*step;
    it->lifetime-=step;
    const BlockId block=world.getBlock(static_cast<int>(std::floor(it->x)),static_cast<int>(std::floor(it->y)),static_cast<int>(std::floor(it->z)));
-   if(BlockRegistry::defaults().get(block).solid){
+   if(BlockRegistry::defaults().get(block).solid&&it->kind!=ProjectileKind::SonicBoom){
+    if(it->kind==ProjectileKind::Fireball||it->kind==ProjectileKind::LargeFireball){
+     const bool ghastBlast=it->kind==ProjectileKind::LargeFireball;
+     const int cx=static_cast<int>(std::floor(it->x)),cy=static_cast<int>(std::floor(it->y)),cz=static_cast<int>(std::floor(it->z));
+     const float radius=ghastBlast?2.8f:1.6f;
+     for(int by=cy-3;by<=cy+3;++by)for(int bz=cz-3;bz<=cz+3;++bz)for(int bx=cx-3;bx<=cx+3;++bx){
+      const float ox=static_cast<float>(bx-cx)+0.5f,oy=static_cast<float>(by-cy)+0.5f,oz=static_cast<float>(bz-cz)+0.5f;
+      const float d2=ox*ox+oy*oy+oz*oz;
+      if(d2>radius*radius)continue;
+      const BlockId target=world.getBlock(bx,by,bz);
+      const auto& definition=BlockRegistry::defaults().get(target);
+      if(target==kAir||!definition.solid)continue;
+      const float strength=radius-std::sqrt(d2)-definition.blastResistance*0.12f;
+      if(strength>0.0f&&world.findChunk({ChunkManager::chunkCoordinate(bx),ChunkManager::chunkCoordinate(bz)})){
+       try{world.setBlock(bx,by,bz,kAir);}catch(...){}
+      }
+     }
+     const float ex=it->x-player.x,ey=it->y-(player.y+0.9f),ez=it->z-player.z;
+     const float distance=std::sqrt(ex*ex+ey*ey+ez*ez);
+     if(distance<radius+0.8f){
+      const int damage=ghastBlast?8:4;
+      SurvivalSystem::damage(survival,damage,&inventory,false,true);
+      SurvivalSystem::applyEffect(survival,StatusEffectKind::Burning,ghastBlast?6.0f:4.0f,0);
+      const float horizontal=std::sqrt(ex*ex+ez*ez);
+      if(horizontal>0.001f){player.velocityX-=ex/horizontal*2.0f;player.velocityZ-=ez/horizontal*2.0f;}
+     }
+    }
     if(it->kind==ProjectileKind::PoisonPotion||it->kind==ProjectileKind::SlownessPotion||it->kind==ProjectileKind::WeaknessPotion){
      const float splashX=it->x-player.x,splashY=it->y-(player.y+0.9f),splashZ=it->z-player.z;
      const float splashDistance=std::sqrt(splashX*splashX+splashY*splashY+splashZ*splashZ);
@@ -640,10 +666,30 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
      SurvivalSystem::applyEffect(survival,StatusEffectKind::Weakness,3.0f,0);break;
     case ProjectileKind::GuardianBeam:SurvivalSystem::damage(survival,4,&inventory,false,true);break;
     case ProjectileKind::ElderGuardianBeam:SurvivalSystem::damage(survival,8,&inventory,false,true);break;
+    case ProjectileKind::PoisonArrow:
+     SurvivalSystem::damage(survival,2,&inventory,false,true);
+     SurvivalSystem::applyEffect(survival,StatusEffectKind::Poison,6.0f,0);break;
+    case ProjectileKind::Fireball:
+     SurvivalSystem::damage(survival,4,&inventory,false,true);
+     SurvivalSystem::applyEffect(survival,StatusEffectKind::Burning,4.0f,0);break;
+    case ProjectileKind::LargeFireball:
+     SurvivalSystem::damage(survival,8,&inventory,false,true);
+     SurvivalSystem::applyEffect(survival,StatusEffectKind::Burning,6.0f,0);break;
+    case ProjectileKind::SonicBoom:SurvivalSystem::damage(survival,12,&inventory,false,true);break;
+    case ProjectileKind::WindCharge:break;
+    case ProjectileKind::ShulkerBullet:
+     SurvivalSystem::damage(survival,2,&inventory,false,true);
+     SurvivalSystem::applyEffect(survival,StatusEffectKind::Levitation,5.0f,0);break;
+    case ProjectileKind::WitherSkull:
+     SurvivalSystem::damage(survival,8,&inventory,false,true);
+     SurvivalSystem::applyEffect(survival,StatusEffectKind::Wither,8.0f,0);break;
     case ProjectileKind::Arrow:default:SurvivalSystem::damage(survival,2,&inventory,false,true);break;
     }
     const float len=std::sqrt(tx*tx+tz*tz);
-    if(len>0.001f){player.velocityX+=tx/len*1.25f;player.velocityZ+=tz/len*1.25f;}
+    if(len>0.001f){
+     const float impulse=it->kind==ProjectileKind::WindCharge?4.0f:(it->kind==ProjectileKind::SonicBoom?0.0f:1.25f);
+     player.velocityX+=tx/len*impulse;player.velocityZ+=tz/len*impulse;
+    }
     consumed=true;break;
    }
    if(it->lifetime<=0.0f||std::fabs(it->x-player.x)>48.0f||std::fabs(it->z-player.z)>48.0f)consumed=true;
