@@ -21,6 +21,11 @@ endif()
 if(WIN32)
  add_executable(VoxelCraft WIN32 src/platform/win32_main.cpp src/png_loader_win32.cpp)
  target_link_libraries(VoxelCraft PRIVATE voxelcraft_core opengl32 gdi32 user32 psapi windowscodecs ole32)
+ add_custom_command(TARGET VoxelCraft POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+   "${CMAKE_CURRENT_SOURCE_DIR}/resourcepacks"
+   "$<TARGET_FILE_DIR:VoxelCraft>/resourcepacks"
+  COMMENT "Copy the bundled default resource pack beside VoxelCraft.exe")
  if(MSVC)
   target_compile_options(VoxelCraft PRIVATE /W4 /permissive- /EHsc)
  endif()
