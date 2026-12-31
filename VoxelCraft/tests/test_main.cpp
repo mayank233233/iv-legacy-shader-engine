@@ -722,6 +722,41 @@ void testTextureAtlasPackingAndUvMapping(){
     const float oneBlockSpan=(a.u1-a.u0)/16.0f;
     CHECK(maxU-minU>oneBlockSpan*1.5f); // a two-block greedy face repeats the tile twice
 }
+void testBiomeBlocksRemainMineablePlaceableAndPersistent(){
+ using namespace voxelcraft;
+ const auto root=std::filesystem::temp_directory_path()/"voxelcraft-biome-blocks.vxw";
+ std::error_code ignored;std::filesystem::remove(root,ignored);
+ CHECK(blockForItem(itemId("minecraft:snow_block"))==kSnow);
+ CHECK(blockForItem(itemId("minecraft:cactus"))==kCactus);
+ CHECK(blockForItem(itemId("minecraft:spruce_log"))==kSpruceLog);
+ CHECK(blockForItem(itemId("minecraft:spruce_leaves"))==kSpruceLeaves);
+ CHECK(itemForBlock(kSnow)==itemId("minecraft:snow_block"));
+ CHECK(itemForBlock(kCactus)==itemId("minecraft:cactus"));
+ ChunkManager world(8,4);
+ CHECK(world.setBlock(0,0,0,kStone));
+ CHECK(world.setBlock(1,1,0,kCactus));
+ CHECK(world.setBlock(2,1,0,kSnow));
+ CHECK(world.setBlock(3,1,0,kSpruceLog));
+ CHECK(world.setBlock(4,1,0,kSpruceLeaves));
+ CHECK(world.getBlock(1,1,0)==kCactus);
+ CHECK(world.getBlock(2,1,0)==kSnow);
+ MiningSystem mining;RaycastHit cactus{};cactus.hit=true;cactus.block=kCactus;cactus.x=1;cactus.y=1;cactus.z=0;
+ MiningResult result{};
+ for(int i=0;i<10&&!result.completed;++i)result=mining.update(cactus,0.1f,false,ToolType::None);
+ CHECK(result.completed&&result.shouldDrop);
+ Inventory inventory;CHECK(inventory.add(itemForBlock(kCactus),1));
+ const BlockId placed=blockForItem(inventory.selected().item);
+ CHECK(placed==kCactus);
+ CHECK(world.setBlock(5,1,0,placed));
+ std::string error;CHECK(WorldStore::save(world,root,&error));CHECK(error.empty());
+ ChunkManager loaded(8,1);CHECK(WorldStore::load(loaded,root,&error));CHECK(error.empty());
+ CHECK(loaded.getBlock(1,1,0)==kCactus);
+ CHECK(loaded.getBlock(2,1,0)==kSnow);
+ CHECK(loaded.getBlock(3,1,0)==kSpruceLog);
+ CHECK(loaded.getBlock(4,1,0)==kSpruceLeaves);
+ CHECK(loaded.getBlock(5,1,0)==kCactus);
+ std::filesystem::remove(root,ignored);
+}
 void testWorldSaveLoadAndCorruption(){
     using namespace voxelcraft;
     const auto path=std::filesystem::temp_directory_path()/"voxelcraft-worldstore-test.vxw";
@@ -752,7 +787,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedyMesherSkipsNeighbourSamplesForAir();testGreedyMesherAppendMatchesBuild();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkMesherCachedBordersMatchWorldSampling();testChunkMeshBatcherWorldCoordinates();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkMesherCachedBordersMatchWorldSampling();testChunkMeshBatcherWorldCoordinates();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testBiomeBlocksRemainMineablePlaceableAndPersistent();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
