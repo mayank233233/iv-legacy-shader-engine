@@ -980,7 +980,7 @@ void EntityManager::update(const ChunkManager& world,float dt){
   if(!findGrassSurface(world,bx,bz,ny)||std::fabs(ny-animal.y)>1.05f){
    animal.walkTimer=0.0f;continue;
   }
-  animal.x=nx;animal.z=nz;animal.y=ny;animal.walkTimer-=dt;
+  animal.x=nx;animal.z=nz;animal.y=ny;animal.walkTimer=std::max(0.0f,animal.walkTimer-dt);
  }
  animals_.erase(std::remove_if(animals_.begin(),animals_.end(),[&world](const AnimalEntity& a){
   const int x=static_cast<int>(std::floor(a.x)),z=static_cast<int>(std::floor(a.z));
