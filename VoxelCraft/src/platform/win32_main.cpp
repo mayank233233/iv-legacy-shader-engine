@@ -192,7 +192,6 @@ void loadTextureAtlas() {
         }
     }
     for(std::uint16_t id=7;id<=21;++id)images.emplace(id,makeBuiltinBlockTexture(id));
-    gPackTexturesLoaded = loadedCount == textureFiles.size();
     std::string error;
     // Each 16-block chunk face needs a full 16-repeat tile span.
     // Query the fixed-function driver and cap the atlas at 2048 for old GPUs.
@@ -214,6 +213,7 @@ void loadTextureAtlas() {
         static_cast<GLsizei>(gTextureAtlas.height()), 0,
         GL_RGBA, GL_UNSIGNED_BYTE, gTextureAtlas.pixels().data());
     glBindTexture(GL_TEXTURE_2D, 0);
+    gPackTexturesLoaded = loadedCount == textureFiles.size();
     gTextureAtlasReady = true;
 }
 void savePlayerState() {
