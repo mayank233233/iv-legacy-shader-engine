@@ -104,9 +104,8 @@ jobs:
           # generated desert-well location in a second real game process.
           $proc.CloseMainWindow() | Out-Null
           if (-not $proc.WaitForExit(5000)) { Stop-Process -Id $proc.Id -Force }
-          $env:VOXELCRAFT_PLAYTEST_X = "663"
-          $env:VOXELCRAFT_PLAYTEST_Z = "295"
-          $env:VOXELCRAFT_PLAYTEST_YAW = "-54"
+          $env:VOXELCRAFT_PLAYTEST_X = "649"
+          $env:VOXELCRAFT_PLAYTEST_Z = "298"
           $env:VOXELCRAFT_FORCE_TEXTURES = "1"
           $desertProc = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 12
@@ -124,7 +123,7 @@ jobs:
           $desertCaptured = [WindowCapture]::PrintWindow($desertWindows[0], $desertHdc, 2)
           $desertGraphics.ReleaseHdc($desertHdc)
           $desertBitmap.Save((Join-Path $PWD "captures/desert-well-location.png"), [System.Drawing.Imaging.ImageFormat]::Png)
-          "DesertWellLocation=663,295 Yaw=-54 PrintWindow=$desertCaptured Size=$($desertWidth)x$($desertHeight)" | Add-Content captures/run-status.txt
+          "DesertWellLocation=649,298 Yaw=0 PrintWindow=$desertCaptured Size=$($desertWidth)x$($desertHeight)" | Add-Content captures/run-status.txt
           $desertGraphics.Dispose()
           $desertBitmap.Dispose()
           if ($desertProc.HasExited) { throw "VoxelCraft desert session exited before screenshot capture." }
