@@ -5,6 +5,7 @@ on:
     branches:
       - voxelcraft/legacy-gl-fallback
       - voxelcraft/item-behaviors
+      - voxelcraft/inventory-cursor-interactions
     paths:
       - "VoxelCraft/**"
       - ".github/workflows/voxelcraft.yml"
