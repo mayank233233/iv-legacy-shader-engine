@@ -518,6 +518,47 @@ void testInventoryAndHotbar(){
  Inventory damaged;CHECK(damaged.restoreSlot(0,sword,1,10));CHECK(damaged.restoreSlot(1,sword,1,20));
  CHECK(damaged.moveOrMergeSlots(0,1));CHECK(damaged.slot(0).damage==20&&damaged.slot(1).damage==10);
 }
+void testInventoryCursorInteractions(){
+ using namespace voxelcraft;
+ const ItemId stone=itemId("minecraft:stone"),dirt=itemId("minecraft:dirt"),apple=itemId("minecraft:apple");
+ Inventory inv;InventoryCursor cursor;
+ CHECK(inv.restoreSlot(0,stone,64));
+ CHECK(cursor.leftClick(inv,0));CHECK(inv.slot(0).empty());
+ CHECK(cursor.held().item==stone&&cursor.held().count==64);
+ CHECK(cursor.rightClick(inv,1));CHECK(inv.slot(1).count==1&&cursor.held().count==63);
+ CHECK(cursor.rightClick(inv,1));CHECK(inv.slot(1).count==2&&cursor.held().count==62);
+ CHECK(cursor.leftClick(inv,1));CHECK(inv.slot(1).count==64&&cursor.empty());
+ CHECK(cursor.rightClick(inv,1));CHECK(cursor.held().count==32&&inv.slot(1).count==32);
+ CHECK(cursor.leftClick(inv,2));CHECK(inv.slot(2).item==stone&&inv.slot(2).count==32&&cursor.empty());
+ CHECK(cursor.leftClick(inv,2));CHECK(cursor.held().count==32&&inv.slot(2).empty());
+ CHECK(inv.restoreSlot(3,dirt,7));CHECK(cursor.leftClick(inv,3));
+ CHECK(cursor.held().item==dirt&&inv.slot(3).item==stone);
+ CHECK(cursor.leftClick(inv,2));CHECK(inv.slot(2).item==dirt&&cursor.empty());
+ CHECK(cursor.leftClick(inv,3));CHECK(cursor.held().item==stone);
+ CHECK(cursor.leftClick(inv,2));CHECK(inv.slot(2).item==stone&&cursor.held().item==dirt);
+ CHECK(cursor.returnToInventory(inv));CHECK(cursor.empty());
+ CHECK(inv.countOf(stone)==64&&inv.countOf(dirt)==7);
+ CHECK(inv.restoreSlot(4,apple,9));CHECK(cursor.rightClick(inv,4));
+ CHECK(cursor.held().item==apple&&cursor.held().count==5&&inv.slot(4).count==4);
+ Inventory full;for(std::size_t i=0;i<kInventorySlots;++i)CHECK(full.restoreSlot(i,stone,64));
+ InventoryCursor blocked;CHECK(blocked.leftClick(full,0));
+ CHECK(full.restoreSlot(0,apple,64));
+ CHECK(!blocked.returnToInventory(full));CHECK(blocked.held().count==64);
+ CHECK(!blocked.leftClick(full,kInventorySlots));
+ const ItemId helmet=itemId("minecraft:iron_helmet");
+ Inventory armor;InventoryCursor armorCursor;
+ CHECK(armor.restoreSlot(0,helmet,1,17));CHECK(armorCursor.leftClick(armor,0));
+ CHECK(armorCursor.clickEquipment(armor,EquipmentSlot::Head));
+ CHECK(armorCursor.empty()&&armor.equipment(EquipmentSlot::Head).item==helmet);
+ CHECK(armorCursor.clickEquipment(armor,EquipmentSlot::Head));
+ CHECK(armorCursor.held().item==helmet&&armor.equipment(EquipmentSlot::Head).empty());
+ CHECK(armorCursor.returnToInventory(armor)&&armor.countOf(helmet)==1);
+ const ItemId sword=itemId("minecraft:iron_sword");
+ Inventory tools;InventoryCursor toolCursor;
+ CHECK(tools.restoreSlot(0,sword,1,37));CHECK(toolCursor.leftClick(tools,0));
+ CHECK(toolCursor.returnToInventory(tools));
+ CHECK(tools.slot(0).item==sword&&tools.slot(0).damage==37);
+}
 void testEquipmentSlotsAndArmor(){
  using namespace voxelcraft;
  const auto& items=ItemRegistry::defaults();
@@ -2116,7 +2157,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testBurningStatusEffect();testWitherEffectTickAndPlayerSaveV7Migration();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreV6Migration();testPlayerStoreV8WitherMigration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testPiglinHoglinAndSmallHostileVariants();testBoggedAndWitherSkeletonCombat();testBreezeWindChargeCombat();testWardenSonicBoomAndKnockbackResistance();testBlazeAndGhastFireballs();testVexFlyingMeleeAndWallPhasing();testGuardianAndRavagerCombat();testIllagerCombatVariants();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testInventoryCursorInteractions();testEquipmentSlotsAndArmor();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testBurningStatusEffect();testWitherEffectTickAndPlayerSaveV7Migration();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreRoundTripAndCorruption();testPlayerStoreV5Migration();testPlayerStoreV6Migration();testPlayerStoreV8WitherMigration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testPassiveAnimalSpawningAndWander();testAnimalEntityPersistence();testHostileMobCombatAndAI();testPiglinHoglinAndSmallHostileVariants();testBoggedAndWitherSkeletonCombat();testBreezeWindChargeCombat();testWardenSonicBoomAndKnockbackResistance();testBlazeAndGhastFireballs();testVexFlyingMeleeAndWallPhasing();testGuardianAndRavagerCombat();testIllagerCombatVariants();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }
