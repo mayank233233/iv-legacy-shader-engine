@@ -121,7 +121,8 @@ bool PlayerStore::load(const std::filesystem::path& path,PlayerState& p,Inventor
      if(amplifier!=0||duration!=0.0f||tickTimer!=0.0f){fail(error,"Player empty status-effect slot is invalid.");return false;}
      continue;
     }
-    if(kind>static_cast<std::uint8_t>(StatusEffectKind::Burning)||amplifier>3||
+    const auto maxEffectKind=static_cast<std::uint8_t>(version>=9?StatusEffectKind::Levitation:StatusEffectKind::Burning);
+    if(kind>maxEffectKind||amplifier>3||
        !std::isfinite(duration)||duration<=0.0f||duration>3600.0f||
        !std::isfinite(tickTimer)||tickTimer<0.0f||tickTimer>1.0f||seen[kind]){
      fail(error,"Player status-effect data is invalid.");return false;
