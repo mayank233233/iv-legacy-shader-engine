@@ -553,6 +553,11 @@ void testInventoryCursorInteractions(){
  CHECK(armorCursor.clickEquipment(armor,EquipmentSlot::Head));
  CHECK(armorCursor.held().item==helmet&&armor.equipment(EquipmentSlot::Head).empty());
  CHECK(armorCursor.returnToInventory(armor)&&armor.countOf(helmet)==1);
+ const ItemId sword=itemId("minecraft:iron_sword");
+ Inventory tools;InventoryCursor toolCursor;
+ CHECK(tools.restoreSlot(0,sword,1,37));CHECK(toolCursor.leftClick(tools,0));
+ CHECK(toolCursor.returnToInventory(tools));
+ CHECK(tools.slot(0).item==sword&&tools.slot(0).damage==37);
 }
 void testEquipmentSlotsAndArmor(){
  using namespace voxelcraft;
