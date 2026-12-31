@@ -635,8 +635,8 @@ void initializeWorld() {
     PlayerStore::load(gPlayerSavePath,gPlayer,gInventory,gSurvival,&loadError);
     // Deterministic launch locations are used by the GUI playtest to capture
     // separate real gameplay views; ordinary launches keep the saved position.
-    if(gCaptureBiome==1){gPlayer.x=64.5f;gPlayer.z=64.5f;}
-    else if(gCaptureBiome==2){gPlayer.x=-175.5f;gPlayer.z=0.5f;}
+    if(gCaptureBiome==1){gPlayer.x=66.5f;gPlayer.z=68.5f;}
+    else if(gCaptureBiome==2){gPlayer.x=-187.5f;gPlayer.z=-1.5f;}
     if(gCaptureBiome!=0)gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(
         static_cast<std::int32_t>(std::floor(gPlayer.x)),
         static_cast<std::int32_t>(std::floor(gPlayer.z)),kWorldSeed))+1.05f;
