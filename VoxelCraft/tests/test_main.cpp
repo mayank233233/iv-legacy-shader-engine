@@ -211,6 +211,9 @@ void testGreedyMesherSkipsNeighbourSamplesForAir(){
     // Six directions, 17 planes and 16x16 cells: air cells need only the
     // own-voxel sample. The previous path also sampled every neighbour.
     CHECK(samples==static_cast<std::size_t>(6*17*16*16));
+    samples=0;
+    CHECK(GreedyMesher::countVisibleUnitFaces(empty)==0);
+    CHECK(samples==static_cast<std::size_t>(6*17*16*16));
 }
 void testGreedyMesherAppendMatchesBuild(){
     using namespace voxelcraft;
