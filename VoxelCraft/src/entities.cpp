@@ -512,6 +512,7 @@ void EntityManager::updateHostiles(ChunkManager& world,float dt,PlayerState& pla
     if(ravager||elderGuardian)damage=8;
     else if(hoglin)damage=6;
     else if(piglinBrute||vindicator)damage=7;
+    else if(mob.kind==HostileKind::WitherSkeleton)damage=5;
     else if(guardian||mob.kind==HostileKind::Enderman)damage=4;
     else if(mob.kind==HostileKind::Slime||mob.kind==HostileKind::MagmaCube)damage=static_cast<int>(mob.size);
     else if(smallBug||spiderMob)damage=2;
@@ -744,7 +745,8 @@ bool EntityManager::attackHostileTarget(float ox,float oy,float oz,float dx,floa
  }
  if(target==hostiles_.end())return false;
  if(target->kind==HostileKind::Piglin)target->primed=true;
- if(target->kind==HostileKind::Enderman){
+ if(target->kind==HostileKind::Piglin)target->primed=true;
+ if(target->kind==HostileKind::Enderman||target->kind==HostileKind::Warden||target->kind==HostileKind::Wither){
   target->primed=true;
   target->knockbackX=0.0f;target->knockbackZ=0.0f;
  }else{
