@@ -202,6 +202,16 @@ void testEmptyAndSingleBlockMeshes(){
     const Mesh mesh=GreedyMesher::build(single);CHECK(mesh.quadCount==6);CHECK(mesh.vertices.size()==24);
     CHECK(mesh.byteSize()==mesh.vertices.size()*sizeof(MeshVertex));
 }
+void testGreedyMesherSkipsNeighbourSamplesForAir(){
+    using namespace voxelcraft;
+    std::size_t samples=0;
+    const auto empty=[&samples](int,int,int){++samples;return kAir;};
+    const Mesh mesh=GreedyMesher::build(empty);
+    CHECK(mesh.quadCount==0);
+    // Six directions, 17 planes and 16x16 cells: air cells need only the
+    // own-voxel sample. The previous path also sampled every neighbour.
+    CHECK(samples==static_cast<std::size_t>(6*17*16*16));
+}
 void testGreedyMesherAppendMatchesBuild(){
     using namespace voxelcraft;
     const auto single=[](int x,int y,int z){return x==0&&y==0&&z==0?kStone:kAir;};
@@ -698,7 +708,7 @@ void testWorldSaveLoadAndCorruption(){
 int main(){
     testVanillaItemRegistry();
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
-    testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedyMesherAppendMatchesBuild();testGreedySolidSection();testGreedyAdjacentBlocks();
+    testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedyMesherSkipsNeighbourSamplesForAir();testGreedyMesherAppendMatchesBuild();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
     testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkMesherCachedBordersMatchWorldSampling();testChunkMeshBatcherWorldCoordinates();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
