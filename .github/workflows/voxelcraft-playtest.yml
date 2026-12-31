@@ -150,6 +150,36 @@ jobs:
             throw "Desert biome screenshot was not produced."
           }
           "DesertCaptureBytes=$((Get-Item 'captures/desert-biome.png').Length)" | Add-Content captures/run-status.txt
+          # Capture a third real session in snowy spruce terrain.
+          Stop-Process -Id $desertProc.Id -Force
+          Start-Sleep -Seconds 1
+          $snowProc = Start-Process -FilePath $exe -ArgumentList "--biome=snowy" -PassThru
+          Start-Sleep -Seconds 12
+          $snowProc.Refresh()
+          if ($snowProc.HasExited) { throw "Snowy-biome game process exited before capture." }
+          $snowWindows = [WindowCapture]::Find([uint32]$snowProc.Id)
+          if ($snowWindows.Count -eq 0) { throw "No visible VoxelCraft window at the snowy location." }
+          [WindowCapture]::SetForegroundWindow($snowWindows[0]) | Out-Null
+          $snowRect = New-Object WindowCapture+RECT
+          [WindowCapture]::GetWindowRect($snowWindows[0], [ref]$snowRect) | Out-Null
+          $snowWidth = [Math]::Max(1, $snowRect.Right - $snowRect.Left)
+          $snowHeight = [Math]::Max(1, $snowRect.Bottom - $snowRect.Top)
+          $snowBitmap = New-Object System.Drawing.Bitmap($snowWidth, $snowHeight)
+          $snowGraphics = [System.Drawing.Graphics]::FromImage($snowBitmap)
+          $snowHdc = $snowGraphics.GetHdc()
+          $snowCaptured = [WindowCapture]::PrintWindow($snowWindows[0], $snowHdc, 2)
+          $snowGraphics.ReleaseHdc($snowHdc)
+          $snowBitmap.Save((Join-Path $PWD "captures/snowy-biome.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+          $snowGraphics.Dispose()
+          $snowBitmap.Dispose()
+          "SnowyPID=$($snowProc.Id) PrintWindow=$snowCaptured Title=$([WindowCapture]::Title($snowWindows[0]))" | Add-Content captures/run-status.txt
+          $snowWorldgenLog = "build-voxelcraft/Release/worldgen_runtime.txt"
+          if (-not (Test-Path $snowWorldgenLog)) { throw "Snowy world-generation runtime log missing." }
+          Copy-Item $snowWorldgenLog "captures/snowy-worldgen-runtime.txt"
+          if (-not (Test-Path "captures/snowy-biome.png") -or (Get-Item "captures/snowy-biome.png").Length -le 0) {
+            throw "Snowy biome screenshot was not produced."
+          }
+          "SnowyCaptureBytes=$((Get-Item 'captures/snowy-biome.png').Length)" | Add-Content captures/run-status.txt
 
       - name: Upload real Windows screenshot and run status
         if: always()
