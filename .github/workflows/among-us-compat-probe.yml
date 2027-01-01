@@ -1,0 +1,33 @@
+name: Among Us compatibility probe (x86 compile)
+
+on:
+  push:
+    branches:
+      - research/among-us-win81-gma3100
+    paths:
+      - "among-us-legacy-compat/**"
+      - ".github/workflows/among-us-compat-probe.yml"
+  pull_request:
+    paths:
+      - "among-us-legacy-compat/**"
+      - ".github/workflows/among-us-compat-probe.yml"
+  workflow_dispatch:
+
+jobs:
+  build-x86:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Compile diagnostic probe
+        shell: cmd
+        run: |
+          if not exist build\bin mkdir build\bin
+          cl /nologo /EHsc /W4 /O2 /DWIN32_LEAN_AND_MEAN among-us-legacy-compat\src\AmongUsCompatProbe.cpp /Fe:build\bin\AmongUsCompatProbe.exe d3d11.lib dxgi.lib
+      - name: Upload x86 diagnostic executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmongUsCompatProbe-x86
+          path: build/bin/AmongUsCompatProbe.exe
