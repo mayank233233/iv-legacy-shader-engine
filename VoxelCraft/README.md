@@ -32,7 +32,7 @@ The root repository README describes the separate GTA IV / Direct3D 9 project. T
 
 The generated Java Edition 26.4.1 catalogue contains **1,686 item identifiers** (IDs 0–1685), English display names, translation keys, stack limits, durability where supplied, rarity, category, and feature flags. See [docs/ITEM_CATALOG.md](docs/ITEM_CATALOG.md).
 
-That is complete registry coverage for the source dataset, **not complete gameplay support for all 1,686 items**. Most entries are catalogue metadata only. The current world has a small block implementation and only a small subset of items can be placed, mined, consumed, equipped, or crafted. The current block-item mapping covers eighteen terrain/building block types; the recipe list has seven entries. Item-specific icons, use actions, effects, attributes, enchantments, and many item behaviours remain unfinished. Do not describe this build as full Minecraft item parity.
+That is complete registry coverage for the source dataset, **not complete gameplay support for all 1,686 items**. Most entries are catalogue metadata only. The current world has a small block implementation and only a small subset of items can be placed, mined, consumed, equipped, or crafted. The current block-item mapping covers nineteen terrain/building block types; the recipe list has seven entries. Item-specific icons, use actions, effects, attributes, enchantments, and many item behaviours remain unfinished. Do not describe this build as full Minecraft item parity.
 
 ## Known gameplay and compatibility gaps
 

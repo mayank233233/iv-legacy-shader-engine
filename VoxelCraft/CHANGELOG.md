@@ -3,7 +3,7 @@
 ## Integrated renderer and gameplay — January 2, 2027
 - Combined the VoxelCraft gameplay systems with the legacy OpenGL renderer optimization branch.
 - Retained per-chunk mesh caching, driver-tested VBO/MultiDraw paths, frustum culling and renderer benchmarking.
-- Integrated expanded inventory cursor operations, crafting, equipment, food/status effects, hostile and passive entities, entity saves, world catalogue/metadata, biomes and desert wells.
+- Integrated expanded inventory cursor operations, crafting, equipment, food/status effects, hostile and passive entities, entity saves, world catalogue and checksummed world seed/generator metadata, five biomes, desert cactus patches and desert wells.
 - Kept the OpenGL 1.1 fixed-function renderer; no pixel-shader path was added.
 - This is a CI integration build. Physical Windows 8.1 / Intel GMA 3100 performance and compatibility still require testing on the target PC.
 
