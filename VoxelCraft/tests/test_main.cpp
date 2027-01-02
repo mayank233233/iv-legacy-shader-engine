@@ -847,6 +847,56 @@ void testWorldGenerationFeaturesAndDeterminism(){
  }
  CHECK(foundDesertWell);
 }
+void testDesertCactusGeneration(){
+ using namespace voxelcraft;
+ constexpr std::uint32_t seed=0xC0FFEEU;
+ const auto floorDivTest=[](std::int64_t v,std::int64_t d){
+  const auto q=v/d;return q-((v%d)<0?1:0);
+ };
+ const auto hash2Test=[](std::int64_t x,std::int64_t z,std::uint32_t s){
+  std::uint32_t h=s;
+  h^=static_cast<std::uint32_t>(x)*0x9E3779B9U;
+  h^=static_cast<std::uint32_t>(z)*0x85EBCA6BU;
+  h^=h>>16U;h*=0x7FEB352DU;h^=h>>15U;h*=0x846CA68BU;h^=h>>16U;
+  return h;
+ };
+ CHECK(BlockRegistry::defaults().get(kCactus).id==kCactus);
+ CHECK(BlockRegistry::defaults().get(kCactus).solid);
+ CHECK(blockForItem(itemId("minecraft:cactus"))==kCactus);
+ CHECK(itemForBlock(kCactus)==itemId("minecraft:cactus"));
+ CHECK(dropForBlock(kCactus)==itemId("minecraft:cactus"));
+ bool found=false;
+ for(std::int64_t gz=-256;gz<=256&&!found;++gz){
+  for(std::int64_t gx=-256;gx<=256&&!found;++gx){
+   const std::uint32_t h=hash2Test(gx,gz,seed^0xCAC70511U);
+   if((h%3U)!=0U)continue;
+   const std::int64_t x=gx*11+static_cast<int>((h>>8U)%11U);
+   const std::int64_t z=gz*11+static_cast<int>((h>>16U)%11U);
+   if(x<std::numeric_limits<std::int32_t>::min()||x>std::numeric_limits<std::int32_t>::max()||
+      z<std::numeric_limits<std::int32_t>::min()||z>std::numeric_limits<std::int32_t>::max())continue;
+   const auto cx=static_cast<std::int32_t>(x),cz=static_cast<std::int32_t>(z);
+   if(TerrainGenerator::biomeAt(cx,cz,seed)!=BiomeKind::Desert)continue;
+   bool sandy=true;
+   for(int direction=0;direction<4;++direction){
+    const std::int64_t nx=x+(direction==0?1:(direction==1?-1:0));
+    const std::int64_t nz=z+(direction==2?1:(direction==3?-1:0));
+    if(TerrainGenerator::biomeAt(static_cast<std::int32_t>(nx),static_cast<std::int32_t>(nz),seed)!=BiomeKind::Desert){sandy=false;break;}
+   }
+   if(!sandy)continue;
+   const int ground=TerrainGenerator::surfaceHeight(cx,cz,seed);
+   if(ground<1||ground+4>63)continue;
+   const int height=2+static_cast<int>((h>>24U)%3U);
+   const auto chunkX=floorDivTest(x,16),chunkZ=floorDivTest(z,16);
+   Chunk chunk({static_cast<std::int32_t>(chunkX),static_cast<std::int32_t>(chunkZ)},4);
+   TerrainGenerator::populate(chunk,seed);
+   const int localX=static_cast<int>(x-chunkX*16),localZ=static_cast<int>(z-chunkZ*16);
+   CHECK(chunk.getLocal(localX,ground+1,localZ)==kCactus);
+   CHECK(chunk.getLocal(localX,ground+height,localZ)==kCactus);
+   found=true;
+  }
+ }
+ CHECK(found);
+}
 void testCraftingRecipes(){
  using namespace voxelcraft;
  Inventory inv;CHECK(inv.add(itemId("minecraft:oak_log"),3));
@@ -2353,7 +2403,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedyMesherSkipsNeighbourSamplesForAir();testGreedyMesherAppendMatchesBuild();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkMesherCachedBordersMatchWorldSampling();testChunkMeshBatcherWorldCoordinates();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();testInventoryCursorInteractions();testEquipmentSlotsAndArmor();testBurningStatusEffect();testWitherEffectTickAndPlayerSaveV7Migration();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreV5Migration();testPlayerStoreV6Migration();testPlayerStoreV8WitherMigration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testAnimalEntityPersistence();testHostileMobCombatAndAI();testPiglinHoglinAndSmallHostileVariants();testBoggedAndWitherSkeletonCombat();testBreezeWindChargeCombat();testWardenSonicBoomAndKnockbackResistance();testBlazeAndGhastFireballs();testVexFlyingMeleeAndWallPhasing();testGuardianAndRavagerCombat();testIllagerCombatVariants();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testRuntimeAutosaveAfterWorldSimulation();testWorldMetadataRoundTripAndCorruption();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkMesherCachedBordersMatchWorldSampling();testChunkMeshBatcherWorldCoordinates();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();testInventoryCursorInteractions();testEquipmentSlotsAndArmor();testBurningStatusEffect();testWitherEffectTickAndPlayerSaveV7Migration();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreV5Migration();testPlayerStoreV6Migration();testPlayerStoreV8WitherMigration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testAnimalEntityPersistence();testHostileMobCombatAndAI();testPiglinHoglinAndSmallHostileVariants();testBoggedAndWitherSkeletonCombat();testBreezeWindChargeCombat();testWardenSonicBoomAndKnockbackResistance();testBlazeAndGhastFireballs();testVexFlyingMeleeAndWallPhasing();testGuardianAndRavagerCombat();testIllagerCombatVariants();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testRuntimeAutosaveAfterWorldSimulation();testWorldMetadataRoundTripAndCorruption();testDesertCactusGeneration();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }

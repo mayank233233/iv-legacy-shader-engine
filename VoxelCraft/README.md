@@ -15,7 +15,7 @@ The root repository README describes the separate GTA IV / Direct3D 9 project. T
 ## Implemented engine systems
 
 - 16×16 horizontal chunks divided into 16³ sections, compact 16-bit block IDs, and packed sky/block-light arrays.
-- Deterministic multi-biome terrain with plains, forests, deserts, snowy regions and mountains; caves, beaches, water/ice, oak/spruce trees, and coal/iron/copper ore.
+- Deterministic multi-biome terrain with plains, forests, deserts, snowy regions and mountains; caves, beaches, water/ice, desert cactus patches, desert wells, oak/spruce trees, and coal/iron/copper ore.
 - Bounded chunk streaming, CPU greedy meshing, neighbour-aware face suppression, mesh caching, and render-distance controls.
 - CPU texture atlas, UV mapping, PNG loading, optional licensed texture-pack import, and placeholder-colour fallback.
 - Player movement, mouse look, jumping, gravity, AABB collision, and voxel DDA targeting.

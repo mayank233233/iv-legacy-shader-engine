@@ -107,6 +107,7 @@ BlockId blockForItem(ItemId id) noexcept {
     if(id==items.find("minecraft:spruce_leaves"))return kSpruceLeaves;
     if(id==items.find("minecraft:iron_ore"))return kIronOre;
     if(id==items.find("minecraft:copper_ore"))return kCopperOre;
+    if(id==items.find("minecraft:cactus"))return kCactus;
     return kAir;
 }
 ItemId itemForBlock(BlockId id) noexcept {
@@ -129,6 +130,7 @@ ItemId itemForBlock(BlockId id) noexcept {
     case kSpruceLeaves:return items.find("minecraft:spruce_leaves");
     case kIronOre:return items.find("minecraft:iron_ore");
     case kCopperOre:return items.find("minecraft:copper_ore");
+    case kCactus:return items.find("minecraft:cactus");
     default:return kInvalidItem;
     }
 }
@@ -148,6 +150,7 @@ ItemId dropForBlock(BlockId id) noexcept {
     case kSpruceLog:return items.find("minecraft:spruce_log");
     case kIronOre:return items.find("minecraft:raw_iron");
     case kCopperOre:return items.find("minecraft:raw_copper");
+    case kCactus:return items.find("minecraft:cactus");
     case kGlass:case kOakLeaves:case kSpruceLeaves:case kIce:case kWater:case kAir:default:return kInvalidItem;
     }
 }

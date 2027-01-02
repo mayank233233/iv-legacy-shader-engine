@@ -169,6 +169,33 @@ void TerrainGenerator::populate(Chunk& chunk,std::uint32_t seed){
    put(tx,crown+1,tz,kSpruceLeaves);
   }
  }
+ // Desert cactus patches use a world-anchored grid. Neighbouring chunks
+ // evaluate the same candidate sites, keeping patches deterministic at seams.
+ const auto minCX=floorDiv(ox-2,11),maxCX=floorDiv(ox+17,11);
+ const auto minCZ=floorDiv(oz-2,11),maxCZ=floorDiv(oz+17,11);
+ for(std::int64_t gz=minCZ;gz<=maxCZ;++gz)for(std::int64_t gx=minCX;gx<=maxCX;++gx){
+  const std::uint32_t h=hash2(gx,gz,seed^0xCAC70511U);
+  if((h%3U)!=0U)continue;
+  const std::int64_t x=gx*11+static_cast<int>((h>>8U)%11U);
+  const std::int64_t z=gz*11+static_cast<int>((h>>16U)%11U);
+  if(x<minWorld||x>maxWorld||z<minWorld||z>maxWorld)continue;
+  const auto cactusX=static_cast<std::int32_t>(x),cactusZ=static_cast<std::int32_t>(z);
+  if(biomeAt(cactusX,cactusZ,seed)!=BiomeKind::Desert)continue;
+  const int ground=surfaceHeight(cactusX,cactusZ,seed);
+  if(ground<1||ground+4>maxY)continue;
+  bool sandy=true;
+  for(int direction=0;direction<4;++direction){
+   const std::int64_t nx=x+(direction==0?1:(direction==1?-1:0));
+   const std::int64_t nz=z+(direction==2?1:(direction==3?-1:0));
+   if(nx<minWorld||nx>maxWorld||nz<minWorld||nz>maxWorld||
+      biomeAt(static_cast<std::int32_t>(nx),static_cast<std::int32_t>(nz),seed)!=BiomeKind::Desert){
+    sandy=false;break;
+   }
+  }
+  if(!sandy)continue;
+  const int height=2+static_cast<int>((h>>24U)%3U);
+  for(int y=1;y<=height;++y)put(x,ground+y,z,kCactus);
+ }
  // Desert wells are anchored to a world-space 96-block grid. Every chunk
  // considers neighbouring anchors, so a well crossing a chunk edge is
  // generated identically regardless of chunk load order.

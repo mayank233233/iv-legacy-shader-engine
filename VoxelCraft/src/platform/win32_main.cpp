@@ -625,7 +625,7 @@ void loadTextureAtlas() {
             images.emplace(entry.first, makeBuiltinBlockTexture(entry.first));
         }
     }
-    for(std::uint16_t id=7;id<=21;++id)images.emplace(id,makeBuiltinBlockTexture(id));
+    for(std::uint16_t id=7;id<=22;++id)images.emplace(id,makeBuiltinBlockTexture(id));
     std::string error;
     // Each 16-block chunk face needs a full 16-repeat tile span.
     // Query the fixed-function driver and cap the atlas at 2048 for old GPUs.

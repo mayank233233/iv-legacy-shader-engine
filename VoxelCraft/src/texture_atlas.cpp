@@ -42,6 +42,7 @@ RgbaImage makeBuiltinBlockTexture(std::uint16_t textureId) {
     case 19: base={{48,91,65}}; break;       // spruce leaves
     case 20: base={{133,112,100}}; break;    // iron ore
     case 21: base={{145,105,83}}; break;     // copper ore
+    case 22: base={{72,143,64}}; break;       // cactus side
     default: base={{150,0,150}}; break;
     }
     const auto hash=[](std::uint32_t x,std::uint32_t y,std::uint32_t id) {
@@ -68,6 +69,7 @@ RgbaImage makeBuiltinBlockTexture(std::uint16_t textureId) {
         case 11: dark=(h%19U)==0U;bright=(h%23U)==0U;break;
         case 12: dark=((y+(x/5U))%5U)==0U;bright=((y+(x/5U))%7U)==0U;break;
         case 13: case 20: case 21: dark=(h%13U)<3U;bright=(h%29U)==0U;break;
+        case 22: dark=(x%5U==0U)||((h&31U)==0U);bright=(x%7U==0U&&(y%3U==1U));break;
         case 14: dark=(h%5U)==0U;bright=(h%7U)==0U;break;
         case 15: dark=(h%31U)==0U;break;
         case 16: dark=((x+y)%11U)==0U||((x+2U*y)%17U)==0U;bright=(h%13U)==0U;break;
