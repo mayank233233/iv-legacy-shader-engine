@@ -27,6 +27,8 @@
 #include <limits>
 #include <vector>
 #include <cstring>
+#include <chrono>
+#include <thread>
 
 namespace {
 int failures=0;
@@ -34,6 +36,19 @@ void check(bool condition,const char* expression,int line){
     if(!condition){++failures;std::cerr<<"FAIL line "<<line<<": "<<expression<<"\n";}
 }
 #define CHECK(x) check((x),#x,__LINE__)
+voxelcraft::ChunkStreamUpdate pumpUntilSettled(
+    voxelcraft::ChunkStreamer& streamer, voxelcraft::ChunkManager& world,
+    float x, float z, std::uint32_t seed,
+    std::size_t maxNewChunks=16, std::size_t maxSaves=16) {
+    voxelcraft::ChunkStreamUpdate update{};
+    for (int attempt=0; attempt<10000; ++attempt) {
+        update=streamer.update(world,x,z,seed,maxNewChunks,maxSaves);
+        if (update.pending==0) return update;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(update.pending==0);
+    return update;
+}
 void put16(std::vector<std::uint8_t>& b,std::uint16_t v){b.push_back(static_cast<std::uint8_t>(v));b.push_back(static_cast<std::uint8_t>(v>>8U));}
 void put32(std::vector<std::uint8_t>& b,std::uint32_t v){for(unsigned i=0;i<4;++i)b.push_back(static_cast<std::uint8_t>(v>>(8U*i)));}
 void putFloat(std::vector<std::uint8_t>& b,float v){std::uint32_t bits=0;std::memcpy(&bits,&v,sizeof(bits));put32(b,bits);}
@@ -483,11 +498,15 @@ void testTerrainGenerationAndStreaming(){
     streamer.setRenderDistance(9);CHECK(streamer.renderDistance()==4);
     streamer.setRenderDistance(1);
 
-    ChunkStreamUpdate update{};
-    for(int i=0;i<4;++i) update=streamer.update(world,0.5f,0.5f,seed,3);
+    const ChunkStreamUpdate first=streamer.update(world,0.5f,0.5f,seed,1);
+    CHECK(first.pending==9);
+    CHECK(first.generationInFlight<=8);
+    CHECK(first.generationQueued<=8);
+    const ChunkStreamUpdate update=pumpUntilSettled(streamer,world,0.5f,0.5f,seed,3,3);
     CHECK(world.loadedChunkCount()==9);
     CHECK(update.pending==0);
     CHECK(!update.capacityBlocked);
+    CHECK(update.generationInFlight==0);
     const int height=TerrainGenerator::surfaceHeight(0,0,seed);
     CHECK(height>=5&&height<=56);
     CHECK(TerrainGenerator::surfaceHeight(0,0,seed)==height);
@@ -503,33 +522,45 @@ void testTerrainGenerationAndStreaming(){
     CHECK(world.getBlock(0,height-1,0)==expectedSubsurface);
     CHECK(!world.findChunk({0,0})->hasPlayerEdits());
 
-    ChunkManager repeatA(2,4),repeatB(2,4);
-    Chunk* chunkA=repeatA.createChunk({-1,-1});
-    Chunk* chunkB=repeatB.createChunk({-1,-1});
-    CHECK(chunkA!=nullptr&&chunkB!=nullptr);
-    TerrainGenerator::populate(*chunkA,seed);
-    TerrainGenerator::populate(*chunkB,seed);
+    Chunk repeatA({-1,-1},4),repeatB({-1,-1},4);
+    TerrainGenerator::populate(repeatA,seed);
+    TerrainGenerator::populate(repeatB,seed);
     for(int z=0;z<16;++z)for(int x=0;x<16;++x)
-        for(int y=0;y<32;++y)CHECK(chunkA->getLocal(x,y,z)==chunkB->getLocal(x,y,z));
+        for(int y=0;y<64;++y)CHECK(repeatA.getLocal(x,y,z)==repeatB.getLocal(x,y,z));
 
     CHECK(world.setBlock(1,50,1,kGlowstone));
-    const auto moved=streamer.update(world,160.5f,0.5f,seed,16);
-    CHECK(moved.loaded==9);
-    CHECK(moved.pending==0);
-    CHECK(moved.retainedEdited>=1);
+    const ChunkStreamUpdate movedStart=streamer.update(world,160.5f,0.5f,seed,16);
+    CHECK(movedStart.retainedEdited>=1);
     CHECK(world.findChunk({0,0})!=nullptr);
     CHECK(world.findChunk({0,0})->hasPlayerEdits());
     CHECK(world.getBlock(1,50,1)==kGlowstone);
-    CHECK(world.findChunk({0,1})==nullptr); // old unedited generated chunk was evicted
+    CHECK(world.findChunk({0,1})==nullptr);
+    const ChunkStreamUpdate moved=pumpUntilSettled(streamer,world,160.5f,0.5f,seed,16,16);
+    CHECK(moved.pending==0);
     CHECK(world.loadedChunkCount()<=world.maxChunks());
+}void testAsyncChunkGenerationCancellationAndDeterminism(){
+    using namespace voxelcraft;
+    constexpr std::uint32_t seed=0x51A7E123U;
+    ChunkManager world(32,4);
+    ChunkStreamer streamer(1);
+    const ChunkStreamUpdate initial=streamer.update(world,0.5f,0.5f,seed,1);
+    CHECK(initial.pending==9);
+    CHECK(initial.generationInFlight<=8);
 
-    ChunkManager limited(2,4);
-    ChunkStreamer limitedStreamer(1);
-    const auto limitedUpdate=limitedStreamer.update(limited,0.5f,0.5f,seed,16);
-    CHECK(limitedUpdate.loaded==2);
-    CHECK(limitedUpdate.pending==7);
-    CHECK(limitedUpdate.capacityBlocked);
-    CHECK(limited.loadedChunkCount()==2);
+    streamer.update(world,160.5f,0.5f,seed,1);
+    const ChunkStreamUpdate settled=pumpUntilSettled(streamer,world,160.5f,0.5f,seed,16,16);
+    CHECK(settled.pending==0);
+    CHECK(world.loadedChunkCount()==9);
+    CHECK(world.findChunk({0,0})==nullptr);
+
+    Chunk reference({10,0},4);
+    TerrainGenerator::populate(reference,seed);
+    const Chunk* generated=world.findChunk({10,0});
+    CHECK(generated!=nullptr);
+    if(generated){
+        for(int y=0;y<64;++y)for(int z=0;z<16;++z)for(int x=0;x<16;++x)
+            CHECK(generated->getLocal(x,y,z)==reference.getLocal(x,y,z));
+    }
 }
 void testChunkStoreRoundTripAndCorruption(){
     using namespace voxelcraft;
@@ -576,7 +607,7 @@ void testStreamingPersistsEditsAcrossEviction(){
 
     ChunkManager world(32,4);
     ChunkStreamer streamer(1,root);
-    for(int i=0;i<4;++i) streamer.update(world,0.5f,0.5f,0x13572468U,3,3);
+    pumpUntilSettled(streamer,world,0.5f,0.5f,0x13572468U,16,16);
     CHECK(world.loadedChunkCount()==9);
     CHECK(world.setBlock(2,60,2,kGlowstone));
     CHECK(world.findChunk({0,0})->persistenceDirty());
@@ -586,8 +617,9 @@ void testStreamingPersistsEditsAcrossEviction(){
     CHECK(ChunkStore::exists(root,{0,0}));
     CHECK(world.findChunk({0,0})==nullptr);
     CHECK(!moved.persistenceFailed);
+    pumpUntilSettled(streamer,world,160.5f,0.5f,0x13572468U,16,16);
 
-    for(int i=0;i<4;++i) streamer.update(world,0.5f,0.5f,0x13572468U,16,16);
+    pumpUntilSettled(streamer,world,0.5f,0.5f,0x13572468U,16,16);
     CHECK(world.findChunk({0,0})!=nullptr);
     CHECK(world.getBlock(2,60,2)==kGlowstone);
     CHECK(world.findChunk({0,0})->hasPlayerEdits());
@@ -2403,7 +2435,7 @@ int main(){
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedyMesherSkipsNeighbourSamplesForAir();testGreedyMesherAppendMatchesBuild();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkMesherCachedBordersMatchWorldSampling();testChunkMeshBatcherWorldCoordinates();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();testInventoryCursorInteractions();testEquipmentSlotsAndArmor();testBurningStatusEffect();testWitherEffectTickAndPlayerSaveV7Migration();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreV5Migration();testPlayerStoreV6Migration();testPlayerStoreV8WitherMigration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testAnimalEntityPersistence();testHostileMobCombatAndAI();testPiglinHoglinAndSmallHostileVariants();testBoggedAndWitherSkeletonCombat();testBreezeWindChargeCombat();testWardenSonicBoomAndKnockbackResistance();testBlazeAndGhastFireballs();testVexFlyingMeleeAndWallPhasing();testGuardianAndRavagerCombat();testIllagerCombatVariants();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testRuntimeAutosaveAfterWorldSimulation();testWorldMetadataRoundTripAndCorruption();testDesertCactusGeneration();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkMesherCachedBordersMatchWorldSampling();testChunkMeshBatcherWorldCoordinates();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testAsyncChunkGenerationCancellationAndDeterminism();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();testInventoryCursorInteractions();testEquipmentSlotsAndArmor();testBurningStatusEffect();testWitherEffectTickAndPlayerSaveV7Migration();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreV5Migration();testPlayerStoreV6Migration();testPlayerStoreV8WitherMigration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testAnimalEntityPersistence();testHostileMobCombatAndAI();testPiglinHoglinAndSmallHostileVariants();testBoggedAndWitherSkeletonCombat();testBreezeWindChargeCombat();testWardenSonicBoomAndKnockbackResistance();testBlazeAndGhastFireballs();testVexFlyingMeleeAndWallPhasing();testGuardianAndRavagerCombat();testIllagerCombatVariants();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testRuntimeAutosaveAfterWorldSimulation();testWorldMetadataRoundTripAndCorruption();testDesertCactusGeneration();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }

@@ -18,14 +18,70 @@ struct Candidate { ChunkPos position; std::int64_t distanceSquared; };
 ChunkStreamer::ChunkStreamer(int renderDistance, std::filesystem::path storageDirectory)
     : storageDirectory_(std::move(storageDirectory)) {
     setRenderDistance(renderDistance);
+    worker_ = std::thread(&ChunkStreamer::workerLoop, this);
 }
+
+ChunkStreamer::~ChunkStreamer() {
+    {
+        std::lock_guard<std::mutex> lock(workerMutex_);
+        stopping_ = true;
+        generationJobs_.clear();
+        completedGenerations_.clear();
+        scheduledGenerations_.clear();
+        desiredGenerations_.clear();
+    }
+    workerWake_.notify_one();
+    if (worker_.joinable()) worker_.join();
+}
+
 void ChunkStreamer::setRenderDistance(int chunks) noexcept {
     renderDistance_ = std::max(1, std::min(4, chunks));
 }
 
+void ChunkStreamer::workerLoop() noexcept {
+    for (;;) {
+        GenerationJob job;
+        {
+            std::unique_lock<std::mutex> lock(workerMutex_);
+            workerWake_.wait(lock, [this] { return stopping_ || !generationJobs_.empty(); });
+            if (stopping_) return;
+            job = generationJobs_.front();
+            generationJobs_.pop_front();
+            if (desiredGenerations_.find(job.position) == desiredGenerations_.end()) {
+                scheduledGenerations_.erase(job.position);
+                continue;
+            }
+            workerBusy_ = true;
+            workerPosition_ = job.position;
+        }
+
+        try {
+            // This private Chunk is owned exclusively by the worker. It never
+            // reads or writes the live world, renderer, player, or save files.
+            Chunk generated(job.position, job.sectionCount);
+            TerrainGenerator::populate(generated, job.seed);
+
+            std::lock_guard<std::mutex> lock(workerMutex_);
+            workerBusy_ = false;
+            if (!stopping_ &&
+                desiredGenerations_.find(job.position) != desiredGenerations_.end() &&
+                scheduledGenerations_.find(job.position) != scheduledGenerations_.end()) {
+                completedGenerations_.push_back(std::move(generated));
+            } else {
+                scheduledGenerations_.erase(job.position);
+            }
+        } catch (...) {
+            std::lock_guard<std::mutex> lock(workerMutex_);
+            workerBusy_ = false;
+            scheduledGenerations_.erase(job.position);
+            ++workerFailures_;
+        }
+    }
+}
+
 ChunkStreamUpdate ChunkStreamer::update(ChunkManager& world, float playerWorldX,
                                         float playerWorldZ, std::uint32_t seed,
-                                        std::size_t maxNewChunks, std::size_t maxSaves) const {
+                                        std::size_t maxNewChunks, std::size_t maxSaves) {
     ChunkStreamUpdate result;
     if (!std::isfinite(playerWorldX) || !std::isfinite(playerWorldZ)) return result;
     const double floorX = std::floor(static_cast<double>(playerWorldX));
@@ -41,7 +97,7 @@ ChunkStreamUpdate ChunkStreamer::update(ChunkManager& world, float playerWorldX,
     };
     const std::int64_t radius = renderDistance_;
 
-    // Autosave at most maxSaves edited resident chunks on this update.
+    // File persistence stays on the thread that owns the live world.
     if (!storageDirectory_.empty()) {
         for (const auto& entry : world.chunks()) {
             if (result.saved >= maxSaves) break;
@@ -100,29 +156,114 @@ ChunkStreamUpdate ChunkStreamer::update(ChunkManager& world, float playerWorldX,
         return a.position.x < b.position.x;
     });
 
+    std::set<ChunkPos> desiredPositions;
+    for (const Candidate& candidate : desired) {
+        if (!world.findChunk(candidate.position)) desiredPositions.insert(candidate.position);
+    }
+
+    // Replace the worker's target window. Queued work and completed results
+    // outside it are discarded; an already-running obsolete job is rejected
+    // when it completes.
+    {
+        std::lock_guard<std::mutex> lock(workerMutex_);
+        desiredGenerations_ = desiredPositions;
+
+        for (auto it = generationJobs_.begin(); it != generationJobs_.end();) {
+            if (desiredPositions.find(it->position) == desiredPositions.end()) {
+                scheduledGenerations_.erase(it->position);
+                it = generationJobs_.erase(it);
+                ++result.generationDiscarded;
+            } else {
+                ++it;
+            }
+        }
+        for (auto it = completedGenerations_.begin(); it != completedGenerations_.end();) {
+            if (desiredPositions.find(it->position()) == desiredPositions.end()) {
+                scheduledGenerations_.erase(it->position());
+                it = completedGenerations_.erase(it);
+                ++result.generationDiscarded;
+            } else {
+                ++it;
+            }
+        }
+        for (auto it = scheduledGenerations_.begin(); it != scheduledGenerations_.end();) {
+            const bool isActive = workerBusy_ && *it == workerPosition_;
+            if (!isActive && desiredPositions.find(*it) == desiredPositions.end()) {
+                it = scheduledGenerations_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+
+        while (result.loaded < maxNewChunks && !completedGenerations_.empty()) {
+            Chunk generated = std::move(completedGenerations_.front());
+            completedGenerations_.pop_front();
+            const ChunkPos position = generated.position();
+            scheduledGenerations_.erase(position);
+            if (desiredPositions.find(position) == desiredPositions.end() || world.findChunk(position)) {
+                ++result.generationDiscarded;
+                continue;
+            }
+            if (world.insertChunk(std::move(generated))) {
+                ++result.loaded;
+            } else {
+                result.capacityBlocked = true;
+                break;
+            }
+        }
+    }
+
+    // Load persisted chunks and queue fresh terrain in nearest-first order.
+    // Both operations are bounded; only terrain population occurs on worker.
+    bool wakeWorker = false;
     for (const Candidate& candidate : desired) {
         if (world.findChunk(candidate.position)) continue;
-        if (result.loaded >= maxNewChunks) break;
-        Chunk* chunk = world.createChunk(candidate.position);
-        if (!chunk) { result.capacityBlocked = true; break; }
+
         const std::filesystem::path file = storageDirectory_.empty()
-            ? std::filesystem::path{} : ChunkStore::pathFor(storageDirectory_, candidate.position);
+            ? std::filesystem::path{}
+            : ChunkStore::pathFor(storageDirectory_, candidate.position);
         if (!storageDirectory_.empty() && ChunkStore::exists(storageDirectory_, candidate.position)) {
+            if (result.loaded >= maxNewChunks || world.loadedChunkCount() >= world.maxChunks()) continue;
+            Chunk loaded(candidate.position, world.sectionCount());
             std::string error;
-            if (!ChunkStore::load(*chunk, file, &error)) {
-                world.unloadChunk(candidate.position, true);
+            if (!ChunkStore::load(loaded, file, &error)) {
                 result.persistenceFailed = true;
-                continue; // Corrupt saved chunks are not silently regenerated over.
+                continue; // Never replace corrupt saved chunks with fresh terrain.
             }
-            ++result.loadedFromDisk;
-        } else {
-            TerrainGenerator::populate(*chunk, seed);
+            if (world.insertChunk(std::move(loaded))) {
+                ++result.loaded;
+                ++result.loadedFromDisk;
+            } else {
+                result.capacityBlocked = true;
+            }
+            continue;
         }
-        ++result.loaded;
+
+        std::lock_guard<std::mutex> lock(workerMutex_);
+        if (scheduledGenerations_.find(candidate.position) != scheduledGenerations_.end()) continue;
+        if (scheduledGenerations_.size() >= kMaxAsyncGenerations) continue;
+        if (world.loadedChunkCount() + scheduledGenerations_.size() >= world.maxChunks()) continue;
+        scheduledGenerations_.insert(candidate.position);
+        generationJobs_.push_back({candidate.position, seed, world.sectionCount()});
+        ++result.generationQueued;
+        wakeWorker = true;
     }
-    for (const Candidate& candidate : desired) if (!world.findChunk(candidate.position)) ++result.pending;
-    if (result.pending > 0 && world.loadedChunkCount() >= world.maxChunks()) result.capacityBlocked = true;
+    if (wakeWorker) workerWake_.notify_one();
+
+    for (const Candidate& candidate : desired) {
+        if (!world.findChunk(candidate.position)) ++result.pending;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(workerMutex_);
+        result.generationInFlight = scheduledGenerations_.size();
+        result.generationReady = completedGenerations_.size();
+        result.generationFailures = workerFailures_;
+        if (result.pending > result.generationInFlight &&
+            world.loadedChunkCount() + result.generationInFlight >= world.maxChunks()) {
+            result.capacityBlocked = true;
+        }
+    }
     return result;
 }
-
 } // namespace voxelcraft

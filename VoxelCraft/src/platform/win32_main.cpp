@@ -714,7 +714,7 @@ void initializeWorld() {
     gEntitySaveFailed=static_cast<bool>(entityPathError);
     if(hasEntitySave&&!entityPathError)
         gEntitySaveFailed=!EntityStore::load(gEntities,gEntitySavePath,&loadError);
-    if(!gWorldMetadataFailed)gStreamer.update(gWorld,gPlayer.x,gPlayer.z,gWorldSeed,1);
+    if(!gWorldMetadataFailed)gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,gWorldSeed,1);
     rebuildDirtyMeshes();
     gEntities.update(gWorld,0.0f);
     gPlayerSaveClock=0.0f;
@@ -814,7 +814,7 @@ const char* itemName(ItemId id) {
 void setTitle(double fps,SIZE_T memoryBytes) {
     const InventorySlot& hand=gInventory.selected();
     std::ostringstream s;
-    s<<"VoxelCraft 0.5.2 | FPS "<<static_cast<int>(fps)
+    s<<"VoxelCraft 0.5.3 | FPS "<<static_cast<int>(fps)
      <<" | GL "<<gOpenGL.version<<" | "<<gOpenGL.vendor<<" / "<<gOpenGL.renderer
      <<(gMultiDrawEnabled?" [MultiDraw]":" [Per-chunk]")
      <<(gVboReady?(gVboEnabled?" [VBO]":" [Client arrays]"):" [No VBO]")
@@ -825,6 +825,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | TX "<<(gPackTexturesLoaded?"PACK":(gTextureAtlasReady?"BUILTIN":"FALLBACK"))
      <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
      <<" | Mobs "<<gEntities.size()<<" | Pending "<<gStreamStatus.pending
+     <<" Gen "<<gStreamStatus.generationInFlight<<" Ready "<<gStreamStatus.generationReady
      <<" | World "<<(gWorldMetadataFailed?std::string("META ERROR"):(std::string("seed ")+std::to_string(gWorldSeed)))
      <<" | Save "<<(gPlayerSaveFailed||gEntitySaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
      <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"
@@ -1450,7 +1451,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
     wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=kWindowClass;
     if(!RegisterClassA(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 1;
     RECT rect{0,0,960,540};AdjustWindowRect(&rect,WS_OVERLAPPEDWINDOW,FALSE);
-    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.5.2",WS_OVERLAPPEDWINDOW,
+    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.5.3",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,rect.right-rect.left,rect.bottom-rect.top,
         nullptr,nullptr,instance,nullptr);
     if(!gWindow||!createContext(gWindow)){

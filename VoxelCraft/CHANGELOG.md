@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.3 — asynchronous chunk streaming — January 2, 2027
+- Moved seeded terrain population to one isolated background worker while keeping live-world insertion, lighting, meshing and disk persistence on the game thread.
+- Bounded queued, active and ready generation work to eight chunks and to available world capacity.
+- Cancelled queued work and discarded completed results outside the player's latest desired render window.
+- Added generation queue/ready telemetry and regression tests for rapid travel, stale-result rejection and block-for-block deterministic output.
+- Retained the OpenGL 1.1 fallback and existing gameplay/persistence formats.
+
+
 ## Integrated renderer and gameplay — January 2, 2027
 - Combined the VoxelCraft gameplay systems with the legacy OpenGL renderer optimization branch.
 - Retained per-chunk mesh caching, driver-tested VBO/MultiDraw paths, frustum culling and renderer benchmarking.

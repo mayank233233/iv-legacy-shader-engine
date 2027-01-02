@@ -11,8 +11,16 @@ std::int32_t ChunkManager::chunkCoordinate(std::int32_t v) noexcept {
 }
 int ChunkManager::localCoordinate(std::int32_t v) noexcept { const int r=v%16;return r<0?r+16:r; }
 Chunk* ChunkManager::createChunk(ChunkPos p) {
-    auto it=chunks_.find(p);if(it!=chunks_.end())return &it->second;if(chunks_.size()>=maxChunks_)return nullptr;
-    auto inserted=chunks_.emplace(std::piecewise_construct,std::forward_as_tuple(p),std::forward_as_tuple(p,sectionCount_));
+    if(Chunk* existing=findChunk(p))return existing;
+    return insertChunk(Chunk(p,sectionCount_));
+}
+Chunk* ChunkManager::insertChunk(Chunk&& chunk) {
+    const ChunkPos p=chunk.position();
+    if(chunk.sectionCount()!=sectionCount_)return nullptr;
+    if(Chunk* existing=findChunk(p))return existing;
+    if(chunks_.size()>=maxChunks_)return nullptr;
+    auto inserted=chunks_.emplace(std::piecewise_construct,std::forward_as_tuple(p),
+                                   std::forward_as_tuple(std::move(chunk)));
     if(!inserted.second)return nullptr;
     ++revision_;
     markDirty(p);
