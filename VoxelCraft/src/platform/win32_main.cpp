@@ -681,7 +681,7 @@ void initializeWorld() {
     gInventory.seedSandboxKit();
     gPlayer.x=8.5f;
     gPlayer.z=8.5f;
-    gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(8,8,kWorldSeed))+1.05f;
+    gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(8,8,gWorldSeed))+1.05f;
     std::string loadError;
     PlayerStore::load(gPlayerSavePath,gPlayer,gInventory,gSurvival,&loadError);
     // CI can request a deterministic inspection location without changing
@@ -698,7 +698,7 @@ void initializeWorld() {
            z>=std::numeric_limits<std::int32_t>::min()+16L&&z<=std::numeric_limits<std::int32_t>::max()-16L){
             gPlayer.x=static_cast<float>(x)+0.5f;
             gPlayer.z=static_cast<float>(z)+0.5f;
-            gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(static_cast<std::int32_t>(x),static_cast<std::int32_t>(z),kWorldSeed))+1.05f;
+            gPlayer.y=static_cast<float>(TerrainGenerator::surfaceHeight(static_cast<std::int32_t>(x),static_cast<std::int32_t>(z),gWorldSeed))+1.05f;
             gYaw=0.0f;gPitch=0.0f;
             char playtestYaw[32]{};
             const DWORD yawLength=GetEnvironmentVariableA("VOXELCRAFT_PLAYTEST_YAW",playtestYaw,static_cast<DWORD>(sizeof(playtestYaw)));
