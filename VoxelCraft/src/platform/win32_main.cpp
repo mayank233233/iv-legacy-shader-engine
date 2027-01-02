@@ -23,9 +23,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstring>
 #include <map>
-#include <limits>
 #include <utility>
 #include <cstdlib>
 #include <cstring>
@@ -56,21 +54,7 @@ float gAttackCooldown=0.0f;
 int gInventorySwapSource=-1;
 int gMouseX=0,gMouseY=0;
 PlayerState gPlayer;
-struct MeshRange { GLint first=0; GLsizei count=0; std::size_t quadCount=0; };
-using MultiDrawArraysProc = void (APIENTRY *)(GLenum,const GLint*,const GLsizei*,GLsizei);
-std::map<ChunkPos, MeshRange> gMeshRanges;
-std::vector<MeshVertex> gMeshVertices;
-std::vector<GLint> gVisibleMeshFirsts;
-std::vector<GLsizei> gVisibleMeshCounts;
-MultiDrawArraysProc gMultiDrawArrays=nullptr;
-bool gOpenGL14BatchAvailable=false;
-bool gUseOpenGL14Batch=false;
-struct RendererPerf {
-    std::uint64_t frames=0;
-    double frameSeconds=0.0;
-    double renderSeconds=0.0;
-};
-RendererPerf gOpenGL11Perf{},gOpenGL14Perf{};
+std::map<ChunkPos, Mesh> gMeshes;
 std::map<ChunkPos, GLuint> gMeshBuffers;
 struct ChunkDrawRange { GLint first = 0; GLsizei count = 0; };
 std::map<ChunkPos, ChunkDrawRange> gCombinedRanges;
@@ -393,8 +377,6 @@ void rebuildDirtyMeshes(std::size_t maxBuildsPerFrame = 4) {
     // bounded number per frame so world edits and lighting do not cause a
     // single unbounded frame-time spike.
     const std::vector<ChunkPos> dirty = gWorld.takeDirtyChunks();
-    if (dirty.empty()) return;
-    const TextureUvSampler uvSampler = [](std::uint16_t id) { return gTextureAtlas.uvRect(id); };
     for (const ChunkPos& position : dirty) {
         if (gPendingMeshSet.insert(position).second) {
             gPendingMeshBuilds.push_back(position);
@@ -568,8 +550,8 @@ double frameP99Milliseconds() {
 }
 
 std::size_t totalMeshQuads() {
-    std::size_t total=0;
-    for(const auto& entry:gMeshRanges) total+=entry.second.quadCount;
+    std::size_t total = 0;
+    for (const auto& entry : gMeshes) total += entry.second.quadCount;
     return total;
 }
 RgbaImage makeWhiteFallbackTile() {
@@ -726,21 +708,6 @@ bool supportsOpenGL11() {
     // are captured separately and will be selected by optional render paths.
     return gOpenGL.major > 1 || (gOpenGL.major == 1 && gOpenGL.minor >= 1);
 }
-
-void initializeRendererCapabilities() {
-    gMultiDrawArrays=nullptr;
-    gOpenGL14BatchAvailable=false;
-    gUseOpenGL14Batch=false;
-    if(!gOpenGL14Available) return;
-    const PROC address=wglGetProcAddress("glMultiDrawArrays");
-    if(!address||address==reinterpret_cast<PROC>(static_cast<std::intptr_t>(1))||
-       address==reinterpret_cast<PROC>(static_cast<std::intptr_t>(2))||
-       address==reinterpret_cast<PROC>(static_cast<std::intptr_t>(3))||
-       address==reinterpret_cast<PROC>(static_cast<std::intptr_t>(-1))) return;
-    gMultiDrawArrays=reinterpret_cast<MultiDrawArraysProc>(address);
-    gOpenGL14BatchAvailable=gMultiDrawArrays!=nullptr;
-    gUseOpenGL14Batch=gOpenGL14BatchAvailable;
-}
 void interactWithBlock(bool place) {
     if(!place)return;
     const float yaw=gYaw*kPi/180.0f,pitch=gPitch*kPi/180.0f;
@@ -789,29 +756,6 @@ void updateMining(float dt) {
         rebuildDirtyMeshes();
     }
 }
-bool dropSelectedItem(bool wholeStack){
-    const InventorySlot selected=gInventory.selected();
-    if(selected.empty())return false;
-    const std::uint16_t count=wholeStack?selected.count:1;
-    const float yaw=gYaw*kPi/180.0f;
-    const float x=gPlayer.x-std::sin(yaw)*0.75f;
-    const float z=gPlayer.z-std::cos(yaw)*0.75f;
-    if(!gEntities.spawnDrop(selected.item,count,x,gPlayer.y+1.0f,z,2.5f))return false;
-    return gInventory.consumeSelected(count);
-}
-void equipSelectedItem(){
-    const auto& selected=gInventory.selected();
-    if(selected.empty())return;
-    const EquipmentSlot slot=ItemRegistry::defaults().equipmentSlotFor(selected.item);
-    if(slot!=EquipmentSlot::Invalid)gInventory.equipFromSlot(gInventory.selectedSlot(),slot);
-}
-void unequipAllEquipment(){
-    for(EquipmentSlot slot:{EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet,EquipmentSlot::Offhand}){
-        for(std::size_t i=0;i<kInventorySlots;++i){
-            if(gInventory.slot(i).empty()&&gInventory.unequipToSlot(slot,i))break;
-        }
-    }
-}
 void updatePlayer(float dt) {
     float forward=(gKeys['W']?1.0f:0.0f)-(gKeys['S']?1.0f:0.0f);
     float strafe=(gKeys['D']?1.0f:0.0f)-(gKeys['A']?1.0f:0.0f);
@@ -832,6 +776,7 @@ void updatePlayer(float dt) {
     gAttackCooldown=std::max(0.0f,gAttackCooldown-std::max(0.0f,dt));
     updateMining(dt);
     gEntities.update(gWorld,dt);
+    gEntities.updateHostiles(gWorld,dt,gPlayer,gSurvival,gInventory);
     gEntities.collectNearbyDrops(gInventory,gPlayer.x,gPlayer.y+0.5f,gPlayer.z);
     gPlayerSaveClock+=std::max(0.0f,dt);
     if(gPlayerSaveClock>=10.0f){savePlayerState();gPlayerSaveClock=0.0f;}
@@ -841,21 +786,11 @@ const char* itemName(ItemId id) {
 }
 void setTitle(double fps,SIZE_T memoryBytes) {
     const InventorySlot& hand=gInventory.selected();
-    const RendererPerf& perf11=gOpenGL11Perf;
-    const RendererPerf& perf14=gOpenGL14Perf;
-    const double frame11=perf11.frames?perf11.frameSeconds*1000.0/static_cast<double>(perf11.frames):0.0;
-    const double render11=perf11.frames?perf11.renderSeconds*1000.0/static_cast<double>(perf11.frames):0.0;
-    const double frame14=perf14.frames?perf14.frameSeconds*1000.0/static_cast<double>(perf14.frames):0.0;
-    const double render14=perf14.frames?perf14.renderSeconds*1000.0/static_cast<double>(perf14.frames):0.0;
     std::ostringstream s;
     s<<"VoxelCraft 0.5.2 | FPS "<<static_cast<int>(fps)
-     <<" | A/B 1.1 "<<static_cast<int>(frame11*10.0+0.5)/10.0<<"ms frame "
-     <<static_cast<int>(render11*10.0+0.5)/10.0<<"ms render ("<<perf11.frames<<")"
-     <<" | 1.4 "<<static_cast<int>(frame14*10.0+0.5)/10.0<<"ms frame "
-     <<static_cast<int>(render14*10.0+0.5)/10.0<<"ms render ("<<perf14.frames<<")"
-     <<" | GL "<<(gGlVersion.empty()?"unknown":gGlVersion)
-     <<" | "<<gGlVendor<<" / "<<gGlRenderer
-     <<(gUseOpenGL14Batch?" [1.4 multi-draw]":" [1.1 draw path]")
+     <<" | GL "<<gOpenGL.version<<" | "<<gOpenGL.vendor<<" / "<<gOpenGL.renderer
+     <<(gMultiDrawEnabled?" [MultiDraw]":" [Per-chunk]")
+     <<(gVboReady?(gVboEnabled?" [VBO]":" [Client arrays]"):" [No VBO]")
      <<" | "<<(gSurvival.creative?"CREATIVE":"SURVIVAL")
      <<" HP "<<gSurvival.health<<" Armor "<<static_cast<int>(gInventory.armorPoints())
      <<(gShieldBlocking?" SHIELD-UP":"")<<" Hunger "<<gSurvival.hunger
@@ -866,17 +801,10 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | Save "<<(gPlayerSaveFailed||gEntitySaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
      <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
-     <<" | DrawChunks "<<gVisibleChunkCount<<" | Culled "<<gFrustumCulledChunkCount
-     <<" | GL "<<gOpenGL.version.substr(0, std::min<std::size_t>(gOpenGL.version.size(), 12))
-     <<" | VBO(F8) "<<(gVboReady?(gVboEnabled?"ON":"OFF"):(gOpenGL.vertexBufferObjects?"advertised":"unavailable"))
-     <<" | MultiDraw(F9) "<<(gMultiDrawReady?(gMultiDrawEnabled?"ON":"OFF"):"unavailable")
-     <<" | DrawCalls "<<gChunkDrawCalls<<" | Verts "<<gSubmittedVertices
-     <<" | MeshQ "<<gPendingMeshBuilds.size()
-     <<" | P99 "<<std::fixed<<std::setprecision(1)<<frameP99Milliseconds()<<"ms"
-     <<" | ms F:"<<gFrameMs
-     <<" U:"<<gUpdateMs<<" S:"<<gStreamingMs<<" L:"<<gLightingMs
-     <<" M:"<<gMeshingMs<<" R:"<<gRenderMs
-     <<" | Quads "<<totalMeshQuads()<<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
+     <<" | Visible "<<gVisibleChunkCount<<" Culled "<<gFrustumCulledChunkCount
+     <<" | Draws "<<gChunkDrawCalls<<" | Quads "<<totalMeshQuads()
+     <<" | Frame "<<static_cast<int>(gFrameMs*10.0+0.5)/10.0<<"ms"
+     <<" | RAM "<<(memoryBytes/(1024U*1024U))<<" MB";
     if(gCraftingOpen&&gCraftingSelection<CraftingSystem::recipeCount()){
         const auto& recipe=CraftingSystem::recipeAt(gCraftingSelection);
         s<<" | Craft "<<recipe.name<<" ["<<(CraftingSystem::canCraft(gInventory,recipe.id)?"READY":"MISSING")<<"]";
@@ -975,92 +903,6 @@ void clickInventory(int x,int y,int width,int height){
     const int slot=row*9+column;
     gInventoryCursor.leftClick(gInventory,static_cast<std::size_t>(slot));
 }
-void splitInventoryAt(int x,int y,int width,int height){
-    constexpr float cell=38.0f,gap=5.0f;
-    const float gridW=9.0f*cell+8.0f*gap,gridH=4.0f*cell+3.0f*gap;
-    const float left=(static_cast<float>(width)-gridW)*0.5f,top=(static_cast<float>(height)-gridH)*0.5f;
-    const float rx=static_cast<float>(x)-left,ry=static_cast<float>(y)-top;
-    if(rx<0||ry<0)return;
-    const int column=static_cast<int>(rx/(cell+gap)),row=static_cast<int>(ry/(cell+gap));
-    if(column<0||column>=9||row<0||row>=4)return;
-    if(rx-static_cast<float>(column)*(cell+gap)>cell||ry-static_cast<float>(row)*(cell+gap)>cell)return;
-    const std::size_t source=static_cast<std::size_t>(row*9+column);
-    gInventoryCursor.rightClick(gInventory,source);
-}
-void drawItemSwatch(ItemId item,float x,float y,float size,bool available){
-    const BlockId block=blockForItem(item);
-    if(block!=kAir){
-        const auto& color=BlockRegistry::defaults().get(block).color;
-        glColor4ub(available?color[0]:static_cast<GLubyte>(color[0]/3),
-                   available?color[1]:static_cast<GLubyte>(color[1]/3),
-                   available?color[2]:static_cast<GLubyte>(color[2]/3),255);
-    }else if(available)glColor4ub(185,195,210,255);
-    else glColor4ub(65,70,80,255);
-    glBegin(GL_QUADS);glVertex2f(x,y);glVertex2f(x+size,y);
-    glVertex2f(x+size,y+size);glVertex2f(x,y+size);glEnd();
-    glColor4ub(225,230,235,220);glBegin(GL_LINE_LOOP);
-    glVertex2f(x+0.5f,y+0.5f);glVertex2f(x+size-0.5f,y+0.5f);
-    glVertex2f(x+size-0.5f,y+size-0.5f);glVertex2f(x+0.5f,y+size-0.5f);glEnd();
-}
-void renderCrafting(int width,int height){
-    if(!gCraftingOpen)return;
-    constexpr float rowH=43.0f,panelW=420.0f;
-    const float panelH=CraftingSystem::recipeCount()*rowH+24.0f;
-    const float left=(static_cast<float>(width)-panelW)*0.5f;
-    const float top=(static_cast<float>(height)-panelH)*0.5f;
-    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0.0,width,height,0.0,-1.0,1.0);
-    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
-    glDisable(GL_DEPTH_TEST);glDisable(GL_TEXTURE_2D);glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-    glColor4ub(12,15,20,238);glBegin(GL_QUADS);
-    glVertex2f(left-10,top-10);glVertex2f(left+panelW+10,top-10);
-    glVertex2f(left+panelW+10,top+panelH+10);glVertex2f(left-10,top+panelH+10);glEnd();
-    for(std::size_t index=0;index<CraftingSystem::recipeCount();++index){
-        const auto& recipe=CraftingSystem::recipeAt(index);
-        const float y=top+12.0f+static_cast<float>(index)*rowH;
-        const bool selected=index==gCraftingSelection;
-        const bool canCraft=CraftingSystem::canCraft(gInventory,recipe.id);
-        glColor4ub(selected?58:30,selected?74:36,selected?92:45,245);glBegin(GL_QUADS);
-        glVertex2f(left,y);glVertex2f(left+panelW,y);
-        glVertex2f(left+panelW,y+rowH-3);glVertex2f(left,y+rowH-3);glEnd();
-        glColor4ub(selected?255:95,selected?220:110,selected?125:125,255);
-        glLineWidth(selected?2.5f:1.0f);glBegin(GL_LINE_LOOP);
-        glVertex2f(left+1,y+1);glVertex2f(left+panelW-1,y+1);
-        glVertex2f(left+panelW-1,y+rowH-4);glVertex2f(left+1,y+rowH-4);glEnd();
-        float x=left+12.0f;
-        for(std::size_t ingredient=0;ingredient<recipe.ingredientCount;++ingredient){
-            const auto& part=recipe.ingredients[ingredient];
-            const bool available=gInventory.countOf(part.item)>=part.count;
-            drawItemSwatch(part.item,x,y+7.0f,27.0f,available);
-            x+=34.0f;
-        }
-        glColor4ub(170,180,190,255);glBegin(GL_LINES);
-        glVertex2f(left+145,y+21);glVertex2f(left+177,y+21);glEnd();
-        drawItemSwatch(recipe.output,left+190.0f,y+7.0f,27.0f,canCraft);
-        const float countWidth=std::min(90.0f,static_cast<float>(recipe.outputCount)*12.0f);
-        glColor4ub(canCraft?90:65,canCraft?205:75,canCraft?125:85,255);glBegin(GL_QUADS);
-        glVertex2f(left+230,y+14);glVertex2f(left+230+countWidth,y+14);
-        glVertex2f(left+230+countWidth,y+19);glVertex2f(left+230,y+19);glEnd();
-        const float ingredientFill=static_cast<float>(recipe.ingredientCount)/3.0f*80.0f;
-        glColor4ub(125,145,165,210);glBegin(GL_QUADS);
-        glVertex2f(left+320,y+14);glVertex2f(left+320+ingredientFill,y+14);
-        glVertex2f(left+320+ingredientFill,y+19);glVertex2f(left+320,y+19);glEnd();
-    }
-    glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);
-    glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
-}
-void clickCrafting(int x,int y,int width,int height){
-    constexpr float rowH=43.0f,panelW=420.0f;
-    const float panelH=CraftingSystem::recipeCount()*rowH+24.0f;
-    const float left=(static_cast<float>(width)-panelW)*0.5f;
-    const float top=(static_cast<float>(height)-panelH)*0.5f;
-    const float rx=static_cast<float>(x)-left,ry=static_cast<float>(y)-top-12.0f;
-    if(rx<0||rx>panelW||ry<0)return;
-    const std::size_t index=static_cast<std::size_t>(ry/rowH);
-    if(index>=CraftingSystem::recipeCount())return;
-    gCraftingSelection=index;
-    CraftingSystem::craft(gInventory,CraftingSystem::recipeAt(index).id);
-}
 void renderHotbar(int width,int height) {
     const float cell=36.0f,gap=4.0f,total=kHotbarSlots*cell+(kHotbarSlots-1)*gap;
     const float left=(static_cast<float>(width)-total)*0.5f,top=static_cast<float>(height)-50.0f;
@@ -1111,21 +953,6 @@ void drawEntityBox(float x,float y,float z,float sx,float sy,float sz){
     glVertex3f(x0,y0,z1);glVertex3f(x0,y1,z1);glVertex3f(x1,y1,z1);glVertex3f(x1,y0,z1);
     glEnd();
 }
-void renderItemDrops(){
-    glDisable(GL_TEXTURE_2D);
-    for(const auto& drop:gEntities.drops()){
-        glPushMatrix();
-        glTranslatef(drop.x,drop.y+0.08f,drop.z);
-        glRotatef(drop.rotation,0.0f,1.0f,0.0f);
-        const char* id=ItemRegistry::defaults().get(drop.item).identifier;
-        if(std::strstr(id,"_beef")||std::strstr(id,"_porkchop")||std::strstr(id,"_mutton")||
-           std::strstr(id,"_chicken")||std::strstr(id,"_rabbit")||std::strstr(id,"_cod")||std::strstr(id,"_salmon"))
-            glColor3ub(176,92,66);
-        else glColor3ub(218,190,92);
-        drawEntityBox(0.0f,0.0f,0.0f,0.22f,0.16f,0.22f);
-        glPopMatrix();
-    }
-}
 void renderAnimals(){
     glDisable(GL_TEXTURE_2D);
     for(const auto& animal:gEntities.animals()){
@@ -1143,6 +970,138 @@ void renderAnimals(){
         drawEntityBox(0.23f,0.20f,-0.13f,0.14f,0.40f,0.14f);
         drawEntityBox(-0.23f,0.20f,0.16f,0.14f,0.40f,0.14f);
         drawEntityBox(0.23f,0.20f,0.16f,0.14f,0.40f,0.14f);
+        glPopMatrix();
+    }
+}
+
+bool dropSelectedItem(bool wholeStack){
+    const InventorySlot selected=gInventory.selected();
+    if(selected.empty())return false;
+    const std::uint16_t count=wholeStack?selected.count:1;
+    const float yaw=gYaw*kPi/180.0f;
+    const float x=gPlayer.x-std::sin(yaw)*0.75f;
+    const float z=gPlayer.z-std::cos(yaw)*0.75f;
+    if(!gEntities.spawnDrop(selected.item,count,x,gPlayer.y+1.0f,z,2.5f))return false;
+    return gInventory.consumeSelected(count);
+}
+
+void equipSelectedItem(){
+    const auto& selected=gInventory.selected();
+    if(selected.empty())return;
+    const EquipmentSlot slot=ItemRegistry::defaults().equipmentSlotFor(selected.item);
+    if(slot!=EquipmentSlot::Invalid)gInventory.equipFromSlot(gInventory.selectedSlot(),slot);
+}
+
+void unequipAllEquipment(){
+    for(EquipmentSlot slot:{EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet,EquipmentSlot::Offhand}){
+        for(std::size_t i=0;i<kInventorySlots;++i){
+            if(gInventory.slot(i).empty()&&gInventory.unequipToSlot(slot,i))break;
+        }
+    }
+}
+
+void splitInventoryAt(int x,int y,int width,int height){
+    constexpr float cell=38.0f,gap=5.0f;
+    const float gridW=9.0f*cell+8.0f*gap,gridH=4.0f*cell+3.0f*gap;
+    const float left=(static_cast<float>(width)-gridW)*0.5f,top=(static_cast<float>(height)-gridH)*0.5f;
+    const float rx=static_cast<float>(x)-left,ry=static_cast<float>(y)-top;
+    if(rx<0||ry<0)return;
+    const int column=static_cast<int>(rx/(cell+gap)),row=static_cast<int>(ry/(cell+gap));
+    if(column<0||column>=9||row<0||row>=4)return;
+    if(rx-static_cast<float>(column)*(cell+gap)>cell||ry-static_cast<float>(row)*(cell+gap)>cell)return;
+    const std::size_t source=static_cast<std::size_t>(row*9+column);
+    gInventoryCursor.rightClick(gInventory,source);
+}
+
+void drawItemSwatch(ItemId item,float x,float y,float size,bool available){
+    const BlockId block=blockForItem(item);
+    if(block!=kAir){
+        const auto& color=BlockRegistry::defaults().get(block).color;
+        glColor4ub(available?color[0]:static_cast<GLubyte>(color[0]/3),
+                   available?color[1]:static_cast<GLubyte>(color[1]/3),
+                   available?color[2]:static_cast<GLubyte>(color[2]/3),255);
+    }else if(available)glColor4ub(185,195,210,255);
+    else glColor4ub(65,70,80,255);
+    glBegin(GL_QUADS);glVertex2f(x,y);glVertex2f(x+size,y);
+    glVertex2f(x+size,y+size);glVertex2f(x,y+size);glEnd();
+    glColor4ub(225,230,235,220);glBegin(GL_LINE_LOOP);
+    glVertex2f(x+0.5f,y+0.5f);glVertex2f(x+size-0.5f,y+0.5f);
+    glVertex2f(x+size-0.5f,y+size-0.5f);glVertex2f(x+0.5f,y+size-0.5f);glEnd();
+}
+
+void renderCrafting(int width,int height){
+    if(!gCraftingOpen)return;
+    constexpr float rowH=43.0f,panelW=420.0f;
+    const float panelH=CraftingSystem::recipeCount()*rowH+24.0f;
+    const float left=(static_cast<float>(width)-panelW)*0.5f;
+    const float top=(static_cast<float>(height)-panelH)*0.5f;
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0.0,width,height,0.0,-1.0,1.0);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);glDisable(GL_TEXTURE_2D);glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glColor4ub(12,15,20,238);glBegin(GL_QUADS);
+    glVertex2f(left-10,top-10);glVertex2f(left+panelW+10,top-10);
+    glVertex2f(left+panelW+10,top+panelH+10);glVertex2f(left-10,top+panelH+10);glEnd();
+    for(std::size_t index=0;index<CraftingSystem::recipeCount();++index){
+        const auto& recipe=CraftingSystem::recipeAt(index);
+        const float y=top+12.0f+static_cast<float>(index)*rowH;
+        const bool selected=index==gCraftingSelection;
+        const bool canCraft=CraftingSystem::canCraft(gInventory,recipe.id);
+        glColor4ub(selected?58:30,selected?74:36,selected?92:45,245);glBegin(GL_QUADS);
+        glVertex2f(left,y);glVertex2f(left+panelW,y);
+        glVertex2f(left+panelW,y+rowH-3);glVertex2f(left,y+rowH-3);glEnd();
+        glColor4ub(selected?255:95,selected?220:110,selected?125:125,255);
+        glLineWidth(selected?2.5f:1.0f);glBegin(GL_LINE_LOOP);
+        glVertex2f(left+1,y+1);glVertex2f(left+panelW-1,y+1);
+        glVertex2f(left+panelW-1,y+rowH-4);glVertex2f(left+1,y+rowH-4);glEnd();
+        float x=left+12.0f;
+        for(std::size_t ingredient=0;ingredient<recipe.ingredientCount;++ingredient){
+            const auto& part=recipe.ingredients[ingredient];
+            const bool available=gInventory.countOf(part.item)>=part.count;
+            drawItemSwatch(part.item,x,y+7.0f,27.0f,available);
+            x+=34.0f;
+        }
+        glColor4ub(170,180,190,255);glBegin(GL_LINES);
+        glVertex2f(left+145,y+21);glVertex2f(left+177,y+21);glEnd();
+        drawItemSwatch(recipe.output,left+190.0f,y+7.0f,27.0f,canCraft);
+        const float countWidth=std::min(90.0f,static_cast<float>(recipe.outputCount)*12.0f);
+        glColor4ub(canCraft?90:65,canCraft?205:75,canCraft?125:85,255);glBegin(GL_QUADS);
+        glVertex2f(left+230,y+14);glVertex2f(left+230+countWidth,y+14);
+        glVertex2f(left+230+countWidth,y+19);glVertex2f(left+230,y+19);glEnd();
+        const float ingredientFill=static_cast<float>(recipe.ingredientCount)/3.0f*80.0f;
+        glColor4ub(125,145,165,210);glBegin(GL_QUADS);
+        glVertex2f(left+320,y+14);glVertex2f(left+320+ingredientFill,y+14);
+        glVertex2f(left+320+ingredientFill,y+19);glVertex2f(left+320,y+19);glEnd();
+    }
+    glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);
+    glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+}
+
+void clickCrafting(int x,int y,int width,int height){
+    constexpr float rowH=43.0f,panelW=420.0f;
+    const float panelH=CraftingSystem::recipeCount()*rowH+24.0f;
+    const float left=(static_cast<float>(width)-panelW)*0.5f;
+    const float top=(static_cast<float>(height)-panelH)*0.5f;
+    const float rx=static_cast<float>(x)-left,ry=static_cast<float>(y)-top-12.0f;
+    if(rx<0||rx>panelW||ry<0)return;
+    const std::size_t index=static_cast<std::size_t>(ry/rowH);
+    if(index>=CraftingSystem::recipeCount())return;
+    gCraftingSelection=index;
+    CraftingSystem::craft(gInventory,CraftingSystem::recipeAt(index).id);
+}
+
+void renderItemDrops(){
+    glDisable(GL_TEXTURE_2D);
+    for(const auto& drop:gEntities.drops()){
+        glPushMatrix();
+        glTranslatef(drop.x,drop.y+0.08f,drop.z);
+        glRotatef(drop.rotation,0.0f,1.0f,0.0f);
+        const char* id=ItemRegistry::defaults().get(drop.item).identifier;
+        if(std::strstr(id,"_beef")||std::strstr(id,"_porkchop")||std::strstr(id,"_mutton")||
+           std::strstr(id,"_chicken")||std::strstr(id,"_rabbit")||std::strstr(id,"_cod")||std::strstr(id,"_salmon"))
+            glColor3ub(176,92,66);
+        else glColor3ub(218,190,92);
+        drawEntityBox(0.0f,0.0f,0.0f,0.22f,0.16f,0.22f);
         glPopMatrix();
     }
 }
@@ -1286,28 +1245,12 @@ void renderFrame(int width,int height) {
                 glTexCoordPointer(2, GL_FLOAT, sizeof(MeshVertex), &mesh.vertices[0].u);
             }
         }
-        for(const auto& entry:gMeshRanges){
-            const std::int64_t dx=static_cast<std::int64_t>(entry.first.x)-playerChunk.x;
-            const std::int64_t dz=static_cast<std::int64_t>(entry.first.z)-playerChunk.z;
-            if(std::llabs(dx)>renderRadius||std::llabs(dz)>renderRadius) continue;
-            if(gUseOpenGL14Batch){
-                gVisibleMeshFirsts.push_back(entry.second.first);
-                gVisibleMeshCounts.push_back(entry.second.count);
-            }else{
-                glDrawArrays(GL_QUADS,entry.second.first,entry.second.count);
-            }
-        }
-        if(gUseOpenGL14Batch&&!gVisibleMeshFirsts.empty())
-            gMultiDrawArrays(GL_QUADS,gVisibleMeshFirsts.data(),gVisibleMeshCounts.data(),
-                             static_cast<GLsizei>(gVisibleMeshFirsts.size()));
-        if(gAtlasTexture!=0){
-            glDisableClientState(GL_TEXTURE_COORD_ARRAY);glBindTexture(GL_TEXTURE_2D,0);glDisable(GL_TEXTURE_2D);
-        }
         glDrawArrays(GL_QUADS, 0, static_cast<GLsizei>(mesh.vertices.size()));
         ++gChunkDrawCalls;
         if (useVbo) ++gChunkVboDraws;
         gSubmittedVertices += mesh.vertices.size();
         if (useVbo) pglBindBuffer(GL_ARRAY_BUFFER, 0);
+        glPopMatrix();
     }
 
 
@@ -1337,94 +1280,109 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
     switch(message) {
     case WM_KEYDOWN:
         if(wParam<256)gKeys[wParam]=true;
-        if(wParam==VK_SPACE&&!gInventoryOpen)gJumpPending=true;
+        if(wParam==VK_SPACE&&!gInventoryOpen&&!gCraftingOpen)gJumpPending=true;
         if(!(lParam&(1L<<30))) {
-            if(wParam=='E'&&!gCraftingOpen){if(!gInventoryOpen||gInventoryCursor.returnToInventory(gInventory)){gInventoryOpen=!gInventoryOpen;gInventorySwapSource=-1;gMouseKnown=false;}}
-            if(wParam=='C'&&gInventoryCursor.returnToInventory(gInventory)){gCraftingOpen=!gCraftingOpen;gInventoryOpen=false;gInventorySwapSource=-1;gMiningHeld=false;gMouseKnown=false;}
-            if(gCraftingOpen&&wParam==VK_UP)gCraftingSelection=(gCraftingSelection+CraftingSystem::recipeCount()-1)%CraftingSystem::recipeCount();
-            if(gCraftingOpen&&wParam==VK_DOWN)gCraftingSelection=(gCraftingSelection+1)%CraftingSystem::recipeCount();
-            if(gCraftingOpen&&wParam==VK_RETURN&&gCraftingSelection<CraftingSystem::recipeCount())CraftingSystem::craft(gInventory,CraftingSystem::recipeAt(gCraftingSelection).id);
-            if(wParam==VK_F3&&gOpenGL14BatchAvailable)gUseOpenGL14Batch=!gUseOpenGL14Batch;
-            if(wParam==VK_F5){if(gUseOpenGL14Batch)gOpenGL14Perf=RendererPerf{};else gOpenGL11Perf=RendererPerf{};}
+            if(wParam=='E'&&!gCraftingOpen){
+                if(!gInventoryOpen||gInventoryCursor.returnToInventory(gInventory)){
+                    gInventoryOpen=!gInventoryOpen;gInventorySwapSource=-1;gMouseKnown=false;
+                }
+            }
+            if(wParam=='C'&&gInventoryCursor.returnToInventory(gInventory)){
+                gCraftingOpen=!gCraftingOpen;gInventoryOpen=false;gInventorySwapSource=-1;
+                gMiningHeld=false;gMouseKnown=false;
+            }
+            if(gCraftingOpen&&wParam==VK_UP)
+                gCraftingSelection=(gCraftingSelection+CraftingSystem::recipeCount()-1)%CraftingSystem::recipeCount();
+            if(gCraftingOpen&&wParam==VK_DOWN)
+                gCraftingSelection=(gCraftingSelection+1)%CraftingSystem::recipeCount();
+            if(gCraftingOpen&&wParam==VK_RETURN&&gCraftingSelection<CraftingSystem::recipeCount())
+                CraftingSystem::craft(gInventory,CraftingSystem::recipeAt(gCraftingSelection).id);
             if(wParam=='F')SurvivalSystem::eatSelectedFood(gSurvival,gInventory);
             if(wParam=='Z')equipSelectedItem();
             if(wParam=='X')unequipAllEquipment();
-            if(wParam=='Q'&&!gInventoryOpen)dropSelectedItem((GetKeyState(VK_SHIFT)&0x8000)!=0);
+            if(wParam=='Q'&&!gInventoryOpen&&!gCraftingOpen)
+                dropSelectedItem((GetKeyState(VK_SHIFT)&0x8000)!=0);
             if(wParam=='G')gSurvival.creative=!gSurvival.creative;
             if(wParam=='R'&&!gSurvival.alive())SurvivalSystem::respawn(gSurvival);
             if(wParam==VK_F10) {
-                if (gRendererBenchmarkRecording) {
-                    gRendererBenchmarkLog.flush();
-                    gRendererBenchmarkLog.close();
-                    gRendererBenchmarkRecording = false;
-                } else {
-                    gRendererBenchmarkLog.open("renderer_benchmark.csv", std::ios::out | std::ios::trunc);
-                    if (gRendererBenchmarkLog) {
-                        gRendererBenchmarkLog
-                            << "frame,frame_ms,update_ms,stream_ms,lighting_ms,meshing_ms,render_ms,"
-                            << "vbo_ready,vbo_enabled,multidraw_ready,multidraw_enabled,"
-                            << "resident_chunks,visible_chunks,culled_chunks,draw_calls,vertices,mesh_queue,"
-                            << "combined_mesh_ready,combined_vbo_buffer,chunk_vbo_buffers,"
-                            << "chunk_vbo_draws,mesh_builds,meshed_vertices,width,height,player_x,player_y,player_z,yaw,pitch,render_distance,renderer_path\n"
-                            << std::setprecision(9);
-                        gRendererBenchmarkFrame = 0;
-                        gRendererBenchmarkRecording = true;
-                    }
-                }
+            if (gRendererBenchmarkRecording) {
+            gRendererBenchmarkLog.flush();
+            gRendererBenchmarkLog.close();
+            gRendererBenchmarkRecording = false;
+            } else {
+            gRendererBenchmarkLog.open("renderer_benchmark.csv", std::ios::out | std::ios::trunc);
+            if (gRendererBenchmarkLog) {
+            gRendererBenchmarkLog
+            << "frame,frame_ms,update_ms,stream_ms,lighting_ms,meshing_ms,render_ms,"
+            << "vbo_ready,vbo_enabled,multidraw_ready,multidraw_enabled,"
+            << "resident_chunks,visible_chunks,culled_chunks,draw_calls,vertices,mesh_queue,"
+            << "combined_mesh_ready,combined_vbo_buffer,chunk_vbo_buffers,"
+            << "chunk_vbo_draws,mesh_builds,meshed_vertices,width,height,player_x,player_y,player_z,yaw,pitch,render_distance,renderer_path\n"
+            << std::setprecision(9);
+            gRendererBenchmarkFrame = 0;
+            gRendererBenchmarkRecording = true;
+            }
+            }
             }
             if(wParam==VK_F8&&gVboReady) {
-                gVboEnabled=!gVboEnabled;
-                // The combined VBO is not used while VBO mode is disabled.
-                // Release it immediately instead of retaining a full duplicate
-                // of the packed CPU mesh until MultiDraw is toggled again.
-                if (gMultiDrawEnabled && !gVboEnabled && gCombinedBuffer) {
-                    pglDeleteBuffers(1, &gCombinedBuffer);
-                    gCombinedBuffer = 0;
-                }
-                if (!gMultiDrawEnabled) {
-                    if (gVboEnabled) {
-                        for (const auto& entry : gMeshes) uploadChunkBuffer(entry.first, entry.second);
-                    } else {
-                        for (const auto& entry : gMeshBuffers) {
-                            if (entry.second) pglDeleteBuffers(1, &entry.second);
-                        }
-                        gMeshBuffers.clear();
-                    }
-                }
-                gCombinedDirty=true;
-                gCombinedQuietFrames=0;
-                writeOpenGLCapabilitiesLog();
+            gVboEnabled=!gVboEnabled;
+            // The combined VBO is not used while VBO mode is disabled.
+            // Release it immediately instead of retaining a full duplicate
+            // of the packed CPU mesh until MultiDraw is toggled again.
+            if (gMultiDrawEnabled && !gVboEnabled && gCombinedBuffer) {
+            pglDeleteBuffers(1, &gCombinedBuffer);
+            gCombinedBuffer = 0;
+            }
+            if (!gMultiDrawEnabled) {
+            if (gVboEnabled) {
+            for (const auto& entry : gMeshes) uploadChunkBuffer(entry.first, entry.second);
+            } else {
+            for (const auto& entry : gMeshBuffers) {
+            if (entry.second) pglDeleteBuffers(1, &entry.second);
+            }
+            gMeshBuffers.clear();
+            }
+            }
+            gCombinedDirty=true;
+            gCombinedQuietFrames=0;
+            writeOpenGLCapabilitiesLog();
             }
             if(wParam==VK_F9&&gMultiDrawReady) {
-                gMultiDrawEnabled=!gMultiDrawEnabled;
-                if (gMultiDrawEnabled) {
-                    for (const auto& entry : gMeshBuffers) {
-                        if (entry.second && gVboReady) pglDeleteBuffers(1, &entry.second);
-                    }
-                    gMeshBuffers.clear();
-                } else if (gVboReady && gVboEnabled) {
-                    for (const auto& entry : gMeshes) uploadChunkBuffer(entry.first, entry.second);
-                }
-                if (gCombinedBuffer && gVboReady) pglDeleteBuffers(1, &gCombinedBuffer);
-                gCombinedBuffer=0;
-                gCombinedVertices.clear();
-                gCombinedRanges.clear();
-                gCombinedDirty=true;
-                gCombinedQuietFrames=0;
-                writeOpenGLCapabilitiesLog();
+            gMultiDrawEnabled=!gMultiDrawEnabled;
+            if (gMultiDrawEnabled) {
+            for (const auto& entry : gMeshBuffers) {
+            if (entry.second && gVboReady) pglDeleteBuffers(1, &entry.second);
+            }
+            gMeshBuffers.clear();
+            } else if (gVboReady && gVboEnabled) {
+            for (const auto& entry : gMeshes) uploadChunkBuffer(entry.first, entry.second);
+            }
+            if (gCombinedBuffer && gVboReady) pglDeleteBuffers(1, &gCombinedBuffer);
+            gCombinedBuffer=0;
+            gCombinedVertices.clear();
+            gCombinedRanges.clear();
+            gCombinedDirty=true;
+            gCombinedQuietFrames=0;
+            writeOpenGLCapabilitiesLog();
             }
         }
-        if(!gInventoryOpen&&wParam>='1'&&wParam<='9')gInventory.selectHotbar(static_cast<std::size_t>(wParam-'1'));
-        if(wParam==VK_OEM_4)gStreamer.setRenderDistance(gStreamer.renderDistance()-1); // [
-        if(wParam==VK_OEM_6)gStreamer.setRenderDistance(gStreamer.renderDistance()+1); // ]
-        if(wParam==VK_ESCAPE){if(gCraftingOpen){gCraftingOpen=false;gMouseKnown=false;}else if(gInventoryOpen&&gInventoryCursor.returnToInventory(gInventory)){gInventoryOpen=false;gInventorySwapSource=-1;gMouseKnown=false;}else DestroyWindow(window);}
+        if(!gInventoryOpen&&!gCraftingOpen&&wParam>='1'&&wParam<='9')
+            gInventory.selectHotbar(static_cast<std::size_t>(wParam-'1'));
+        if(wParam==VK_OEM_4)gStreamer.setRenderDistance(gStreamer.renderDistance()-1);
+        if(wParam==VK_OEM_6)gStreamer.setRenderDistance(gStreamer.renderDistance()+1);
+        if(wParam==VK_ESCAPE){
+            if(gCraftingOpen){gCraftingOpen=false;gMouseKnown=false;}
+            else if(gInventoryOpen&&gInventoryCursor.returnToInventory(gInventory)){
+                gInventoryOpen=false;gInventorySwapSource=-1;gMouseKnown=false;
+            }else DestroyWindow(window);
+        }
         return 0;
     case WM_KEYUP:
         if(wParam<256)gKeys[wParam]=false;
         return 0;
     case WM_MOUSEMOVE: {
         const int x=GET_X_LPARAM(lParam),y=GET_Y_LPARAM(lParam);
-        if(gMouseKnown&&!gInventoryOpen) {
+        if(gMouseKnown&&!gInventoryOpen&&!gCraftingOpen){
             const int dx=x-gMouseX,dy=y-gMouseY;
             gYaw+=static_cast<float>(dx)*0.18f;
             gPitch=std::max(-89.0f,std::min(89.0f,gPitch-static_cast<float>(dy)*0.18f));
@@ -1442,11 +1400,14 @@ LRESULT CALLBACK windowProc(HWND window,UINT message,WPARAM wParam,LPARAM lParam
     case WM_RBUTTONDOWN:
         SetFocus(window);
         if(gInventoryOpen){RECT r{};GetClientRect(window,&r);splitInventoryAt(GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam),r.right-r.left,r.bottom-r.top);}
-        else if(gInventory.equipment(EquipmentSlot::Offhand).item==ItemRegistry::defaults().find("minecraft:shield"))gShieldBlocking=true;
-        else interactWithBlock(true);
+        else if(!gCraftingOpen&&gInventory.equipment(EquipmentSlot::Offhand).item==ItemRegistry::defaults().find("minecraft:shield"))
+            gShieldBlocking=true;
+        else if(!gCraftingOpen)interactWithBlock(true);
         return 0;
     case WM_RBUTTONUP:gShieldBlocking=false;return 0;
-    case WM_MOUSEWHEEL:if(!gCraftingOpen)gInventory.cycleHotbar(GET_WHEEL_DELTA_WPARAM(wParam)>0?-1:1);return 0;
+    case WM_MOUSEWHEEL:
+        if(!gCraftingOpen)gInventory.cycleHotbar(GET_WHEEL_DELTA_WPARAM(wParam)>0?-1:1);
+        return 0;
     case WM_KILLFOCUS:
         for(bool& key:gKeys)key=false;
         gMouseKnown=false;gMiningHeld=false;gShieldBlocking=false;gMining.reset();return 0;
@@ -1473,7 +1434,6 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         MessageBoxA(gWindow,"VoxelCraft requires an OpenGL 1.1 compatible driver.","Unsupported OpenGL",MB_ICONERROR);
         wglMakeCurrent(nullptr,nullptr);wglDeleteContext(gContext);ReleaseDC(gWindow,gDevice);return 3;
     }
-    initializeRendererCapabilities();
     setWorkingDirectoryToExecutable();
     writeOpenGLCapabilitiesLog();
     loadTextureAtlas();initializeWorld();ShowWindow(gWindow,showCommand);UpdateWindow(gWindow);
@@ -1486,8 +1446,6 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         }
         if(!running)break;
         QueryPerformanceCounter(&now);
-        const LARGE_INTEGER frameStart=now;
-        const bool measuredOpenGL14=gUseOpenGL14Batch;
         const float dt=static_cast<float>(static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart));
         last=now;
         LARGE_INTEGER stageStart{},stageEnd{};
@@ -1512,8 +1470,6 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
 
         QueryPerformanceCounter(&stageStart);
         rebuildDirtyMeshes();
-        LARGE_INTEGER renderStart{},frameEnd{};
-        QueryPerformanceCounter(&renderStart);
         rebuildCombinedMeshIfNeeded();
         QueryPerformanceCounter(&stageEnd);
         const double meshingSample=elapsedMilliseconds(stageStart,stageEnd,frequency);
@@ -1552,11 +1508,6 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
                     : (gChunkVboDraws == gChunkDrawCalls ? "per_chunk_vbo" : "per_chunk_mixed"))) << '\n';
         }
         gTimingInitialized=true;
-        QueryPerformanceCounter(&frameEnd);
-        RendererPerf& measured=measuredOpenGL14?gOpenGL14Perf:gOpenGL11Perf;
-        ++measured.frames;
-        measured.frameSeconds+=static_cast<double>(frameEnd.QuadPart-frameStart.QuadPart)/static_cast<double>(frequency.QuadPart);
-        measured.renderSeconds+=static_cast<double>(frameEnd.QuadPart-renderStart.QuadPart)/static_cast<double>(frequency.QuadPart);
         ++frames;
         static LARGE_INTEGER titleStart=now;
         const double titleElapsed=static_cast<double>(now.QuadPart-titleStart.QuadPart)/static_cast<double>(frequency.QuadPart);
