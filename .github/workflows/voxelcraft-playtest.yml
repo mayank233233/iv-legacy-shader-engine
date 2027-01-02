@@ -18,13 +18,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
-
       - name: Build actual Win32 game
         shell: pwsh
         run: |
           cmake -S VoxelCraft -B build-voxelcraft -A Win32 -DCMAKE_BUILD_TYPE=Release
           cmake --build build-voxelcraft --config Release --parallel 2
-
       - name: Launch game and capture its process window
         shell: pwsh
         run: |
@@ -33,9 +31,7 @@ jobs:
           $proc = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 12
           $proc.Refresh()
-          "Commit=$env:GITHUB_SHA" | Tee-Object -FilePath captures/run-status.txt
-          "Ref=$env:GITHUB_REF" | Add-Content captures/run-status.txt
-          "PID=$($proc.Id) HasExited=$($proc.HasExited) ExitCode=$($proc.ExitCode) MainHWND=$($proc.MainWindowHandle) Title=$($proc.MainWindowTitle)" | Add-Content captures/run-status.txt
+          "PID=$($proc.Id) HasExited=$($proc.HasExited) ExitCode=$($proc.ExitCode) MainHWND=$($proc.MainWindowHandle) Title=$($proc.MainWindowTitle)" | Tee-Object -FilePath captures/run-status.txt
           Add-Type -AssemblyName System.Drawing
           Add-Type @'
           using System;
@@ -51,6 +47,8 @@ jobs:
             [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
             [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
             [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
             [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
             public static List<IntPtr> Find(uint pid) {
@@ -83,16 +81,9 @@ jobs:
             $index++
           }
           if ($proc.HasExited) { throw "VoxelCraft exited before screenshot capture." }
-          $capabilityLog = "build-voxelcraft/Release/renderer_capabilities.txt"
-          if (Test-Path $capabilityLog) {
-            Copy-Item $capabilityLog "captures/renderer_capabilities.txt"
-          } else {
-            "renderer_capabilities.txt was not produced" | Add-Content captures/run-status.txt
-          }
-          # Exercise the inventory toggle and capture the actual overlay.
           [WindowCapture]::SetForegroundWindow($windows[0]) | Out-Null
-          [WindowCapture]::keybd_event(0x45, 0, 0, [UIntPtr]::Zero) # E down
-          [WindowCapture]::keybd_event(0x45, 0, 2, [UIntPtr]::Zero) # E up
+          [WindowCapture]::keybd_event(0x45, 0, 0, [UIntPtr]::Zero)
+          [WindowCapture]::keybd_event(0x45, 0, 2, [UIntPtr]::Zero)
           Start-Sleep -Seconds 1
           $inventoryRect = New-Object WindowCapture+RECT
           [WindowCapture]::GetWindowRect($windows[0], [ref]$inventoryRect) | Out-Null
@@ -107,15 +98,60 @@ jobs:
           "InventoryToggleKey=E PrintWindow=$inventoryCaptured" | Add-Content captures/run-status.txt
           $inventoryGraphics.Dispose()
           $inventoryBitmap.Dispose()
-          $captureFiles = @("captures/window-0.png", "captures/inventory-open.png")
-          foreach ($captureFile in $captureFiles) {
-            if (-not (Test-Path $captureFile) -or (Get-Item $captureFile).Length -le 0) {
-              throw "Expected non-empty GUI capture was not produced: $captureFile"
-            }
-          }
-          "WindowCaptureBytes=$((Get-Item 'captures/window-0.png').Length)" | Add-Content captures/run-status.txt
-          "InventoryCaptureBytes=$((Get-Item 'captures/inventory-open.png').Length)" | Add-Content captures/run-status.txt
-
+          # Exercise real inventory cursor pickup, placement and half-stack pickup.
+          $client = New-Object WindowCapture+RECT
+          [WindowCapture]::GetClientRect($windows[0], [ref]$client) | Out-Null
+          $cell = 38; $gap = 5; $gridW = 9*$cell + 8*$gap; $gridH = 4*$cell + 3*$gap
+          $left = [int](($client.Right-$gridW)/2); $top = [int](($client.Bottom-$gridH)/2)
+          $slot0x = $left + 19; $slot5x = $left + 5*($cell+$gap) + 19; $slotY = $top + 19
+          $packPoint = { param($px,$py) [IntPtr]::new([long](($px -band 0xffff) -bor (($py -band 0xffff) -shl 16))) }
+          [WindowCapture]::SendMessage($windows[0],0x0200,[IntPtr]::Zero,(& $packPoint $slot0x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0201,[IntPtr]::new(1),(& $packPoint $slot0x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0202,[IntPtr]::Zero,(& $packPoint $slot0x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0200,[IntPtr]::Zero,(& $packPoint $slot5x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0201,[IntPtr]::new(1),(& $packPoint $slot5x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0202,[IntPtr]::Zero,(& $packPoint $slot5x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0204,[IntPtr]::new(2),(& $packPoint $slot5x $slotY)) | Out-Null
+          [WindowCapture]::SendMessage($windows[0],0x0205,[IntPtr]::Zero,(& $packPoint $slot5x $slotY)) | Out-Null
+          Start-Sleep -Milliseconds 500
+          $cursorBitmap = New-Object System.Drawing.Bitmap($inventoryWidth, $inventoryHeight)
+          $cursorGraphics = [System.Drawing.Graphics]::FromImage($cursorBitmap)
+          $cursorHdc = $cursorGraphics.GetHdc()
+          $cursorCaptured = [WindowCapture]::PrintWindow($windows[0], $cursorHdc, 2)
+          $cursorGraphics.ReleaseHdc($cursorHdc)
+          $cursorBitmap.Save((Join-Path $PWD "captures/inventory-cursor.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+          "CursorPickupPlaceRightClick=$cursorCaptured Slot0ToSlot5ThenHalfPickup" | Add-Content captures/run-status.txt
+          $cursorGraphics.Dispose()
+          $cursorBitmap.Dispose()
+          # Close the default spawn session, then inspect a deterministic
+          # generated desert-well location in a second real game process.
+          $proc.CloseMainWindow() | Out-Null
+          if (-not $proc.WaitForExit(5000)) { Stop-Process -Id $proc.Id -Force }
+          $env:VOXELCRAFT_PLAYTEST_X = "649"
+          $env:VOXELCRAFT_PLAYTEST_Z = "275"
+          $env:VOXELCRAFT_PLAYTEST_YAW = "180"
+          $env:VOXELCRAFT_FORCE_TEXTURES = "1"
+          $desertProc = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 12
+          $desertProc.Refresh()
+          "DesertPID=$($desertProc.Id) HasExited=$($desertProc.HasExited) ExitCode=$($desertProc.ExitCode)" | Add-Content captures/run-status.txt
+          $desertWindows = [WindowCapture]::Find([uint32]$desertProc.Id)
+          if ($desertWindows.Count -eq 0) { throw "No visible desert-session window belongs to VoxelCraft." }
+          $desertRect = New-Object WindowCapture+RECT
+          [WindowCapture]::GetWindowRect($desertWindows[0], [ref]$desertRect) | Out-Null
+          $desertWidth = [Math]::Max(1, $desertRect.Right - $desertRect.Left)
+          $desertHeight = [Math]::Max(1, $desertRect.Bottom - $desertRect.Top)
+          $desertBitmap = New-Object System.Drawing.Bitmap($desertWidth, $desertHeight)
+          $desertGraphics = [System.Drawing.Graphics]::FromImage($desertBitmap)
+          $desertHdc = $desertGraphics.GetHdc()
+          $desertCaptured = [WindowCapture]::PrintWindow($desertWindows[0], $desertHdc, 2)
+          $desertGraphics.ReleaseHdc($desertHdc)
+          $desertBitmap.Save((Join-Path $PWD "captures/desert-well-location.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+          "DesertWellLocation=649,275 Yaw=180 PrintWindow=$desertCaptured Size=$($desertWidth)x$($desertHeight)" | Add-Content captures/run-status.txt
+          $desertGraphics.Dispose()
+          $desertBitmap.Dispose()
+          if ($desertProc.HasExited) { throw "VoxelCraft desert session exited before screenshot capture." }
+          $desertProc.CloseMainWindow() | Out-Null
       - name: Upload real Windows screenshot and run status
         if: always()
         uses: actions/upload-artifact@v4

@@ -6,6 +6,7 @@ namespace voxelcraft {
 using ItemId = std::uint16_t;
 constexpr ItemId kInvalidItem = 0xffffu;
 constexpr std::size_t kVanillaItemCount = 1686;
+enum class EquipmentSlot : std::uint8_t { Head, Chest, Legs, Feet, Offhand, Invalid };
 enum class ItemRarity : std::uint8_t { Common, Uncommon, Rare, Epic };
 enum class ItemCategory : std::uint8_t { Block, Food, Equipment, Tool, SpawnEgg, Consumable, Material };
 enum ItemFlags : std::uint16_t {
@@ -20,6 +21,7 @@ enum ItemFlags : std::uint16_t {
     ItemPotion = 1u << 7,
     ItemProjectile = 1u << 8
 };
+struct ItemCombatProfile { int damage=1; float attackInterval=0.5f; float reach=3.0f; float knockback=2.0f; };
 struct ItemDefinition {
     ItemId id;
     const char* identifier;
@@ -40,9 +42,14 @@ public:
     const ItemDefinition& get(ItemId id) const noexcept;
     ItemId find(const char* namespacedIdentifier) const noexcept;
     ToolType toolFor(ItemId id) const noexcept;
+ int attackDamage(ItemId id) const noexcept;
+ ItemCombatProfile combatProfile(ItemId id) const noexcept;
+ float miningSpeed(ItemId id) const noexcept;
+ EquipmentSlot equipmentSlotFor(ItemId id) const noexcept;
 private:
     ItemRegistry() = default;
 };
 BlockId blockForItem(ItemId id) noexcept;
 ItemId itemForBlock(BlockId id) noexcept;
+ItemId dropForBlock(BlockId id) noexcept;
 } // namespace voxelcraft

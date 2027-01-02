@@ -11,7 +11,7 @@ void MiningSystem::reset() noexcept {
 }
 
 MiningResult MiningSystem::update(const RaycastHit& target, float dt,
-                                  bool creative, ToolType tool) noexcept {
+                                  bool creative, ToolType tool, float toolSpeed) noexcept {
     MiningResult result{};
     if (!target.hit || !std::isfinite(dt) || dt <= 0.0f) {
         if (!target.hit) reset();
@@ -52,7 +52,8 @@ MiningResult MiningSystem::update(const RaycastHit& target, float dt,
     }
     const bool correctTool = definition.preferredTool != ToolType::None &&
                              tool == definition.preferredTool;
-    const float speed = correctTool ? 4.0f : 1.0f;
+    const float speed = correctTool && std::isfinite(toolSpeed) && toolSpeed > 0.0f
+                      ? toolSpeed : 1.0f;
     // Hardness is expressed in the prototype's vanilla-style scale: at 20
     // ticks/second, base progress is 1 / (hardness * 30) per tick.
     progress_ = std::min(1.0f, progress_ + dt * speed /

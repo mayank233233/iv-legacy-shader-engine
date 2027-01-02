@@ -17,7 +17,8 @@ public:
     // times faster; blocks requiring a correct tool still break without one,
     // but do not produce their normal item drop.
     MiningResult update(const RaycastHit& target, float deltaSeconds,
-                        bool creative, ToolType tool = ToolType::None) noexcept;
+                        bool creative, ToolType tool = ToolType::None,
+                        float toolSpeed = 4.0f) noexcept;
     void reset() noexcept;
     float progress() const noexcept { return progress_; }
 private:

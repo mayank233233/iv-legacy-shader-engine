@@ -1,5 +1,6 @@
 #include "voxelcraft/texture_atlas.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -12,6 +13,81 @@ std::uint32_t nextPowerOfTwo(std::uint32_t value) noexcept {
     for (std::uint32_t shift = 1; shift < 32; shift <<= 1U) value |= value >> shift;
     return value + 1;
 }
+}
+
+RgbaImage makeBuiltinBlockTexture(std::uint16_t textureId) {
+    RgbaImage image;
+    image.width = image.height = 16;
+    image.pixels.resize(16U * 16U * 4U);
+    std::array<int,3> base{{128,128,128}};
+    switch (textureId) {
+    case 1: base={{118,118,122}}; break;    // stone
+    case 2: base={{121,83,54}}; break;      // dirt
+    case 3: base={{92,150,65}}; break;      // grass top
+    case 4: base={{121,83,54}}; break;      // grass side
+    case 5: base={{165,211,224}}; break;    // glass
+    case 6: base={{235,187,82}}; break;     // glowstone
+    case 7: base={{125,91,55}}; break;       // oak bark
+    case 8: base={{166,128,79}}; break;      // oak end grain
+    case 9: base={{67,125,52}}; break;       // oak leaves
+    case 10: base={{174,133,81}}; break;     // oak planks
+    case 11: base={{218,202,145}}; break;    // sand
+    case 12: base={{62,119,190}}; break;     // water
+    case 13: base={{103,103,105}}; break;    // coal ore
+    case 14: base={{133,130,124}}; break;    // gravel
+    case 15: base={{235,241,247}}; break;    // snow
+    case 16: base={{157,207,235}}; break;    // ice
+    case 17: base={{91,66,43}}; break;       // spruce bark
+    case 18: base={{139,105,68}}; break;     // spruce end grain
+    case 19: base={{48,91,65}}; break;       // spruce leaves
+    case 20: base={{133,112,100}}; break;    // iron ore
+    case 21: base={{145,105,83}}; break;     // copper ore
+    case 22: base={{72,143,64}}; break;       // cactus side
+    default: base={{150,0,150}}; break;
+    }
+    const auto hash=[](std::uint32_t x,std::uint32_t y,std::uint32_t id) {
+        std::uint32_t h=id*0x9E3779B9U+x*0x85EBCA6BU+y*0xC2B2AE35U;
+        h^=h>>16U;h*=0x7FEB352DU;h^=h>>15U;h*=0x846CA68BU;h^=h>>16U;
+        return h;
+    };
+    for (std::uint32_t y=0;y<16;++y) for (std::uint32_t x=0;x<16;++x) {
+        const std::uint32_t h=hash(x,y,textureId);
+        int variation=static_cast<int>((h>>27U)&15U)-7;
+        bool dark=false,bright=false;
+        switch(textureId) {
+        case 1: dark=(h%5U)==0U;bright=(h%17U)==0U;break;
+        case 2: dark=(h%6U)==0U;bright=(h%19U)==0U;break;
+        case 3: dark=(h%8U)==0U;bright=(h%13U)==0U;break;
+        case 4: dark=(y<3U)||(h%8U)==0U;bright=(h%17U)==0U;break;
+        case 5: dark=((x+y)%7U)==0U;bright=((x+2U*y)%9U)==0U;break;
+        case 6: dark=(h%9U)==0U;bright=(h%3U)==0U;break;
+        case 7: dark=(x%4U==0U)||((h&31U)==0U); break;
+        case 8: { const int dx=static_cast<int>(x)-7,dy=static_cast<int>(y)-7;
+                  const int ring=(dx*dx+dy*dy)/5; dark=(ring%2)==0; break; }
+        case 9: case 19: dark=(h%7U)==0U;bright=(h%11U)==0U;break;
+        case 10: dark=(y%4U==0U)||((x%8U==0U)&&(y%4U==1U));break;
+        case 11: dark=(h%19U)==0U;bright=(h%23U)==0U;break;
+        case 12: dark=((y+(x/5U))%5U)==0U;bright=((y+(x/5U))%7U)==0U;break;
+        case 13: case 20: case 21: dark=(h%13U)<3U;bright=(h%29U)==0U;break;
+        case 22: dark=(x%5U==0U)||((h&31U)==0U);bright=(x%7U==0U&&(y%3U==1U));break;
+        case 14: dark=(h%5U)==0U;bright=(h%7U)==0U;break;
+        case 15: dark=(h%31U)==0U;break;
+        case 16: dark=((x+y)%11U)==0U||((x+2U*y)%17U)==0U;bright=(h%13U)==0U;break;
+        case 17: dark=(x%3U==0U)||((h&15U)==0U);break;
+        case 18: { const int dx=static_cast<int>(x)-7,dy=static_cast<int>(y)-7;
+                   dark=(((dx*dx+dy*dy)/4)%2)==0;break; }
+        default: break;
+        }
+        int shade=variation+(dark?-27:0)+(bright?18:0);
+        if(textureId==8||textureId==18) shade=variation+(dark?-19:7);
+        if(textureId==12) shade=variation+(dark?-12:0);
+        if(textureId==5) shade=variation+(dark?-12:10);
+        const std::size_t offset=(static_cast<std::size_t>(y)*16U+x)*4U;
+        for(std::size_t c=0;c<3;++c)
+            image.pixels[offset+c]=static_cast<std::uint8_t>(std::max(0,std::min(255,base[c]+shade)));
+        image.pixels[offset+3]=textureId==5?static_cast<std::uint8_t>(150U+((h>>24U)&63U)):255;
+    }
+    return image;
 }
 
 void TextureAtlas::clear() noexcept {
