@@ -814,7 +814,7 @@ const char* itemName(ItemId id) {
 void setTitle(double fps,SIZE_T memoryBytes) {
     const InventorySlot& hand=gInventory.selected();
     std::ostringstream s;
-    s<<"VoxelCraft 0.5.2 | FPS "<<static_cast<int>(fps)
+    s<<"VoxelCraft 0.5.3 | FPS "<<static_cast<int>(fps)
      <<" | GL "<<gOpenGL.version<<" | "<<gOpenGL.vendor<<" / "<<gOpenGL.renderer
      <<(gMultiDrawEnabled?" [MultiDraw]":" [Per-chunk]")
      <<(gVboReady?(gVboEnabled?" [VBO]":" [Client arrays]"):" [No VBO]")
@@ -1451,7 +1451,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
     wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.lpszClassName=kWindowClass;
     if(!RegisterClassA(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 1;
     RECT rect{0,0,960,540};AdjustWindowRect(&rect,WS_OVERLAPPEDWINDOW,FALSE);
-    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.5.2",WS_OVERLAPPEDWINDOW,
+    gWindow=CreateWindowExA(0,kWindowClass,"VoxelCraft 0.5.3",WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,CW_USEDEFAULT,rect.right-rect.left,rect.bottom-rect.top,
         nullptr,nullptr,instance,nullptr);
     if(!gWindow||!createContext(gWindow)){
