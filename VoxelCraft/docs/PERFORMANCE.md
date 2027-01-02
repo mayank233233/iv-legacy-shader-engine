@@ -37,7 +37,7 @@ Do not compare performance across runs unless the same world seed, camera positi
 - Chunk block IDs and nibble lights occupy approximately 48 KiB per chunk with four 16-block sections, before object/mesh overhead.
 - Edited chunks are autosaved at a one-chunk-per-frame maximum in the current app and may then be evicted.
 - The default render distance is 2 chunks (a 5×5 square); the range is 1–4 chunks.
-- At most one new chunk is generated per frame in the current Win32 app loop.
+- The Win32 loop commits at most one completed chunk per frame. One background worker populates terrain, with queued, active and ready work capped at eight chunks; obsolete queued work and ready results are discarded when the player changes view. Disk loading/saving and mesh rebuilding remain on the game thread.
 - Generated chunks outside the active radius may be unloaded. Chunks modified through the player edit API are pinned to prevent data loss. They can consume resident capacity until per-chunk persistence is implemented.
 - These are design limits, not measured target-PC performance results.
 
@@ -117,3 +117,14 @@ python tools/analyze_renderer_benchmark.py baseline-per-chunk.csv combined-multi
 ```
 
 It drops the configurable warm-up frames (default 120), rows with pending mesh work, and rows outside the most common fixed camera/window/chunk-count signature for each renderer path. It reports frame/render median and nearest-rank P99, median FPS derived from median frame time, draw calls, vertices and excluded unstable rows. It also compares the dominant fixed-scene signature across input files and warns when camera, resolution, render distance or chunk counts differ. Captures shorter than 30 seconds are flagged by default. Run `python tools/analyze_renderer_benchmark.py --self-test` to verify the parser/statistics path; CI runs this self-test on the headless job. The analyzer does not claim GPU time and cannot compensate for a camera or world state that differs between separate capture files.
+
+
+## Asynchronous terrain generation — 0.5.3
+
+- A single worker thread creates and populates independent Chunk values. It never accesses the live ChunkManager, renderer, player, or save files.
+- The scheduled set includes queued, currently-building, and completed-but-not-yet-committed chunks. Its hard cap is eight, also constrained by the world's resident-chunk capacity.
+- Each update replaces the desired chunk window. Queued work and ready results outside that window are discarded; a running obsolete job may finish but its result is rejected.
+- The main thread commits at most the configured maxNewChunks results per update. The Win32 app currently uses one, preserving a bounded world-insertion/mesh-invalidation workload per frame.
+- Save reads and writes remain on the main thread and are transactional. Corrupt saved chunks are never replaced with generated terrain.
+- Regression coverage compares asynchronous output block-for-block with synchronous terrain generation and exercises rapid view changes to ensure stale results are not inserted.
+- This removes terrain population from the frame thread; it is not a measured FPS claim. CPU contention, mesh rebuilds, lighting and driver costs still require measurement on the E5200 / GMA 3100.

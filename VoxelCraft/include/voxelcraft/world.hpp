@@ -10,6 +10,7 @@ class ChunkManager {
 public:
     explicit ChunkManager(std::size_t maxChunks=128,std::uint16_t sectionCount=24);
     Chunk* createChunk(ChunkPos position);
+    Chunk* insertChunk(Chunk&& chunk);
     bool unloadChunk(ChunkPos position,bool discardPlayerEdits=false);
     Chunk* findChunk(ChunkPos position) noexcept;
     const Chunk* findChunk(ChunkPos position) const noexcept;

@@ -714,7 +714,7 @@ void initializeWorld() {
     gEntitySaveFailed=static_cast<bool>(entityPathError);
     if(hasEntitySave&&!entityPathError)
         gEntitySaveFailed=!EntityStore::load(gEntities,gEntitySavePath,&loadError);
-    if(!gWorldMetadataFailed)gStreamer.update(gWorld,gPlayer.x,gPlayer.z,gWorldSeed,1);
+    if(!gWorldMetadataFailed)gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,gWorldSeed,1);
     rebuildDirtyMeshes();
     gEntities.update(gWorld,0.0f);
     gPlayerSaveClock=0.0f;
@@ -825,6 +825,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | TX "<<(gPackTexturesLoaded?"PACK":(gTextureAtlasReady?"BUILTIN":"FALLBACK"))
      <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
      <<" | Mobs "<<gEntities.size()<<" | Pending "<<gStreamStatus.pending
+     <<" Gen "<<gStreamStatus.generationInFlight<<" Ready "<<gStreamStatus.generationReady
      <<" | World "<<(gWorldMetadataFailed?std::string("META ERROR"):(std::string("seed ")+std::to_string(gWorldSeed)))
      <<" | Save "<<(gPlayerSaveFailed||gEntitySaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
      <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"

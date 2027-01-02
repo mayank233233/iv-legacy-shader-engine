@@ -1,8 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
-project(VoxelCraft VERSION 0.5.2 LANGUAGES CXX)
+project(VoxelCraft VERSION 0.5.3 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+find_package(Threads REQUIRED)
 if(MSVC)
  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
@@ -12,6 +13,7 @@ add_library(voxelcraft_core STATIC
  src/chunk_store.cpp src/texture_atlas.cpp src/lighting.cpp src/inventory.cpp
  src/crafting.cpp src/survival.cpp src/player_store.cpp src/entities.cpp src/entity_store.cpp)
 target_include_directories(voxelcraft_core PUBLIC include)
+target_link_libraries(voxelcraft_core PUBLIC Threads::Threads)
 target_compile_features(voxelcraft_core PUBLIC cxx_std_17)
 if(MSVC)
  target_compile_options(voxelcraft_core PRIVATE /W4 /permissive- /EHsc)

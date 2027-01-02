@@ -1,4 +1,4 @@
-# VoxelCraft 0.5.2 — native voxel sandbox prototype
+# VoxelCraft 0.5.3 — asynchronous chunk streaming
 
 VoxelCraft is an independently authored C++17 voxel sandbox engine. Minecraft Java Edition 26.4.1 is the behavioural and registry reference; VoxelCraft does not contain copied Minecraft source code or bundled proprietary assets.
 
@@ -16,7 +16,7 @@ The root repository README describes the separate GTA IV / Direct3D 9 project. T
 
 - 16×16 horizontal chunks divided into 16³ sections, compact 16-bit block IDs, and packed sky/block-light arrays.
 - Deterministic multi-biome terrain with plains, forests, deserts, snowy regions and mountains; caves, beaches, water/ice, desert cactus patches, desert wells, oak/spruce trees, and coal/iron/copper ore.
-- Bounded chunk streaming, CPU greedy meshing, neighbour-aware face suppression, mesh caching, and render-distance controls.
+- Bounded nearest-first chunk streaming with one background terrain-generation worker, an eight-chunk in-flight cap, and stale-view cancellation; CPU greedy meshing, neighbour-aware face suppression, mesh caching, and render-distance controls.
 - CPU texture atlas, UV mapping, PNG loading, optional licensed texture-pack import, and placeholder-colour fallback.
 - Player movement, mouse look, jumping, gravity, AABB collision, and voxel DDA targeting.
 - 36 inventory slots, nine-slot hotbar, stack limits, stack splitting, slot swapping, equipment slots, and durability storage/use for supported tools.
@@ -26,7 +26,9 @@ The root repository README describes the separate GTA IV / Direct3D 9 project. T
 - Survival health, hunger, selected-food consumption, saturation, starvation/regeneration rules, and creative mode.
 - Head, chest, legs, feet, and offhand equipment slots; armor points and toughness calculations.
 - Basic sheep, pig, and cow entities with deterministic spawning and simple idle/wander behaviour.
-- Core regression tests, Win32 x86 build workflow, and Windows GUI launch-and-capture workflow.
+- Core regression tests for asynchronous streaming cancellation and deterministic output, Win32 x86 build workflow, and Windows GUI launch-and-capture workflow.
+
+Terrain population runs on one isolated worker thread. The worker builds a private chunk and never touches the live world or renderer. Completed chunks are inserted into the world by the game thread; chunk-file loading/saving, lighting and mesh rebuilding remain on the game thread. Queued and completed work outside the current render window is discarded, and the total scheduled generation window is capped at eight chunks. This reduces synchronous terrain-generation stalls; it does not establish a measured FPS gain on the target PC.
 
 ## Item registry: important distinction
 
