@@ -20,6 +20,7 @@
 #include "voxelcraft/player_store.hpp"
 #include "voxelcraft/entities.hpp"
 #include "voxelcraft/entity_store.hpp"
+#include "voxelcraft/world_store.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -78,7 +79,11 @@ float gPlayerSaveClock=0.0f;
 bool gPlayerSaveFailed=false,gEntitySaveFailed=false;
 EntityManager gEntities;
 ChunkStreamer gStreamer(2, std::filesystem::path("worlds") / "default" / "chunks");
-constexpr std::uint32_t kWorldSeed = 0xC0FFEEU;
+constexpr std::uint32_t kDefaultWorldSeed = 0x00C0FFEEU;
+constexpr std::uint32_t kWorldGeneratorVersion = 1;
+std::uint32_t gWorldSeed = kDefaultWorldSeed;
+const std::filesystem::path gWorldMetadataPath=std::filesystem::path("worlds")/"default"/"world.vxmeta";
+bool gWorldMetadataFailed=false;
 ChunkStreamUpdate gStreamStatus{};
 TextureAtlas gTextureAtlas;
 GLuint gAtlasTexture = 0;
@@ -651,6 +656,28 @@ void savePlayerState() {
     gEntitySaveFailed=!EntityStore::save(gEntities,gEntitySavePath,&error);
 }
 void initializeWorld() {
+    gWorldMetadataFailed=false;
+    gWorldSeed=kDefaultWorldSeed;
+    std::error_code metadataPathError;
+    const bool hasMetadata=std::filesystem::exists(gWorldMetadataPath,metadataPathError);
+    if(metadataPathError){
+        gWorldMetadataFailed=true;
+    }else if(hasMetadata){
+        WorldMetadata metadata;
+        std::string metadataError;
+        if(!WorldStore::loadMetadata(metadata,gWorldMetadataPath,&metadataError)||
+           metadata.generatorVersion!=kWorldGeneratorVersion){
+            gWorldMetadataFailed=true;
+        }else{
+            gWorldSeed=metadata.seed;
+        }
+    }else{
+        WorldMetadata metadata;
+        metadata.seed=kDefaultWorldSeed;
+        metadata.generatorVersion=kWorldGeneratorVersion;
+        std::string metadataError;
+        gWorldMetadataFailed=!WorldStore::saveMetadata(metadata,gWorldMetadataPath,&metadataError);
+    }
     gInventory.seedSandboxKit();
     gPlayer.x=8.5f;
     gPlayer.z=8.5f;
@@ -687,7 +714,7 @@ void initializeWorld() {
     gEntitySaveFailed=static_cast<bool>(entityPathError);
     if(hasEntitySave&&!entityPathError)
         gEntitySaveFailed=!EntityStore::load(gEntities,gEntitySavePath,&loadError);
-    gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1);
+    if(!gWorldMetadataFailed)gStreamer.update(gWorld,gPlayer.x,gPlayer.z,gWorldSeed,1);
     rebuildDirtyMeshes();
     gEntities.update(gWorld,0.0f);
     gPlayerSaveClock=0.0f;
@@ -798,6 +825,7 @@ void setTitle(double fps,SIZE_T memoryBytes) {
      <<" | TX "<<(gPackTexturesLoaded?"PACK":(gTextureAtlasReady?"BUILTIN":"FALLBACK"))
      <<" | RD "<<gStreamer.renderDistance()<<" | Chunks "<<gWorld.loadedChunkCount()
      <<" | Mobs "<<gEntities.size()<<" | Pending "<<gStreamStatus.pending
+     <<" | World "<<(gWorldMetadataFailed?std::string("META ERROR"):(std::string("seed ")+std::to_string(gWorldSeed)))
      <<" | Save "<<(gPlayerSaveFailed||gEntitySaveFailed||gStreamStatus.persistenceFailed?"ERROR":"OK")
      <<" | Mine "<<static_cast<int>(gMining.progress()*100.0f)<<"%"
      <<" | Slot "<<(gInventory.selectedSlot()+1)<<" "<<itemName(hand.item)<<" x"<<hand.count
@@ -1456,7 +1484,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int showCommand) {
         smoothTiming(gUpdateMs,updateSample);
 
         QueryPerformanceCounter(&stageStart);
-        gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,kWorldSeed,1,1);
+        if(!gWorldMetadataFailed)gStreamStatus=gStreamer.update(gWorld,gPlayer.x,gPlayer.z,gWorldSeed,1,1);
         QueryPerformanceCounter(&stageEnd);
         const double streamingSample=elapsedMilliseconds(stageStart,stageEnd,frequency);
         smoothTiming(gStreamingMs,streamingSample);

@@ -2285,13 +2285,75 @@ void testWorldSaveLoadAndCorruption(){
     CHECK(loaded.getBlock(-1,4,2)==kDirt);
     std::filesystem::remove(path,ignored);
 }
+
+void testRuntimeAutosaveAfterWorldSimulation(){
+ using namespace voxelcraft;
+ ChunkManager world(64,4);
+ for(int z=0;z<4;++z)for(int x=0;x<4;++x){
+  Chunk* chunk=world.createChunk({x,z});CHECK(chunk!=nullptr);
+  if(chunk)TerrainGenerator::populate(*chunk,0xC0FFEEU);
+ }
+ EntityManager entities;PlayerState player;player.x=8.5f;player.z=8.5f;
+ player.y=static_cast<float>(TerrainGenerator::surfaceHeight(8,8,0xC0FFEEU))+1.0f;
+ SurvivalState survival;Inventory inventory;
+ for(int frame=0;frame<120;++frame){
+  entities.update(world,0.1f);
+  entities.updateHostiles(world,0.1f,player,survival,inventory);
+  SurvivalSystem::update(survival,0.1f,false);
+ }
+ const auto root=std::filesystem::temp_directory_path()/"voxelcraft-runtime-autosave";
+ const auto playerPath=root/"player.vxp",entityPath=root/"entities.vxe";
+ std::string error;
+ if(!PlayerStore::save(playerPath,player,inventory,survival,&error))std::cerr<<"Runtime player autosave failed: "<<error<<"\n";
+ CHECK(error.empty());
+ error.clear();
+ for(const auto& animal:entities.animals()){
+  if(!std::isfinite(animal.x)||!std::isfinite(animal.y)||!std::isfinite(animal.z)||!std::isfinite(animal.yaw)||
+     !std::isfinite(animal.thinkTimer)||!std::isfinite(animal.walkTimer)||!std::isfinite(animal.knockbackX)||!std::isfinite(animal.knockbackZ)||
+     std::fabs(animal.knockbackX)>5.0f||std::fabs(animal.knockbackZ)>5.0f||animal.yaw<0.0f||animal.yaw>=360.0f||
+     animal.health<1||animal.health>10||animal.thinkTimer<0.0f||animal.thinkTimer>60.0f||animal.walkTimer<0.0f||animal.walkTimer>60.0f||animal.randomState==0U||
+     static_cast<std::uint8_t>(animal.kind)>static_cast<std::uint8_t>(AnimalKind::Cow))
+   std::cerr<<"Invalid runtime animal x="<<animal.x<<" y="<<animal.y<<" z="<<animal.z<<" yaw="<<animal.yaw<<" health="<<animal.health<<" think="<<animal.thinkTimer<<" walk="<<animal.walkTimer<<" kb="<<animal.knockbackX<<","<<animal.knockbackZ<<" rng="<<animal.randomState<<" kind="<<static_cast<int>(animal.kind)<<"\n";
+ }
+ if(!EntityStore::save(entities,entityPath,&error))std::cerr<<"Runtime entity autosave failed: "<<error<<"\n";
+ CHECK(error.empty());
+ EntityManager restored;error.clear();
+ CHECK(EntityStore::load(restored,entityPath,&error));CHECK(error.empty());
+ CHECK(restored.animals().size()==entities.animals().size());
+ CHECK(restored.hostiles().size()==entities.hostiles().size());
+ std::error_code ignored;std::filesystem::remove_all(root,ignored);
+}
+
+void testWorldMetadataRoundTripAndCorruption(){
+    using namespace voxelcraft;
+    const auto path=std::filesystem::temp_directory_path()/"voxelcraft-world-metadata-test.vxmeta";
+    std::error_code ignored;std::filesystem::remove(path,ignored);
+    WorldMetadata source;source.seed=0xDEADBEEFU;source.generatorVersion=7;
+    std::string error;
+    CHECK(WorldStore::saveMetadata(source,path,&error));CHECK(error.empty());
+    WorldMetadata loaded;loaded.seed=1;loaded.generatorVersion=1;
+    CHECK(WorldStore::loadMetadata(loaded,path,&error));CHECK(error.empty());
+    CHECK(loaded.seed==source.seed&&loaded.generatorVersion==source.generatorVersion);
+    {
+        std::fstream file(path,std::ios::binary|std::ios::in|std::ios::out);
+        file.seekg(12);char value=0;file.read(&value,1);
+        value=static_cast<char>(value^0x20);
+        file.seekp(12);file.write(&value,1);
+    }
+    const WorldMetadata before=loaded;
+    CHECK(!WorldStore::loadMetadata(loaded,path,&error));CHECK(!error.empty());
+    CHECK(loaded.seed==before.seed&&loaded.generatorVersion==before.generatorVersion);
+    WorldMetadata invalid;invalid.generatorVersion=0;
+    CHECK(!WorldStore::saveMetadata(invalid,path,&error));
+    std::filesystem::remove(path,ignored);
+}
 }
 int main(){
     testVanillaItemRegistry();testBlockItemMappingsAndDrops();
     testBlockInteractionDefinitions();testMiningProgressAndToolRules();testNibbleStorage();testItemInventoryStackRules();testChunkSections();testNegativeCoordinates();testWorldAndDirtyBoundaries();
     testChunkLimit();testEmptyAndSingleBlockMeshes();testGreedyMesherSkipsNeighbourSamplesForAir();testGreedyMesherAppendMatchesBuild();testGreedySolidSection();testGreedyAdjacentBlocks();
     testSectionBoundarySampling();testTransparentBlockFaces();testPlayerGravityAndFloorCollision();
-    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkMesherCachedBordersMatchWorldSampling();testChunkMeshBatcherWorldCoordinates();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();testInventoryCursorInteractions();testEquipmentSlotsAndArmor();testBurningStatusEffect();testWitherEffectTickAndPlayerSaveV7Migration();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreV5Migration();testPlayerStoreV6Migration();testPlayerStoreV8WitherMigration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testAnimalEntityPersistence();testHostileMobCombatAndAI();testPiglinHoglinAndSmallHostileVariants();testBoggedAndWitherSkeletonCombat();testBreezeWindChargeCombat();testWardenSonicBoomAndKnockbackResistance();testBlazeAndGhastFireballs();testVexFlyingMeleeAndWallPhasing();testGuardianAndRavagerCombat();testIllagerCombatVariants();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();
+    testPlayerWallCollision();testBlockRaycast();testChunkMesherNeighbourAndSectionBoundaries();testChunkMesherCachedBordersMatchWorldSampling();testChunkMeshBatcherWorldCoordinates();testChunkUnloadPreservesPlayerEdits();testTerrainGenerationAndStreaming();testChunkStoreRoundTripAndCorruption();testStreamingPersistsEditsAcrossEviction();testIncrementalLightingAndEditInvalidation();testLightingAcrossChunkBoundary();testInventoryAndHotbar();testWorldGenerationFeaturesAndDeterminism();testCraftingRecipes();testSurvivalHealthHungerAndFood();testPlayerStoreRoundTripAndCorruption();testPassiveAnimalSpawningAndWander();testTextureAtlasPackingAndUvMapping();testWorldSaveLoadAndCorruption();testInventoryCursorInteractions();testEquipmentSlotsAndArmor();testBurningStatusEffect();testWitherEffectTickAndPlayerSaveV7Migration();testStatusEffects();testSelectedFoodConsumption();testPlayerStoreV1Migration();testPlayerStoreV4Migration();testPlayerStoreV3Migration();testPlayerStoreV2Migration();testPlayerStoreV5Migration();testPlayerStoreV6Migration();testPlayerStoreV8WitherMigration();testPlayerStoreStatusEffectsRoundTrip();testDroppedItemPersistence();testAnimalEntityPersistence();testHostileMobCombatAndAI();testPiglinHoglinAndSmallHostileVariants();testBoggedAndWitherSkeletonCombat();testBreezeWindChargeCombat();testWardenSonicBoomAndKnockbackResistance();testBlazeAndGhastFireballs();testVexFlyingMeleeAndWallPhasing();testGuardianAndRavagerCombat();testIllagerCombatVariants();testPhantomFlightDivingAndLoot();testEndermanTeleportAndDrops();testSlimeSplittingAndSmallLoot();testHostileNavigationAroundObstacles();testNaturalHostileSpawnLightConditions();testNaturalDrownedSpawnUnderwater();testPotionSplashOnBlockImpact();testHostileSunlightBurn();testHostileEntityPersistence();testEntityStoreLegacyVersionCompatibility();testRuntimeAutosaveAfterWorldSimulation();testWorldMetadataRoundTripAndCorruption();
     if(failures){std::cerr<<failures<<" assertion(s) failed\n";return EXIT_FAILURE;}
     std::cout<<"All VoxelCraft core test groups passed\n";return EXIT_SUCCESS;
 }

@@ -20,7 +20,7 @@ The root repository README describes the separate GTA IV / Direct3D 9 project. T
 - CPU texture atlas, UV mapping, PNG loading, optional licensed texture-pack import, and placeholder-colour fallback.
 - Player movement, mouse look, jumping, gravity, AABB collision, and voxel DDA targeting.
 - 36 inventory slots, nine-slot hotbar, stack limits, stack splitting, slot swapping, equipment slots, and durability storage/use for supported tools.
-- Checksummed player saves with version migrations; checksummed chunk saves; separate checksummed dropped-item saves in `worlds/default/entities.vxe`.
+- Checksummed player saves with version migrations; checksummed chunk saves; checksummed world seed and generator-version metadata in `worlds/default/world.vxmeta`; separate checksummed dropped-item saves in `worlds/default/entities.vxe`.
 - Dropped-item gravity, floor collision, rotation, pickup delay, partial-stack pickup, and persistence.
 - Seven crafting recipes exposed through an in-game crafting panel: oak planks, sticks, crafting table, torches, chest, paper, and bread.
 - Survival health, hunger, selected-food consumption, saturation, starvation/regeneration rules, and creative mode.
